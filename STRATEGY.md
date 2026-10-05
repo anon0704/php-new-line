@@ -26,8 +26,10 @@ Set by Eric, the partner, and by Letitia, who runs business development.
 
 ## Where it stands
 
-- The research so far is in `docs/research/`. The go-to-market work is in `docs/gtm/`. What is shown to Eric is in `docs/eric/`.
-- Desk research has gone as far as it can. No buyer has yet been asked to pay.
+- What is shown to Eric is in `docs/eric/`: a two-sided decision sheet, a short slide deck and a research report. The report is the current reading.
+- The go-to-market working papers are in `docs/gtm/` and the earlier research in `docs/research/`. Where they differ from the report, the report is correct.
+- Two routes to the target fee were found. Route A: keep the books for an owner who has no accounts staff. Route B: support a client's own accounts staff at month-end. Route B is recommended first because it fits the fixed points. Route A needs Eric's decision.
+- Desk research has gone as far as it can. No buyer has yet been asked to pay. The next step is the test in the report's section R6.
 
 ## What decides success
 

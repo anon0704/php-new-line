@@ -49,7 +49,8 @@ jobs:
       # This repository holds documents only, so there is no test suite to run.
       - name: No tests (documents only)
         shell: pwsh
-        run: Write-Output "No tests: this repository holds research and go-to-market documents only."
+        run: |
+          Write-Output "No tests. This repository holds documents only."
 
   lint:
     name: lint

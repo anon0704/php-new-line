@@ -1,2 +1,3 @@
 .worktrees/
 .githooks-governance/
+__pycache__/

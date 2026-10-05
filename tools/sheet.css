@@ -1,0 +1,28 @@
+@page { size: A4; margin: 7mm 9mm; }
+:root { --ink: #16202b; --muted: #58636f; --line: #c9d0d7; --accent: #0f4c5c; --tint: #eef4f5; --go: #1d6b3a; --est: #8a4b08; --no: #8c2f39; }
+* { box-sizing: border-box; }
+html { font-size: 9.2pt; }
+body { font-family: "Segoe UI", "Helvetica Neue", Arial, sans-serif; color: var(--ink); line-height: 1.24; margin: 0 auto; max-width: 192mm; padding: 0 4px; background: #fff; }
+h1 { font-size: 16.5pt; line-height: 1.1; margin: 0 0 3pt; color: var(--accent); }
+h2 { font-size: 10.8pt; line-height: 1.2; margin: 0 0 2pt; color: var(--accent); }
+h3 { font-size: 10.6pt; margin: 0 0 2pt; }
+p { margin: 0 0 3pt; }
+ul, ol { margin: 0 0 2pt; padding-left: 13pt; }
+li { margin: 0 0 1.4pt; }
+strong { font-weight: 650; }
+code { font-family: inherit; font-size: 8pt; font-weight: 650; color: var(--muted); border: 1px solid var(--line); border-radius: 3px; padding: 0 2.5pt; white-space: nowrap; }
+a { color: var(--accent); text-decoration: none; }
+table { width: 100%; border-collapse: collapse; margin: 2pt 0 3pt; font-size: 8.6pt; }
+th { text-align: left; background: var(--tint); border-bottom: 1.5px solid var(--accent); padding: 2.5pt 4pt; }
+td { border-bottom: 1px solid var(--line); padding: 2.2pt 4pt; vertical-align: top; }
+.front { break-after: page; }
+.lead { font-size: 10.4pt; color: var(--ink); border-left: 4px solid var(--accent); padding: 1pt 0 1pt 8pt; margin: 3pt 0 5pt; }
+.box { border: 1.3px solid var(--accent); border-radius: 4px; padding: 4pt 8pt 2pt; margin: 0 0 4pt; break-inside: avoid; }
+.decide { border: 2px solid var(--ink); border-radius: 4px; padding: 4pt 8pt 2pt; margin: 4pt 0 4pt; background: #fafbfc; break-inside: avoid; }
+.decide h2 { color: var(--ink); }
+.decide li { list-style: none; margin-left: -13pt; }
+.park { border: 1px dashed var(--muted); border-radius: 4px; padding: 2pt 8pt 10pt; color: var(--muted); font-size: 8.2pt; }
+.foot { font-size: 7.6pt; color: var(--muted); margin-top: 3pt; }
+.back h1 { font-size: 14pt; }
+.back table { font-size: 8.2pt; }
+@media screen { body { padding-top: 20px; padding-bottom: 40px; } .front { margin-bottom: 40px; padding-bottom: 30px; border-bottom: 1px dashed var(--line); } }
