@@ -1,0 +1,88 @@
+# Canonical CI template for repos deployed from this governance repo.
+# Adapted from SSTL-Audit-Working's CI, copied by hand into iceland-trip, now
+# formalized here so every future repo starts from the same shape instead of
+# reinventing or skipping it.
+#
+# Jobs: tests (stack-specific — adapt this job per repo), lint (report-only,
+# never fails the job), secrets (gitleaks). Reports pass or fail on the pull
+# request; nothing here blocks the merge button.
+#
+# Install-RepoLayer.ps1 copies this file to <repo>/.github/workflows/ci.yml
+# automatically (skipped if the repo already has its own ci.yml). After
+# install, adapt only the `tests` job's steps to the repo's own stack and
+# test command — it starts as a deliberate failing stub. Leave `lint` and
+# `secrets` as-is unless the repo has no Python to lint (drop the Ruff step)
+# or needs a different linter for its own language.
+
+name: CI
+
+# A change limited to docs/** and Markdown files skips every job (run the local
+# gate, <governance-repo>/scripts/Invoke-LocalCI.ps1, before pushing); a change touching any other
+# file still runs every job, including secrets. A skipped workflow leaves any
+# required status check pending, so a repo that makes these checks required must
+# replace this filter with job-level conditions.
+on:
+  pull_request:
+    paths-ignore: ['docs/**', '**.md']
+  push:
+    branches: [main]
+    paths-ignore: ['docs/**', '**.md']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number && format('pr-{0}', github.event.pull_request.number) || format('run-{0}', github.run_id) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  tests:
+    name: tests
+    if: github.event_name != 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # This repository holds documents only, so there is no test suite to run.
+      - name: No tests (documents only)
+        shell: pwsh
+        run: Write-Output "No tests: this repository holds research and go-to-market documents only."
+
+  lint:
+    name: lint
+    if: github.event_name != 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Report-only: findings show as annotations and never fail the job.
+      # Drop this step (or swap the linter) if the repo has no Python.
+      - name: Ruff (Python)
+        uses: astral-sh/ruff-action@278981a28ce3188b1e39527901f38254bf3aac89 # v4.1.0
+        with:
+          version: "0.16.8"
+          args: check --output-format=github --exit-zero
+
+  secrets:
+    name: secrets
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      # The action runs gitleaks with --redact, so a matched value is not printed in the log.
+      - uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3.0.0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITLEAKS_ENABLE_COMMENTS: "false"
+          GITLEAKS_ENABLE_UPLOAD_ARTIFACT: "false"
