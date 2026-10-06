@@ -1,6 +1,12 @@
 # Which go-to-market motion should lead, what S$120,000 costs to win, and which triggers can be found online
 
-> **Correction, 6 October 2026, after review.** Two readings in this working paper were found to be wrong and are corrected in `docs/eric/03-research-report.md`, which is the later reading. (1) The figure of S$1,600 to S$2,550 a month from Penbrothers is the salary of an accounting worker in the Philippines, from a salary guide written for small companies. It is not a seat price and not a price paid by accounting practices; the provider's fee is not published. No evidence was found of what a Singapore practice pays for extra staff. (2) Synergy Accounting's page says its buyers are owner-run companies of 5 to 50 staff "whose owner is still the finance department". It stands in for a hire not yet made; it does not replace a client's existing accounts staff. Scores, rankings and recommendations in this paper that rest on either reading should not be relied on.
+## Status after review
+
+- **What this paper is for.** A record of the motion scoring, the cost arithmetic, the online triggers and ten experiments, written before the controlled report. It is a working paper, not the plan.
+- **What carried into the report.** The vacancy list as a source of companies to ask (not evidence of demand); the 2,000 to 3,600 employers a year estimate; first-time GST registration at about 8,800 a year; the advertising cost ranges; the finding that nobody searches for the service by name; the fee test with eight known owners.
+- **What was NOT adopted, and why.** Selling cover, handover help or "help with the new hire" (it replaces a staff member and may count as supplying staff). Selling to or through accounting practices and overseas partner firms (they are asked what they pay, not sold to). One-off products (bank pack, exemption review, valuation snapshot, S$300 sample). Testing several routes and channels at once (not possible for one person). The fee levels of S$800, S$1,500 and S$2,500 used in section 2 (the report uses S$600, S$1,500, S$2,500 for Route B and S$550, S$1,300, S$2,500 for Route A). Each affected item is marked where it stands.
+- **Two readings corrected.** S$1,600 to S$2,550 is a Philippine salary range, not a fee. Synergy Accounting's S$490, S$1,190 and S$2,490 are asking prices for owners who still do the finance themselves; it does not replace existing accounts staff.
+- **Where this paper and the report differ, the report (the controlled document is `docs/eric/presentation.md`, Part 3, sections R1 to R6) is correct.** The report recommends Route B first, then Route A only if the partner allows it.
 
 Date: 2026-10-06. Written for Letitia, Eric and the owner. The new line has no name and is called "the new line".
 
@@ -33,15 +39,15 @@ Departures from the skills' own steps, stated plainly:
 | Video production | None | Stated in the brief |
 | Networking and relationship selling | Weak | Stated in the brief |
 | Outbound (cold outreach, an SDR) | Weak | Stated; no dedicated person |
-| Existing base of foreign-owned client companies | Real, small, mostly without an accounts team | Brief and the 2026-10-05 brief |
-| Overseas accounting-firm partners | Real but unmeasured | Brief. Whether any partner has ever referred a client is not known |
+| Existing base of foreign-owned client companies | Real, small, mostly without an accounts team | Brief and the 2026-10-05 brief. Note: Route B is offered only where accounts staff are in place, so few of these clients qualify |
+| Overseas accounting-firm partners | Real but unmeasured | Brief. Whether any partner has ever referred a client is not known. **Not adopted as a route:** the report asks practices what they pay and does not sell to them |
 | Automation (n8n, respond.io, Zoho Books, WhatsApp) | Real, in marketing | Brief |
 
 ### EPIC scoring (gtm-motion-picker)
 
 Two readings are scored, because the brief's buyer and the firm's channel point two ways.
 
-Inputs (all assumed from session context): stage "bootstrapped" (a new line inside an established firm, no outside funding); annual contract value S$9,600 to S$30,000 (S$800 to S$2,500 a month), roughly US$7,400 to US$23,000 at an assumed S$1.30 to the dollar, so inside the US$5,000 to US$50,000 no-adjustment band; deal cycle unknown, assumed 14 to 90 days for an owner-managed company; net revenue retention unknown (no clients yet), so skipped; no self-serve product; geography Singapore, which the skill's table treats as Asia Pacific excluding India.
+Inputs (all assumed from session context): stage "bootstrapped" (a new line inside an established firm, no outside funding); annual contract value S$9,600 to S$30,000 (S$800 to S$2,500 a month; the report's levels run S$550 to S$2,500, so the low end here is slightly high), roughly US$7,400 to US$23,000 at an assumed S$1.30 to the dollar, so inside the US$5,000 to US$50,000 no-adjustment band; deal cycle unknown, assumed 14 to 90 days for an owner-managed company; net revenue retention unknown (no clients yet), so skipped; no self-serve product; geography Singapore, which the skill's table treats as Asia Pacific excluding India.
 
 **Reading A. Local owner-managed company with S$1m to S$10m revenue, reached by search and ads.**
 
@@ -61,7 +67,7 @@ Result: Inbound/Outbound demand generation (I) leads at 8. Ecosystem second at 4
 
 **Reading B. Foreign-owned subsidiary watched for its overseas owner, reached through the overseas partner firms.** Same start. Target count not adjusted (unknown). Deal source set to "partnerships" as a hypothesis, not a fact, since the new line has no deals. Asia Pacific +1.
 
-Final: E 7, P 5, I 6, C 3. Ecosystem leads by one point over I.
+Final: E 7, P 5, I 6, C 3. Ecosystem leads by one point over I. (The table does not show the step that gives Ecosystem its extra points for the "partnerships" source; 4 plus 1 for Asia Pacific is 5, so the other 2 are implied, not shown.) **Not adopted:** the report does not use the partner route, so Reading B is a record only.
 
 **What EPIC cannot see.** It scores deal shape and channel type. It does not know that nobody searches for this service. Reading A's "I leads at 8" is therefore a statement about the firm's skills and the size of the pool, not about whether search demand exists. Section 3 deals with that. Net revenue retention and deal cycle are missing, so both scores are preliminary and should be rerun when the first clients exist. Scores change with stage.
 
@@ -76,7 +82,7 @@ Each motion scored 1 to 5 on four signals. Deal economics fit (D), buyer reachab
 | Partner (overseas firms) | 4 | 3 | 3 | 3 | 13 | None |
 | Outbound | 3 | 4 | 1 | 4 | 12 | Readiness 1 of 5: excluded as primary. Part-time secondary allowed |
 | PLG | 2 | 2 | 3 | 2 | 9 | Excluded: no self-serve product within 90 days, and the line may not sell software |
-| ABM | 1 | 3 | 2 | 2 | 8 | Excluded: contract value below US$25,000 (S$2,500 a month is about US$23,000, borderline) |
+| ABM | 1 | 3 | 2 | 2 | 8 | Excluded: contract value below US$25,000 (S$2,500 a month is S$30,000 a year, about US$23,000, borderline) |
 | Community | 3 | 2 | 2 | 1 | 8 | None, but lowest |
 
 Why these scores, in one line each:
@@ -86,21 +92,23 @@ Why these scores, in one line each:
 - Outbound: the 30-day vacancy data in section 3 shows the buyers can be named, so reach is 4. The firm is weak at it, so readiness is 1.
 
 **Motion stack.**
-- **Primary: paid digital, 17 of 20.** Aimed at buying triggers and at the narrow set of things people do search for, not at the service itself.
+- **Primary: paid digital, 17 of 20.** (Not adopted as the leading motion: the controlled document names no leading motion. It tests two sources, direct messages to the cleaned vacancy list and one search page with up to S$1,500 of advertising, and records the source of each sales conversation.) Aimed at buying triggers and at the narrow set of things people do search for, not at the service itself.
 - **Secondary: none.** Inbound is within 3 points but fights for the same search audience, which the skill disallows. Partner is funnel-distinct but 4 points behind.
 - **Rejected:** Inbound as a separate motion (same funnel as paid; its content is used as landing pages inside the paid motion). Outbound (readiness floor). PLG (no self-serve). ABM (contract value). Community (readiness and slow signal). Partner (4 points behind and unproven), kept as one experiment only, because the existing base and overseas partners make a single test cheap.
 - **Sequencing:** paid digital first because it is the only motion that gives a signal inside two weeks. The partner test runs alongside as an experiment, not as a second motion.
+
+> **What the report decided instead.** The report tests two sources of buyers, direct messages to the cleaned vacancy list and a web page with search advertising up to S$1,500. The first ten sales conversations count from either, with the source recorded. It treats direct messages as a full source, not a part-time secondary, and it does not run the partner test, because Route B is tested first and practices are asked, not sold to. The scores above are kept as the record of this paper's reasoning.
 
 **90-day activation (paid digital).**
 
 | Weeks | Milestone | Leading indicator |
 |---|---|---|
-| 1 to 2 | Landing page with a stated monthly price. Tracking. Keyword volumes measured in the free keyword tool. Experiments 1, 6 and 7 live | Click-through, call requests |
+| 1 to 2 | Landing page with a stated monthly price. Tracking. Keyword volumes measured in the free keyword tool. Experiments 1, 6 and 7 live as this paper first planned (adopted with changes are experiments 3, 4 and 5 only; experiment 1 is not adopted, because the controlled test has no offer to existing clients and its list build removes existing clients; see section 5) | Click-through, call requests |
 | 3 to 6 | Add the winning trigger query. Add a list-based audience from the vacancy data (experiment 4) | Cost per call request |
 | 7 to 10 | Cut losing triggers. Check how many call requests became paid first months | Paid first months |
 | 11 to 13 | Scale or cut | Decision metric below |
 
-**Kill criterion (estimate):** if by week 13 the cost of media per paid first month is above S$3,000, or fewer than 3 paid first months have come from ads, cut the motion. S$3,000 is about two months of fee at S$1,500 and is the "high" case in section 2.
+**Kill criterion (estimate):** if by week 13 the cost of media per paid first month is above S$3,000, or fewer than 3 paid first months have come from ads, cut the motion. S$3,000 is two months of fee at S$1,500. It equals the "high" case per client only at the S$800 fee (S$3,000); at S$1,500 the high case is S$3,771 (corrected here). **Superseded:** the report caps search spend at S$1,500 and judges the test by money received from the first ten conversations (R6), so this week-13 rule is not used.
 
 ### What this does to the brief's own conclusion that "nobody searches for it"
 
@@ -109,6 +117,8 @@ The earlier industry analysis rated the service "unlikely" to be found by search
 ## 2. The arithmetic of S$120,000 a year at three fees
 
 S$120,000 a year is S$10,000 a month of recurring revenue.
+
+**The fee levels here are not the report's.** This section uses S$800, S$1,500 and S$2,500. The report's levels are S$600, S$1,500 and S$2,500 for Route B, and about S$550, S$1,300 and S$2,500 for Route A. Only S$1,500 and S$2,500 match. S$800 is in neither route. All rows below were recomputed on 6 October 2026 and hold at the fees and rates stated. A short table at the report's levels follows the main tables.
 
 ### Clients needed
 
@@ -127,21 +137,23 @@ Two cautions, both computed:
 | Step | S$800 | S$1,500 | S$2,500 | Basis |
 |---|---|---|---|---|
 | Lead to booked sales conversation | 40% | 40% | 40% | Qualified lead to meeting is reported at 50 to 60% in one benchmark ([RevenueHero](https://www.revenuehero.io/blog/inbound-conversion-benchmarks-what-good-looks-like), summary). Discounted here because the leads are cold and the service is unknown |
-| Conversation to paying client | 25% | 20% | 12% | Demo to close is reported at 20 to 30% (same source, summary). Set lower as the fee rises because the buyer can see a S$550 "virtual CFO" plan ([Counto](https://counto.sg/cfo-services/), from the 2026-10-06 document) and a part-time finance director at S$1,500 to S$4,000. The 12% is a guess |
+| Conversation to paying client | 25% | 20% | 12% | Demo to close is reported at 20 to 30% (same source, summary). Set lower as the fee rises because the buyer can see a S$550 "virtual CFO" plan ([Counto](https://counto.sg/cfo-services/), from the 2026-10-06 document) and a part-time finance director (the report gives S$2,000 to S$3,500 from Abacus, a guide, and from S$3,000 from Growwth Partners, checked; an earlier S$1,500 to S$4,000 range is not in the report). The 12% is a guess |
 
 ### Leads and conversations needed
 
 | | S$800 | S$1,500 | S$2,500 |
 |---|---|---|---|
 | Clients | 13 | 7 | 4 |
-| Conversations (clients / close rate) | 52 | 35 | 34 |
-| Leads (conversations / 40%) | 130 | 88 | 85 |
+| Conversations (clients / close rate) | 52 | 35 | 34 (exactly 33.3, rounded up) |
+| Leads (conversations / 40%) | 130 | 88 (87.5, rounded up) | 85 (from the rounded 34; exactly 83.3) |
 
-The firm holds about one to one and a half sales conversations a week in every case. That is a person's afternoon, not a team.
+Spread over a full year, that is about 0.7 to 1 sales conversation a week (35 to 52 in 52 weeks). In a 14-week test it would be about 2.5 to 4 a week. The earlier text said "one to one and a half a week"; that did not recompute. Either way it is a person's time, not a team.
+
+**The same arithmetic at the report's levels (estimate).** Clients needed: 17 at S$600 (16.7), 19 at S$550 (18.2), 8 at S$1,300 (7.7), 7 at S$1,500, 4 at S$2,500. Conversion rates for S$550, S$600 and S$1,300 were never set. If S$600 uses the S$800 rates (25% close, 40% lead to conversation, an assumption), it needs 68 conversations and 170 leads, which is S$13,600, S$22,100 and S$51,000 of media at S$80, S$130 and S$300 a lead. That is S$1,300 a client in the middle case (about 2.2 months of fee). The report did not work out the 17-client case; this is only a rough figure on an assumed rate.
 
 ### Advertising cost
 
-Sourced Singapore benchmarks:
+Singapore benchmarks (agency pages; each row says whether it was opened or is a search summary):
 
 | Benchmark | Figure | Source |
 |---|---|---|
@@ -172,13 +184,15 @@ Three lead-cost cases used below: **S$80 (low)**, **S$130 (middle, the centre of
 | Middle, share of S$120,000 | 14% | 10% | 9% |
 | High, share of S$120,000 | 33% | 22% | 21% |
 
+Recomputed: every cell above matches leads times lead cost, per-client figures match media divided by clients, and months of fee match per-client cost divided by the fee. "Months of fee" is cost against revenue, not margin. Against gross margin without automation (about 30% at S$2,500, about 45% on Route B at S$1,500, per the report) payback is longer: at S$2,500, S$2,763 to S$6,375 a client is about 4 to 9 months of gross margin (as the report states); at S$1,500 on Route B, S$1,634 to S$3,771 is about 2.4 to 5.6 months. No margin was worked out for S$800, because it is not a report level.
+
 Media only. Excludes agency fees (the sourced guides put these at 10 to 20% of spend, or about S$800 to S$1,200 a month; the firm does this in-house so it is a staff cost), 9% GST on media, Letitia's time, and the cost to deliver.
 
 ### What the arithmetic says
 
-1. **Advertising cost is not the obstacle at any of the three fees.** Even in the high case it is a fifth to a third of one year's revenue, and it repays in under four months of fee. Eric's fee does not cost more to find; it needs fewer clients (4 against 13).
+1. **Advertising cost is not the obstacle at any of the three fees.** Even in the high case it is a fifth to a third of one year's revenue, and it repays in under four months of fee (longer against gross margin, see above). These are estimates built on guessed conversion rates and agency benchmarks, not measured results. Eric's fee does not cost more to find; it needs fewer clients (4 against 13).
 2. **The obstacle is the two numbers that are guesses.** Whether leads exist in the first place (nobody searches for the service by name), and whether the close rate holds at S$2,500. If the close rate at S$2,500 is 6% not 12%, leads and cost double: 170 leads and S$22,100 in the middle case. Still affordable. If it is 1 to 2%, the S$2,500 route is closed whatever the ads cost.
-3. **Plain statement on Eric's fee.** S$2,500 needs four clients and has no evidence behind it. It exists today only where the buyer compares the service with a senior person's time (a part-time finance director, S$1,500 to S$4,000, from the 2026-10-05 document), not with bookkeeping at S$75 to S$550. The honest route to it is a buyer who cannot get that senior time cheaply: the overseas owner of a Singapore subsidiary. That is the one place in these files where the firm's channel and Eric's fee meet, and it has not been tested.
+3. **Plain statement on Eric's fee.** S$2,500 needs four clients and has no evidence behind it. It exists today only as asking prices: a part-time finance director (S$2,000 to S$3,500, Abacus guide; from S$3,000, Growwth) and Synergy's S$2,490 plan for owners who still do the finance themselves. By hours alone, the top level gives about 40 of a full-time person's 130 hours, which is S$900 to S$1,600 against a staff cost of S$3,000 to S$5,300, so S$2,000 to S$3,000 is a price to test, not one the comparison supports. **Superseded:** this paper suggested the overseas owner of a Singapore subsidiary, reached through partner firms, as the route to the fee. The report does not adopt it. It tests the fee directly with eight owners Letitia knows who have accounts staff.
 4. **Delivery cost is not in any of these numbers.** Senior hours per client are still unmeasured. S$2,500 for fewer clients would carry that risk better than S$800 for 13.
 
 ## 3. Buying triggers that can be found online
@@ -191,9 +205,9 @@ All "what a buyer types" lines are this document's suggestions. They are not mea
 
 | Trigger | Companies a year | Visible publicly | Typed at that moment | Reachable by the firm's strengths |
 |---|---|---|---|---|
-| Accounts executive vacancy | About 2,000 to 3,600 employers (estimate, from a measured 444 in 30 days) | Yes, with employer name, company number, often the company's web address | Commodity queries that lead into the S$75 price war | Only by list-based ads or outbound; outbound is the firm's weak spot |
+| Accounts executive vacancy | About 2,000 to 3,600 employers a year (estimate, from a measured 808 advertisements from 444 advertisers in 30 days) | Yes, with employer name, company number, often the company's web address | Commodity queries that lead into the S$75 price war | Only by list-based ads or outbound; outbound is the firm's weak spot |
 | First-time GST registration | Net growth 3,757 corporate (computed). Gross new registrations about 8,800 (estimate) | Not as a list. The register can be checked company by company | "GST registration Singapore", "do I need to register for GST" | Yes: search and content, the firm's strength |
-| Newly required to adopt InvoiceNow | Not yet for the target band. Phases begin 2028 | The rule is public. Who is in which phase is not | "InvoiceNow", "GST e-invoicing requirement" | Yes for content now; the demand wave is 2029 to 2031 |
+| Newly required to adopt InvoiceNow | Not yet for the target band. Phased, ending April 2031 | The rule is public. Who is in which phase is not | "InvoiceNow", "GST e-invoicing requirement" | Yes for content now; the demand wave comes in the later phases |
 | Losing audit exemption or changing auditor | No count found | No | "Do I need an audit Singapore", "change auditor" | Search yes, but this is the firm's core audit business and has independence limits |
 | Founder 55 to 60 thinking of sale or succession | No Singapore count by age found | No age data found in public sources | "How much is my business worth", "business succession planning Singapore" | Paid and content; heavily contested by valuers and brokers |
 | Bank asking for management accounts | No count found | No | "Management accounts template", "documents needed for bank loan Singapore" | Search yes, if the query exists |
@@ -206,18 +220,18 @@ All "what a buyer types" lines are this document's suggestions. They are not mea
 |---|---|
 | Live postings, filtered titles, posted in the last 30 days | 808 |
 | Posted in the last 7 days | 222 |
-| Distinct employer company numbers | 444 |
-| Postings whose employer name looks like a recruiter or agency (crude keyword match: recruit, consult, staffing, manpower, human) | 187 |
-| Postings that show the employer's staff count | 230 of 808. Of these 191 are employers with 10 to 199 staff, 26 under 10, 13 over 200 |
+| Distinct advertisers (company numbers) | 444. These are advertisers, not employers: agencies are included |
+| Postings whose advertiser name looks like a recruiter or agency (crude keyword match: recruit, consult, staffing, manpower, human) | 187 of 808 (23%) |
+| Postings that show the employer's staff count | 230 of 808. Of these 191 are postings from employers with 10 to 199 staff, 26 under 10, 13 over 200 |
 | Postings that show a company web address | 429 of 808 |
 
-What this shows: the vacancy is public, dated, and carries the employer's name and company number. Where staff count is shown, most employers are 10 to 199 people, which is the buyer band.
+What this shows: the vacancy is public, dated, and carries the advertiser's name and company number. Where staff count is shown, most postings are from employers of 10 to 199 people, which is the buyer band. It shows companies to ask. It is not evidence that any of them wants any offer.
 
-**Annual count (estimate).** 444 employers in 30 days includes agencies. Remove about a quarter for agencies: about 330. Multiplied by 12 gives 3,960. Allow about 40% repeat employers across months: 330 x 12 x 0.6 is about 2,400. Range stated as 2,000 to 3,600. This covers one portal only. Other job boards were not counted, so the true count is higher. The portal's staff-count field is empty for 71% of postings, so the share in the target band is not known.
+**Annual count (estimate).** The 23% agency share is a share of advertisements (187 of 808), not of the 444 advertisers. Agencies post many advertisements each, so their share of advertisers may well be lower, which would mean more than 330 employers. This paper applies "about a quarter" to the advertisers anyway: 444 x 0.75 is about 330 employers a month. Multiplied by 12 gives 3,960. Employers that advertise again in later months must not be counted twice. If 40% repeat: 330 x 12 x 0.6 is about 2,400. The stated range of 2,000 to 3,600 corresponds to roughly 50% down to 10% repeats (1,980 and 3,564); those two bounds are judgement, not measured. This covers one portal only. Other job boards were not counted, so the true count is higher. The portal's staff-count field is empty for 71% of postings, so the share in the target band is not known.
 
-**What the buyer types at that moment.** The employer is more likely to be checking what to pay ("accounts executive salary Singapore") or comparing options ("outsource accounting vs hire accountant", "part time accountant Singapore"). The second kind leads straight into the S$75 to S$550 market. This is the weakness of the trigger: it is visible, but the question it provokes is "hire or outsource", which is the price war the earlier documents said to stay out of. The Eric-compatible angle (helps the team) fits "a second pair of eyes for the new hire", which nobody types.
+**What the buyer types at that moment.** The employer is more likely to be checking what to pay ("accounts executive salary Singapore") or comparing options ("outsource accounting vs hire accountant", "part time accountant Singapore"). The second kind leads straight into the S$75 to S$550 market. This is the weakness of the trigger: it is visible, but the question it provokes is "hire or outsource", which is the price war the earlier documents said to stay out of. The Eric-compatible angle in this paper was "a second pair of eyes for the new hire". **Not adopted:** that wording offers help around a hire and could stand in for a missing person, which replaces a staff member and may count as supplying staff. The report offers Route B only, month-end support for accounts staff already in place, and no one types that either.
 
-**How the firm would reach them.** Not through search, since the query is a commodity one. Through a list: upload the 444 company names to LinkedIn's matched audiences (the minimum list size is usually a few hundred, to be confirmed) or write to a named person. The first uses a channel the firm already runs. The second is outbound, which the firm is weak at. Messages to a named person need a check against the personal data and do-not-call rules first; that check was not done here. Existing clients and any company the firm audits must be removed first.
+**How the firm would reach them.** Not through search, since the query is a commodity one. Through a list, cleaned first (agencies, existing clients and audit clients removed, about 330 employers, not the 444 advertisers): upload it to LinkedIn's matched audiences (the minimum list size is usually a few hundred, to be confirmed, so the cleaned list may be too small) or write to a named person. The first uses a channel the firm already runs but is **not adopted** in the report. The second is outbound, which the firm is weak at, and is the report's chosen contact method. Messages to a named person need a check against the personal data and do-not-call rules first; that check was not done here. Existing clients and any company the firm audits must be removed first.
 
 ### Trigger 2. First-time GST registration
 
@@ -231,27 +245,19 @@ For scale: 58,667 new companies were formed in the year to March 2026, out of 46
 
 **What is typed.** "GST registration Singapore", "do I need to register for GST", "GST registration threshold". The firm's own guide on new GST requirements appears in the search results for this topic ([paulhypepage.com](https://www.paulhypepage.com/guides/new-gst-requirements-2025/)). This is the trigger where the firm's 15 years of search work gives a real head start.
 
-**Reach.** Search and content, the firm's strength. Competition is every incorporation firm in Singapore. The risk is the same as trigger 1: the query is about the registration, which the firm already sells as a one-off.
+**Reach.** Search and content, the firm's strength. Competition is every incorporation firm in Singapore. The risk is the same as trigger 1: the query is about the registration, which the firm already sells as a one-off. Whether a new GST registrant has accounts staff in place (needed for Route B) is not known.
 
 ### Trigger 3. Newly required to adopt InvoiceNow e-invoicing
 
-**The rule** (per [Hawksford](https://www.hawksford.com/insights-and-guides/gst-registration-einvoicing-singapore), summary; the official page could not be read in full, and an earlier IRAS source confirms the April 2031 end date):
+**The rule.** The tax authority's own page title says the requirement reaches all GST-registered businesses by April 2031. The page body could not be read, so the individual phase dates (and who is in each phase) were **not verified** and are left out here. An adviser's summary ([Hawksford](https://www.hawksford.com/insights-and-guides/gst-registration-einvoicing-singapore)) gives dates by turnover size; they should be confirmed on the tax authority's own page before any use.
 
-| From | Who |
-|---|---|
-| 1 April 2026 | All new voluntary GST registrants |
-| 1 April 2028 | New compulsory registrants, and existing businesses with supplies up to S$200,000 |
-| 1 April 2029 | Existing businesses with supplies up to S$1m |
-| 1 April 2030 | Existing businesses with supplies up to S$4m |
-| 1 April 2031 | Existing businesses above S$4m |
-
-**Count.** All 105,050 GST-registered companies are covered by 2031. How many sit in each phase was not found. For the S$1m to S$10m band, the wave arrives in 2030 and 2031, three to four years away. Only new voluntary registrants are caught now, and that count was not found.
+**Count.** All 105,050 GST-registered companies are covered by April 2031 if the page title is right. How many sit in each phase was not found. For the S$1m to S$10m band the wave is expected in the later phases, years away (unverified). Whether any new registrants are caught now, and how many, was not found.
 
 **Visible?** The rule is. Which company falls into which phase is not.
 
 **What is typed.** "InvoiceNow", "GST e-invoicing requirement", "Peppol Singapore". Volumes unmeasured.
 
-**Reach.** Content now, ads later. This is a good source of leads in 2029 to 2031. In the next 12 months it reaches only a trickle, so it cannot carry a 2027 target.
+**Reach.** Content now, ads later. This may be a source of leads in the later phases. In the next 12 months it probably reaches only a trickle (not measured), so it cannot carry a 2027 target.
 
 ### Trigger 4. Changing auditors or losing audit exemption
 
@@ -281,7 +287,7 @@ For scale: 58,667 new companies were formed in the year to March 2026, out of 46
 
 **Typed.** "Management accounts template", "management accounts for bank loan", "documents needed for SME loan Singapore". Volumes unmeasured.
 
-**Reach.** Search, if the queries have volume. This is the best fit for a one-off "banker pack" entry product, and then a monthly pack to meet the covenant reporting that follows. It is the only trigger where the monthly need is built into the event (periodic reporting after approval).
+**Reach.** Search, if the queries have volume. This paper saw it as the best fit for a one-off "banker pack" entry product (**not adopted**: the report says a bank's need is one-off and no monthly fee can be set from it), and then a monthly pack to meet the covenant reporting that follows. It is the only trigger where the monthly need is built into the event (periodic reporting after approval).
 
 ### What the trigger look shows
 
@@ -296,9 +302,11 @@ For scale: 58,667 new companies were formed in the year to March 2026, out of 46
 
 Positioning is unconfirmed, so this plan holds only if one is confirmed. Starting funnel: none for the new line.
 
+> **Superseded in part by the report.** The report tests the vacancy list by direct messages from the first weeks (not "next quarter"), runs one search page with up to S$1,500, does not run the partner engine, does not sell one-off products first (its low entry is Route B level 1 at S$600), and offers Route B only where accounts staff are in place. Engines 2 and 3 as written, the one-off sequencing and the spend totals below are therefore not adopted.
+
 ### Executive summary
 
-Four engines, five channels. Lead with the trigger-keyed search engine, test the partner engine in parallel, and keep one outbound-lite test of the vacancy list. Sell a one-off entry product (banker pack or exceptions report) first and the monthly service second, because the evidence shows the triggers are one-off events.
+Four engines, five channels. Lead with the trigger-keyed search engine, test the partner engine in parallel, and keep one outbound-lite test of the vacancy list. Sell a one-off entry product (banker pack or exceptions report) first and the monthly service second, because the evidence shows the triggers are one-off events. **Not adopted** (see the note above).
 
 ### Design principles
 
@@ -318,9 +326,9 @@ Four engines, five channels. Lead with the trigger-keyed search engine, test the
 | Engine | What it is | Funnel stage | Operating needs | Time to first signal |
 |---|---|---|---|---|
 | 1. Trigger search capture | Paid search and the firm's own content on trigger queries (first GST registration, management accounts for a bank, InvoiceNow, audit exemption), leading to a priced one-off, then a monthly offer | Awareness to conversion | One marketer, S$1,500 to S$3,000 a month media (estimate from the section 2 cost per click and section 3 query set) | 1 to 2 weeks |
-| 2. Overseas partner referral | Partner accounting firms refer subsidiaries of their clients for a monthly watch | Awareness to consideration | Letitia's time, a written referral arrangement (any fee share to be checked against the profession's rules, not done here) | 2 to 6 weeks (estimate) |
-| 3. Vacancy list | Weekly pull from the public job portal. List-based ads and a small number of personal messages | Awareness | 2 hours a week, S$1,000 to S$2,000 a month if paid ads are used | 2 weeks |
-| 4. Existing-base nurture | Email and WhatsApp (through the firm's current tools) to clients it does not audit and does not keep books for | Consideration | Existing tools, no new spend. Messages need recipient agreement | 1 to 2 weeks |
+| 2. Overseas partner referral (**not adopted**: sells through accounting practices; the report asks practices what they pay and does not sell to them) | Partner accounting firms refer subsidiaries of their clients for a monthly watch | Awareness to consideration | Letitia's time, a written referral arrangement (any fee share to be checked against the profession's rules, not done here) | 2 to 6 weeks (estimate) |
+| 3. Vacancy list (adopted, but as direct messages to the cleaned list; list-based ads not adopted) | Weekly pull from the public job portal. List-based ads and a small number of personal messages | Awareness | 2 hours a week, S$1,000 to S$2,000 a month if paid ads are used | 2 weeks |
+| 4. Existing-base nurture (**Not adopted:** the controlled test removes existing clients from the list and finds buyers only through the two sources in R6. Original text: only to clients with accounts staff in place) | Email and WhatsApp (through the firm's current tools) to clients it does not audit and does not keep books for | Consideration | Existing tools, no new spend. Messages need recipient agreement | 1 to 2 weeks |
 
 Health indicators: engine 1, cost per call request and paid first months per S$1,000; engine 2, partners naming a client; engine 3, replies per 50 messages and cost per call request; engine 4, accepts per 20 offers.
 
@@ -335,13 +343,13 @@ Funnel coverage: engines 1 and 3 awareness to conversion, 2 and 4 consideration 
 | LinkedIn matched audience | 3 | Medium | Next quarter if experiment 4 passes | S$1,000 to S$2,000 |
 | Meta (Facebook and Instagram), age-targeted | 1 (age trigger) | Low | Experiment only | S$500 to S$1,000 |
 | Partner channel | 2 | Medium | First 90 days | Staff time |
-| Email and WhatsApp to the base | 4 | Low | First 90 days | Existing tools |
+| Email and WhatsApp to the base (**Not adopted:** the controlled test removes existing clients from the list and finds buyers only through the two sources in R6) | 4 | Low | First 90 days | Existing tools |
 
-Total is S$2,000 to S$4,500 of media a month in the first 90 days if every paid channel runs at once, which is above the S$800 to S$1,200 a month agency-fee range the firm would otherwise pay (the firm does this in-house).
+Total, corrected: the first-90-day paid channels (Google search S$1,500 to S$3,000 plus the Meta experiment S$500 to S$1,000) come to S$2,000 to S$4,000 a month. With LinkedIn added, all three paid channels come to S$3,000 to S$6,000 a month. (The earlier total of S$2,000 to S$4,500 matched neither.) The agency-fee range of S$800 to S$1,200 a month is a separate cost the firm avoids by working in-house; it is not a figure to compare the media total against. **Not adopted:** the report caps search advertising at S$1,500 for the whole test and runs no LinkedIn or Meta spend.
 
 ### Activation sequence
 
-First 90 days: engines 1, 2 and 4. Next quarter, conditional on experiment 4 and the section 2 kill criterion: engine 3. Later: Meta and InvoiceNow content when the 2029 wave approaches.
+First 90 days: engines 1, 2 and 4 (engine 4 sells to the existing client base: **Not adopted:** the controlled test removes existing clients from the list and finds buyers only through the two sources in R6). Next quarter, conditional on experiment 4 and the section 2 kill criterion: engine 3. Later: Meta and InvoiceNow content when the later e-invoicing phases approach. **Superseded:** the report starts the vacancy-list messages in weeks 3 to 8, alongside one search page, and does not run engine 2.
 
 ### What this plan does not solve
 
@@ -364,45 +372,47 @@ Rules for all: two weeks or less, media or cash spend capped as shown, nothing s
 
 Ranked by effort against impact (experiment-ideas step 4), cheapest and most decisive first.
 
+**Status against the report.** The report tests one route at a time (Route B first, staff in place, no cover, no advice), with two sources of buyers (direct messages to the cleaned vacancy list; one search page up to S$1,500), the first ten conversations counted, a fee test with eight owners, and ten practice owners asked what they pay. One person cannot test both routes at once, so any experiment that does is not adopted. Each row below carries one of: **Adopted with changes**, or **Not adopted** with the reason. Prices in the report's levels are S$600, S$1,500, S$2,500. Where the pass marks differ, the report's marks (R6) govern.
+
 | Rank | Experiment | What is sold, to whom | Spend cap | Pays means | Pass mark (set in advance) | Why that mark |
 |---|---|---|---|---|---|---|
-| 1 | **Price on the renewal quote.** Add an optional line "monthly exceptions review, S$1,500" to the next 20 renewal quotes to non-audit clients whose books the firm does not keep. Warm contacts, which tests price and not reach | Existing clients | S$0 | First month paid | At least 2 of 20 accept (10%). Fewer than 1 is a stop | Cross-selling inside a base is the cheapest signal. The 10% mark is a guess; no sourced attach rate was found |
-| 2 | **Partner pitch.** Offer 10 overseas partner firms a monthly "subsidiary watch" for their clients' Singapore companies at S$2,500, and ask each to name one client | Overseas owners | S$0 | A named client agrees to a paid first month | At least 2 partners name a client and at least 1 client pays | Four clients make S$120,000 at this fee, so one in the first two weeks is a fair first step. The only test of Eric's fee on the channel the firm already owns |
-| 3 | **Warm contacts at S$2,500.** Letitia offers the service to 8 owners she already knows (including her construction contacts), at S$2,500, paying month one up front. Record each objection and any mention of a S$550 plan | Local owners | S$0 | First month paid | At least 2 of 8 pay. If 0 pay, record the lowest price any would accept | Tests the fee, not the reach. Warm contacts overstate demand, so a miss here is a strong stop |
-| 4 | **Vacancy-list letter.** Take 60 employers from the portal list (agencies, clients and audit clients removed). Send a short plain message offering "a second pair of eyes on your new accounts hire's first 90 days" at S$1,500 | Employers hiring | S$0 | First month paid | At least 5 replies (8%), at least 2 calls and at least 1 pays | No sourced cold-reply rate was found; the 8% is a guess. Messages need a check against the personal data and do-not-call rules first |
-| 5 | **Price-ladder fake door on trigger search.** Three ad groups (first GST registration, management accounts for a bank, InvoiceNow) each pointing to a page that shows one price (S$800, S$1,500 or S$2,500) and a "pay first month" button that books a call and sends an invoice | Search | S$1,500 media (about 350 clicks at S$4.31) | First month paid | At least 8 call requests (cost per request at or below S$190) and at least 1 paid at S$1,500 or more | S$190 is the working figure for the middle S$130 case plus about a third; the estimate in section 2 says that cost is affordable. Fewer than 4 requests means the search demand is too thin at this budget |
-| 6 | **Banker-pack one-off.** Search ads on bank-document queries offering a one-off management accounts pack at S$900 | Search | S$800 | One-off paid | At least 2 sales | At S$900 a sale and media of S$400 a sale, the media is under half the sale. If a one-off sells but experiment 5's monthly does not, that is the finding |
-| 7 | **Audit-exemption self-check.** A free self-check form on the firm's site and newsletter ("do you still qualify for audit exemption?") followed by a paid S$300 one-off review. Only for companies the firm does not audit | Own site | S$0 | S$300 paid | At least 3 paid from at least 25 form completions (12%) | Cheapest way to see whether anyone pays even a small sum on a trigger. [GENERIC: other firms publish exemption checkers] |
-| 8 | **Floor test.** Offer the 10 best prospects from experiments 3 to 6 who said no a paid one-month sample at S$300 | Declined prospects | S$0 | S$300 paid | At least 3 of 10 pay | If nobody pays S$300 for a sample, S$1,500 a month is out of reach; if several do, the monthly price is the barrier, not the idea |
-| 9 | **LinkedIn matched audience.** Upload the 444-company vacancy list. Offer a page with a stated S$1,500 price and a booked call | Employers hiring | S$1,500 | First month paid | At least 6 call requests (cost per request at or below S$250, the top of the sourced LinkedIn range) and at least 1 pays | A paid way to reach a detected trigger without the outbound the firm is weak at |
-| 10 | **Age-targeted step-back snapshot.** Facebook and Instagram ad to owners and directors aged 50 to 65: a paid S$1,500 one-off "what is the company worth with the owner's own costs removed" snapshot | Older owners | S$800 | One-off paid | At least 2 paid | Tests Eric's 50-year-old owner directly, a hypothesis the 2026-10-05 document says is untested. [GENERIC: valuers and brokers run the same ads] |
+| 1 | **Not adopted: the controlled test has no offer to existing clients, and its list build removes existing clients. Adopted with changes are experiments 3, 4 and 5 only.** The text below is this paper's original proposal, kept as a record, and was first narrowed to clients with accounts staff in place. **Price on the renewal quote.** Add an optional line "monthly exceptions review, S$1,500" (Route B level 2) to the next 20 renewal quotes to non-audit clients that have at least one accounts staff member in place. As first written it went to clients "whose books the firm does not keep", which would include owners with no accounts staff (Route A); the capability table says most of the base has no accounts team, so fewer than 20 may qualify. Warm contacts, which tests price and not reach. Not in the report's ten; it would be counted separately like the fee test | Existing clients | S$0 | First month paid | At least 2 of 20 accept (10%). Fewer than 1 is a stop | Cross-selling inside a base is the cheapest signal. The 10% mark is a guess; no sourced attach rate was found |
+| 2 | **Not adopted: it sells through accounting practices, is not a Route B or Route A offer, and "watch" is not a report offer.** The report asks practices what they pay and does not sell to them. **Partner pitch.** Offer 10 overseas partner firms a monthly "subsidiary watch" for their clients' Singapore companies at S$2,500, and ask each to name one client | Overseas owners | S$0 | A named client agrees to a paid first month | At least 2 partners name a client and at least 1 client pays | Four clients make S$120,000 at this fee, so one in the first two weeks is a fair first step. The only test of Eric's fee on the channel the firm already owns |
+| 3 | **Adopted with changes: this is the report's fee test.** **Warm contacts at S$2,500.** Letitia offers Route B level 3 to 8 owners she already knows (including her construction contacts) who have accounts staff in place and are not audit clients, at S$2,500, paying month one up front. Counted separately from the first ten conversations. Record each objection and any mention of a S$550 plan | Local owners | S$0 | First month paid | At least 2 of 8 pay. If 0 pay, record the lowest price any would accept | Tests the fee, not the reach. Warm contacts overstate demand, so a miss here is a strong stop |
+| 4 | **Adopted with changes: the wording "a second pair of eyes on your new accounts hire's first 90 days" is NOT adopted** (it offers help around a hire and could cover a missing person; the report offers no cover and no help to hire). **Vacancy-list letter.** Take 60 employers from the cleaned portal list (agencies, clients and audit clients removed). Send a short plain message that asks "Who does your accounts today?" and offers Route B month-end support at S$1,500 only where at least one accounts staff member is in place | Employers hiring | S$0 | First month paid | At least 5 replies (8%), at least 2 calls and at least 1 pays | No sourced cold-reply rate was found; the 8% is a guess. Messages need a check against the personal data and do-not-call rules first. Recomputed: at the 3 conversations per 100 contacted in the report, 60 employers give about 2 conversations, and at a 12 to 25% close rate about 0.2 to 0.5 paying clients, so "at least 1 pays" from one batch of 60 is unlikely. The report's rule (first ten conversations, two or more paying) governs, and needs about 330 or more contacts |
+| 5 | **Adopted with changes: one page, the report's three Route B prices, one search source.** The three-ad-group design is NOT adopted: it varied price and topic together, so no result could be attributed. S$800 is not a report level. No offer or invoice goes out until the audit partner, insurer and registration answers are in writing. **Price-ladder fake door on trigger search.** Three ad groups (first GST registration, management accounts for a bank, InvoiceNow) each pointing to a page that shows one price (S$800, S$1,500 or S$2,500) and a "pay first month" button that books a call and sends an invoice | Search | S$1,500 media (about 350 clicks at S$4.31) | First month paid | At least 8 call requests (cost per request at or below S$190) and at least 1 paid at S$1,500 or more | S$190 is S$1,500 divided by 8 requests (S$187.50), about 46% above the middle S$130 case (corrected from "about a third"); the estimate in section 2 says that cost is affordable. Fewer than 4 requests means the search demand is too thin at this budget |
+| 6 | **Not adopted: a one-off product outside both routes. A third offer cannot be tested alongside Route B, and a bank's need is one-off.** **Banker-pack one-off.** Search ads on bank-document queries offering a one-off management accounts pack at S$900 | Search | S$800 | One-off paid | At least 2 sales | At S$900 a sale and media of S$400 a sale, the media is under half the sale. If a one-off sells but experiment 5's monthly does not, that is the finding |
+| 7 | **Not adopted: it breaks this paper's own rule (the offer uses "audit" and "self-check"), is a one-off outside both routes, and audit exemption belongs to the firm's audit business.** **Audit-exemption self-check.** A free self-check form on the firm's site and newsletter ("do you still qualify for audit exemption?") followed by a paid S$300 one-off review. Only for companies the firm does not audit | Own site | S$0 | S$300 paid | At least 3 paid from at least 25 form completions (12%) | Cheapest way to see whether anyone pays even a small sum on a trigger. [GENERIC: other firms publish exemption checkers] |
+| 8 | **Not adopted: the report counts only a first month paid at full price, and S$300 is below the S$600 entry level. It also draws on experiments 3 to 6, some not adopted.** **Floor test.** Offer the 10 best prospects from experiments 3 to 6 who said no a paid one-month sample at S$300 | Declined prospects | S$0 | S$300 paid | At least 3 of 10 pay | If nobody pays S$300 for a sample, S$1,500 a month is out of reach; if several do, the monthly price is the barrier, not the idea |
+| 9 | **Not adopted: a third source of buyers beyond the report's two, S$1,500 on top of the S$1,500 search cap, and it would blur the source count. May be reconsidered after the first test.** **LinkedIn matched audience.** Upload the vacancy list (the cleaned list of about 330 employers, not the 444 advertisers, which include agencies and clients). Offer a page with a stated S$1,500 price and a booked call | Employers hiring | S$1,500 | First month paid | At least 6 call requests (cost per request at or below S$250, the top of the S$90 to S$250 professional-services range, search summary; the financial-services range tops at S$280) and at least 1 pays | A paid way to reach a detected trigger without the outbound the firm is weak at |
+| 10 | **Not adopted: a valuation snapshot is advice, which is out of scope, and it is a third offer outside both routes.** **Age-targeted step-back snapshot.** Facebook and Instagram ad to owners and directors aged 50 to 65: a paid S$1,500 one-off "what is the company worth with the owner's own costs removed" snapshot | Older owners | S$800 | One-off paid | At least 2 paid | Tests Eric's 50-year-old owner directly, a hypothesis the 2026-10-05 document says is untested. [GENERIC: valuers and brokers run the same ads] |
 
-Total media: about S$4,600 plus 9% GST, with experiments 5, 6, 9 and 10 using all of it.
+Total media as written: S$4,600 (1,500 + 800 + 1,500 + 800) plus 9% GST, with experiments 5, 6, 9 and 10 using all of it. Adopted set: experiment 5 only, S$1,500 plus 9% GST (S$1,635), the report's cap.
 
-Reading the results together:
+Reading the results together (as written; the results of the not-adopted experiments 2, 6, 7, 8, 9 and 10 will not exist, and the report's own result table in R6 governs):
 - If experiment 1 or 2 passes and 5 fails, the base or the partners can sell the line but search cannot find it. Back the partner and base route.
 - If 5 and 6 pass for the one-off and not for the monthly, the line is a pair of one-off products with no subscription yet.
 - If 3 and 8 fail, the fee, not the channel, is the problem, and the S$800 to S$1,500 route is all that is left.
 
-**Strong candidates for experiment-doc (pressure-testing):** experiments 2, 5 and 1.
+**Strong candidates for experiment-doc (pressure-testing):** experiments 2, 5 and 1 as first written. Experiment 2 is not adopted; of the adopted set, 5, 3 and 1 are the candidates.
 
 ## 6. What this framing changes
 
 **Against the five conclusions in the brief.**
 
 1. *Routine accounting sells at S$75 to S$550 and is a price war.* **Same.** One addition: the most visible trigger, the vacancy, provokes a "hire or outsource" search that lands in that war. A trigger is not a way out unless the offer behind it is not a commodity.
-2. *S$2,000 to S$3,000 buys senior time or a staffed function.* **Same, with a sharper cost.** The arithmetic shows S$2,500 needs 4 clients, not 13, and finding them costs about the same in advertising in every case (middle case S$11,050 against S$16,900 for S$800). So Eric's fee is a close-rate and anchor question, not an advertising-cost question. No buyer was found who pays it for this service. It exists only against a senior-person comparison, and the only buyer in these files who cannot get one cheaply is the overseas owner.
+2. *S$2,000 to S$3,000 buys senior time or a staffed function.* **Same, with a sharper cost.** The arithmetic shows S$2,500 needs 4 clients, not 13, and finding them costs about the same in advertising in every case (middle case S$11,050 against S$16,900 for S$800). So Eric's fee is a close-rate and anchor question, not an advertising-cost question. No buyer was found who pays it for this service. It exists only as asking prices against a senior-person comparison. This paper's suggestion that the overseas owner is the one buyer who cannot get that cheaply is **not adopted**; the report tests the fee with eight known owners instead.
 3. *AI lowers delivery cost; nobody has shown it raises price.* **Same.** Nothing in this framing touches it.
-4. *The one idea standing is a monthly review of every transaction at S$600 to S$1,500.* **Changed in how it is sold, not in what it is.** The earlier documents rated it "unlikely" to be found by search. The service still is. But it can be reached through events: first GST registration, a bank's request, an accounts hire. Each is a one-off event. The framing suggests selling a paid one-off first (the banker pack, the exemption review, the step-back snapshot) and the monthly review second. The bank trigger is the only one with a monthly need built in (periodic reporting after approval).
-5. *Desk research cannot settle demand; a paid demand test is next.* **Same, now specified.** Ten tests, each with a pass mark, and each counting money received.
+4. *The one idea standing is a monthly review of every transaction at S$600 to S$1,500.* **Changed in how it is sold, not in what it is.** The earlier documents rated it "unlikely" to be found by search. The service still is. But it can be reached through events: first GST registration, a bank's request, an accounts hire. Each is a one-off event. The framing suggested selling a paid one-off first (the banker pack, the exemption review, the step-back snapshot) and the monthly review second. **Not adopted:** the report offers no one-off products and enters at Route B level 1, S$600. The bank trigger is the only one with a monthly need built in (periodic reporting after approval), but its search volume is unmeasured.
+5. *Desk research cannot settle demand; a paid demand test is next.* **Same, now specified.** Ten tests, each with a pass mark, and each counting money received. Three are adopted with changes (3, 4, 5); seven are not adopted, including experiment 1, which the controlled test cannot include because it has no offer to existing clients and its list build removes existing clients (section 5).
 
 **What is new.**
-- The motion that leads is paid digital aimed at triggers, not at the service. It is the firm's own strength, and it is the only motion that gives a signal in two weeks. EPIC and the seven-motion score agree on the family (inbound and paid), and disagree on nothing the firm can act on.
-- A measured, public, dated list of employers advertising accounts vacancies exists: 444 employers in 30 days on one portal. It is a list of companies, not of a need.
+- The controlled document names no leading motion. It tests two sources, direct messages to the cleaned vacancy list and one search page with up to S$1,500 of advertising, and records the source of each sales conversation. This paper's own view was that paid digital aimed at triggers leads: it is the firm's own strength, and it is the only motion that gives a signal in two weeks. EPIC and the seven-motion score agree on the family (inbound and paid), and disagree on nothing the firm can act on.
+- A measured, public, dated list of advertisers of accounts vacancies exists: 808 advertisements from 444 advertisers in 30 days on one portal, perhaps 330 of them employers. It is a list of companies to ask, not evidence of a need.
 - First-time GST registration is the trigger that most closely finds a company entering the S$1m to S$10m band and fits the firm's search strength.
-- InvoiceNow is late for the target band: the S$1m to S$4m existing registrants are due 1 April 2030, above S$4m 1 April 2031.
-- The age hypothesis cannot be found from any list; only age-targeted ads reach it, and experiment 10 tests it.
-- Partner referral is the only route to Eric's fee on a channel the firm already owns. It scored 13 and not first because it is unproven.
+- InvoiceNow is late for the target band: the requirement is phased and ends April 2031 (individual phase dates not verified, so not stated).
+- The age hypothesis cannot be found from any list; only age-targeted ads reach it. Experiment 10 would test it but is **not adopted** (a valuation snapshot is advice).
+- This paper called partner referral the only route to Eric's fee on a channel the firm already owns. **Not adopted:** it sells through practices and no fee evidence supports it. It scored 13 and not first because it is unproven.
 
 **What stays the same.** No measured demand exists for the new line at any fee. Delivery cost and senior hours are unmeasured. The audit-client and signing-rule gates in the 2026-10-06 document still apply to every experiment. The firm's weakness at networking and outbound still caps what can be done with any list.
 
@@ -421,7 +431,7 @@ Opened and read:
 Search-result summaries only, not opened:
 - [2Stallions](https://2stallions.com/blog/google-ads-cost-in-singapore-budget-cpc-guide/), [Marketing Agency SG LinkedIn](https://marketingagency.sg/linkedin-ads-cost-singapore/), [Millennial Minds](https://millennialminds.sg/blog/linkedin-ads-cost-singapore-2026.html), [Marketing Agency SG Facebook](https://marketingagency.sg/facebook-ads-cost-singapore/), [Metadata](https://metadata.io/meta-ads-cost-b2b), [Webtonic](https://www.webtonic.io/blog/google-ads-benchmarks), [WordStream](https://www.wordstream.com/blog/2025-google-ads-benchmarks).
 - [RevenueHero](https://www.revenuehero.io/blog/inbound-conversion-benchmarks-what-good-looks-like).
-- [IRAS: do I need to register for GST](https://www.iras.gov.sg/taxes/goods-services-tax-(gst)/gst-registration-deregistration/do-i-need-to-register-for-gst), [IRAS InvoiceNow announcement](https://www.iras.gov.sg/news-events/newsroom/committee-of-supply-2026--extension-of-gst-invoicenow-requirement-to-all-gst-registered-businesses-by-april-2031) (page content could not be read in full; the April 2031 end date is from its title).
+- [IRAS: do I need to register for GST](https://www.iras.gov.sg/taxes/goods-services-tax-(gst)/gst-registration-deregistration/do-i-need-to-register-for-gst), [IRAS InvoiceNow announcement](https://www.iras.gov.sg/news-events/newsroom/committee-of-supply-2026--extension-of-gst-invoicenow-requirement-to-all-gst-registered-businesses-by-april-2031) (page content could not be read in full, including on a second attempt; the April 2031 end date is from its title only, and no phase dates are stated here).
 - [ACRA audit exemption review](https://www.acra.gov.sg/news-events/news-announcements/reducing-compliance-costs-for-small-companies--review-of-audit-exemption-framework/).
 - [Sun Life succession survey](https://www.sunlife.com/en/newsroom/news-releases/announcement/sun-life-survey-reveals-nearly-three-quarters-of-asiarsquos-family-business-owners-are-not-prepared-for-succession/124028/).
 - [Standard Chartered SME working capital loan](https://www.sc.com/sg/business-government-schemes/sme-working-capital-loan-sme-wcl/), [SG SME Loans guide](https://sgsmeloans.com.sg/guide-to-sme-loans-in-singapore/), [Enterprise Singapore: Enterprise Financing Scheme](https://www.enterprisesg.gov.sg/financial-support/enterprise-financing-scheme---sme-working-capital).

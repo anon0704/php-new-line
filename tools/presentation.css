@@ -1,0 +1,68 @@
+@page { size: A4; margin: 9mm 10mm 10mm 10mm; }
+:root { --ink: #16202b; --muted: #58636f; --line: #c9d0d7; --accent: #0f4c5c; --tint: #eef4f5; --warn: #8a4b08; --warn-tint: #fbf3e6; }
+* { box-sizing: border-box; }
+html { font-size: 10.5pt; }
+body { font-family: "Segoe UI", "Helvetica Neue", Arial, sans-serif; color: var(--ink); line-height: 1.45; margin: 0 auto; max-width: 190mm; padding: 0 4px; background: #fff; }
+a { color: var(--accent); text-decoration: none; border-bottom: 1px solid #b9cdd2; word-break: break-word; }
+strong { font-weight: 650; }
+code { font-family: inherit; font-size: 0.8em; font-weight: 650; color: var(--muted); border: 1px solid var(--line); border-radius: 3px; padding: 0 2.5pt; white-space: nowrap; }
+table { width: 100%; border-collapse: collapse; }
+th { text-align: left; background: var(--tint); border-bottom: 1.5px solid var(--accent); }
+td { border-bottom: 1px solid var(--line); vertical-align: top; }
+tr { break-inside: avoid; }
+.part { font-size: 7.5pt; letter-spacing: 0.6pt; text-transform: uppercase; color: var(--muted); font-weight: 650; margin: 0 0 2pt; }
+.part p { margin: 0; }
+
+/* ---------- Part 1: the decision sheet, one page ---------- */
+.front { font-size: 9pt; line-height: 1.22; break-after: page; }
+.front h1 { font-size: 16.5pt; line-height: 1.1; margin: 0 0 3pt; color: var(--accent); }
+.front h2 { font-size: 10.8pt; line-height: 1.2; margin: 0 0 2pt; color: var(--accent); }
+.front p { margin: 0 0 3pt; }
+.front ul { margin: 0 0 2pt; padding-left: 13pt; }
+.front li { margin: 0 0 1.4pt; }
+.front .lead { font-size: 10.4pt; border-left: 4px solid var(--accent); padding: 1pt 0 1pt 8pt; margin: 3pt 0 5pt; }
+.front .box { border: 1.3px solid var(--accent); border-radius: 4px; padding: 4pt 8pt 2pt; margin: 0 0 4pt; break-inside: avoid; background: none; }
+.front .decide { border: 2px solid var(--ink); border-radius: 4px; padding: 4pt 8pt 2pt; margin: 4pt 0 4pt; background: #fafbfc; break-inside: avoid; }
+.front .decide h2 { color: var(--ink); }
+.front .decide li { list-style: none; margin-left: -13pt; }
+.front .park { border: 1px dashed var(--muted); border-radius: 4px; padding: 2pt 8pt 8pt; color: var(--muted); font-size: 8.2pt; }
+.front .foot { font-size: 7.6pt; color: var(--muted); margin-top: 3pt; }
+
+/* ---------- the evidence index, back of the sheet ---------- */
+.back { font-size: 8.6pt; line-height: 1.2; break-after: page; }
+.back h1 { font-size: 13pt; margin: 0 0 3pt; color: var(--accent); }
+.back p { margin: 0 0 3pt; }
+.back table { font-size: 7.6pt; margin: 2pt 0 3pt; }
+.back th { padding: 2pt 3.5pt; }
+.back td { padding: 1.5pt 3.5pt; }
+
+/* ---------- Part 2: the five points, one page each ---------- */
+.point { font-size: 13.5pt; line-height: 1.32; min-height: 250mm; padding: 6mm 3mm 0; break-after: page; display: flex; flex-direction: column; }
+.point h1 { font-size: 24pt; line-height: 1.14; margin: 0 0 7mm; color: var(--accent); letter-spacing: -0.2pt; }
+.point h2 { font-size: 12.5pt; margin: 0 0 3mm; color: var(--muted); font-weight: 600; }
+.point p { margin: 0 0 4mm; }
+.point ul { margin: 0 0 4mm; padding-left: 7mm; }
+.point li { margin: 0 0 3mm; }
+.point strong { color: var(--accent); }
+.point table { font-size: 12pt; margin: 1mm 0 5mm; }
+.point th { padding: 2mm 3mm; border-bottom-width: 2px; }
+.point td { padding: 2mm 3mm; }
+.point .note { margin-top: auto; font-size: 9.5pt; color: var(--muted); border-top: 1px solid var(--line); padding-top: 2mm; }
+
+/* ---------- Part 3: the evidence ---------- */
+.evidence h1 { font-size: 22pt; line-height: 1.15; margin: 4mm 0 6pt; color: var(--accent); }
+.evidence h2 { font-size: 14.5pt; margin: 22pt 0 6pt; padding-top: 8pt; border-top: 2px solid var(--accent); color: var(--accent); break-after: avoid; }
+.evidence h3 { font-size: 11.5pt; margin: 14pt 0 4pt; break-after: avoid; }
+.evidence h4 { font-size: 10.5pt; margin: 10pt 0 3pt; color: var(--muted); break-after: avoid; }
+.evidence p { margin: 0 0 6pt; }
+.evidence ul, .evidence ol { margin: 0 0 7pt; padding-left: 16pt; }
+.evidence li { margin: 0 0 2.5pt; }
+.evidence table { margin: 6pt 0 10pt; font-size: 9pt; }
+.evidence th { padding: 4pt 5pt; vertical-align: bottom; }
+.evidence td { padding: 3.5pt 5pt; }
+.evidence .box { border: 1.5px solid var(--accent); background: var(--tint); padding: 8pt 11pt 3pt; margin: 8pt 0 12pt; break-inside: avoid; }
+.evidence .box h3 { margin-top: 0; color: var(--accent); }
+.evidence .warn { border: 1.5px solid var(--warn); background: var(--warn-tint); padding: 8pt 11pt 3pt; margin: 8pt 0 12pt; break-inside: avoid; }
+.evidence .warn h3 { margin-top: 0; color: var(--warn); }
+
+@media screen { body { padding-top: 20px; padding-bottom: 48px; } .front, .back, .point { margin-bottom: 36px; padding-bottom: 24px; border-bottom: 1px dashed var(--line); } }

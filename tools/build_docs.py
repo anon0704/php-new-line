@@ -24,9 +24,7 @@ EDGE_PATHS = [
 
 # source markdown, stylesheet name, page title
 DOCUMENTS = [
-    ("docs/eric/01-one-page.md", "sheet", "New monthly service: decision sheet"),
-    ("docs/eric/02-slides.md", "slides", "New monthly service: slides"),
-    ("docs/eric/03-research-report.md", "report", "Industry analysis and recommendation"),
+    ("docs/eric/presentation.md", "presentation", "New monthly service: decision, five points, evidence"),
 ]
 
 
