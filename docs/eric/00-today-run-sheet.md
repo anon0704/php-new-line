@@ -9,7 +9,7 @@ For Letitia only. Do not send this file to Eric.
 | Strategy | The goal, Eric's fixed points, where it stands | `STRATEGY.md`, and page 1 of `docs/eric/presentation.pdf` |
 | Implementation plan | The 14-week test as dated units, gates and what "go" commits | `docs/plans/2026-10-12-route-b-test-plan.md` |
 | GTM workflow | How a company is found, screened, counted and paid, and the weekly rhythm | `docs/gtm/07-workflow.md` |
-| Repo setup | One private repository, branch and pull request only, local checks, private data kept out of Git | `README.md`, and the pull requests below |
+| Repo setup | One private repository, branch and pull request only, local checks, private data kept out of Git | `README.md`, and the pull requests listed in the report to you today |
 
 For Eric himself, the one document is `docs/eric/presentation.pdf`. Page 1 is the decision. Your notes for the room are in `00-letitia-notes.md`.
 
@@ -28,4 +28,4 @@ Same as page 1: the go, and three answers on his rules (Route A, booking questio
 
 - Nobody has been contacted, nothing has been sent, no web page or advertisement exists.
 - The Chinese lines in `00-letitia-notes.md` have not been checked by anyone who reads Chinese.
-- GitHub checks cannot run until the account's billing is fixed. Local checks are the gate.
+- GitHub checks: the earlier session reported they cannot run until the account's billing is fixed. Not rechecked today. Local checks are the gate.

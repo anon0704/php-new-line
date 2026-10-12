@@ -24,3 +24,8 @@ Five earlier working papers were each checked by a second reviewer and corrected
 - The cost of advertising for each client won is now worked out from the figures shown (S$1,300 to S$1,750, or S$3,000 to S$6,250 at S$300 a lead). The earlier "4 to 9 months of gross margin" did not recompute.
 - The e-invoicing line no longer says the requirement is "years away". The phase for target buyers was not checked.
 - Not checked by anyone who reads Chinese: the Chinese lines in the notes.
+
+## 12 October 2026
+
+- Added the test plan, the workflow and a run sheet. A second reviewer checked them against the presentation and found eight points, all fixed: one wrong date (the week 8 check is by 6 December), the fee-evidence wording, the fee-test owners wrongly counted in the ten, two owners of written answers, an estimate worded as a finding, and two unsupported lines in the run sheet.
+- Synergy's three prices were looked at again on 12 October through a summarising tool and were unchanged. The "AI + a named accountant" wording was not rechecked.
