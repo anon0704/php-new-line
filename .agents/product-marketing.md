@@ -1,6 +1,6 @@
 # Product Marketing Context
 
-> **Superseded on 6 October 2026.** This context was written around construction contractors and is kept as a record. The current reading is `docs/eric/03-research-report.md`. Update this file from that report before any marketing skill relies on it.
+> **Superseded on 6 October 2026.** This context was written around construction contractors and is kept as a record. The current reading is Part 3 of `docs/eric/presentation.md`. Update this file from that report before any marketing skill relies on it.
 
 **Document version:** v2
 **Last updated:** 2026-10-05

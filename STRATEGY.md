@@ -1,6 +1,6 @@
 # Strategy
 
-Last updated: 6 October 2026.
+Last updated: 12 October 2026.
 
 ## The goal
 
@@ -29,7 +29,8 @@ Set by Eric, the partner, and by Letitia, who runs business development.
 - What is shown to Eric is one presentation in three parts, `docs/eric/presentation.md`. It is the current reading; the working papers defer to it.
 - The go-to-market working papers are in `docs/gtm/` and the earlier research in `docs/research/`. Where they differ from the report, the report is correct.
 - Two routes to the target fee were found. Route A: keep the books for an owner who has no accounts staff. Route B: support a client's own accounts staff at month-end. Route B is recommended first because it fits the fixed points. Route A needs Eric's decision.
-- Desk research has gone as far as it can. No buyer has yet been asked to pay. The next step is the test in the report's section R6.
+- Desk research has gone as far as it can. No buyer has yet been asked to pay. The next step is the test in the report's section R6, planned in `docs/plans/2026-10-12-route-b-test-plan.md` and run by `docs/gtm/07-workflow.md`. It waits for Eric's go and his three decisions on his rules.
+- Most Route B clients are expected to pay S$600 to S$1,500 a month, not S$2,000 to S$3,000. S$120,000 a year then needs 7 to 17 clients. The S$2,500 level is untested.
 
 ## What decides success
 
