@@ -24,7 +24,7 @@ You need access to this repository and to the business's Drive workspace, Google
    | `anthropic-skills:deep-research` | built into Claude Code; confirm it appears in the skill list |
    | `prospecting` | a marketing skill pack; its original publisher is not yet known |
 
-5. **Test run, sends nothing.** Open Claude Code in the clone and ask it to run the `collateral-prep` skill on a test prospect. Compare with a finished pack such as `lanes/job-portals/prospects/greenbay-marine/` in the workspace.
+5. **Test run, sends nothing.** Open Claude Code in the clone and ask it to run the `collateral-prep` skill on a test prospect. Compare with a finished pack in the workspace's `lanes/job-portals/prospects/`.
 
 Optional: `python -I scripts/sources/job-portals/pull_mcf.py <data_dir>` then `analyse.py <data_dir>` reproduces the job-ad counts in the workspace's `evidence/job-ad-data/`.
 

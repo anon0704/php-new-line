@@ -26,7 +26,7 @@ Singapore mobile numbers (8xxx xxxx / 9xxx xxxx) tied to the prospect company or
 
 ## Evidence so far
 
-Four prospects worked (Pactumax, Dr Who, Victory Marine, Vitafresh). The two instrumented rounds (18 Oct) added 0 new routes; both lost LinkedIn and SMTP access. Most productive sources: supplier/partner directories, RecordOwl People tab (the only mobiles found), logged-in LinkedIn. Per-prospect detail lives in each prospect folder's `contacts.md` and `contact-handoff.md` in the workspace.
+Four prospects worked. The two instrumented rounds (18 Oct) added 0 new routes; both lost LinkedIn and SMTP access. Most productive sources: supplier/partner directories, RecordOwl People tab (the only mobiles found), logged-in LinkedIn. Per-prospect detail lives in each prospect folder's `contacts.md` and `contact-handoff.md` in the workspace.
 
 ## Workstreams
 

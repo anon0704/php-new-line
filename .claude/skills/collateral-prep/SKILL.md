@@ -49,7 +49,7 @@ Prepare the first-contact outputs specified in messaging.md: job-portal submissi
 
 ### 6. Run the production chain for each item
 
-Invoke the actual skills, read their instructions and follow their applicable requirements. The authoritative production method is `AGENTS.md`, How every collateral item is made:
+Invoke the actual skills, read their instructions and follow their applicable requirements. Follow this production method for every collateral item:
 
 1. `deep-research`: relevant channel/format, buyer behaviour, sales psychology and creative-effectiveness evidence that informs the item’s design.
 2. `compound-engineering:ce-ideate`: generate and critique creative approaches for the item’s specific job.
@@ -64,7 +64,7 @@ One invocation of a skill phase may cover several collateral items, with a disti
 
 Save prospect work and source/build files in the prospect's folder under `lanes/<lane>/prospects/`. Check the actual outputs against messaging.md’s required pack, sales-plan.md’s research coverage, the brand guidance and the production/review chain. Report missing items or genuine obstacles as outstanding rather than declare completion by implication.
 
-Before calling the pack complete, also confirm the WhatsApp draft is genuinely cold first contact, the standalone purposeful image exists (or a named obstacle remains outstanding), and the job PDF follows PHP's company route. Record review findings and unresolved items in the prospect's existing workings; do not reopen settled owner decisions or claim unrun skill phases were completed.
+When the pack is complete, set that company's `status` to `pack-ready` in the lane's `prospects.csv`, adding its row if missing. Before calling the pack complete, also confirm the WhatsApp draft is genuinely cold first contact, the standalone purposeful image exists (or a named obstacle remains outstanding), and the job PDF follows PHP's company route. Record review findings and unresolved items in the prospect's existing workings; do not reopen settled owner decisions or claim unrun skill phases were completed.
 
 ### Working rules
 

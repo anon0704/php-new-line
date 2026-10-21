@@ -117,7 +117,7 @@ flowchart TB
 
 ### Acceptance Examples
 
-- AE1. **Covers R16, R15.** **Given** a sales user says "approve the Greenbay email", **when** two versions of that email exist, **then** the agent names the current version and asks for confirmation before adding one row to `approvals.csv`.
+- AE1. **Covers R16, R15.** **Given** a sales user says "approve this prospect's email", **when** two versions of that email exist, **then** the agent names the current version and asks for confirmation before adding one row to `approvals.csv`.
 - AE2. **Covers R20.** **Given** the job-portals lane finds a company already in the BCA-contractors lane, **then** the agent tells the user running the lane and notes it in the job-portals `prospects.csv`.
 - AE3. **Covers R18.** **Given** a new business's workspace has an empty `rules/`, **when** IT follows the setup guide, **then** the guide stops them at step one until approved rules exist.
 
@@ -230,7 +230,7 @@ U1, U2, U3, U4 on the branch in the repo; Letitia reviews; then U5 and U6 on the
   - set `WORKSPACE_DIR` in `.claude/settings.local.json`;
   - list the external skills in one table naming each skill and where to find it;
   - for a sales user: install Claude Code and open it on the workspace folder, nothing else;
-  - run a no-send test on `lanes/job-portals/prospects/greenbay-marine/`.
+  - run a no-send test on an existing pack in `lanes/job-portals/prospects/`.
 - **Test expectation:** none -- document.
 - **Verification:** the U7 setup walk-through.
 
@@ -274,7 +274,7 @@ U1, U2, U3, U4 on the branch in the repo; Letitia reviews; then U5 and U6 on the
 - **Approach:**
   - Search the repo (outside the files U3 excludes) and the workspace for the old Drive path, `final/` other than `05_MARKETING/final/brand/`, `prospects/lead-tracker`, `archive/`, "instead of" and "no longer".
   - Walk through `docs/setup.md` on this PC as IT would.
-  - Run one no-send test on Greenbay.
+  - Run one no-send test on an existing prospect.
   - Approve one draft item to check AE1.
 - **Test expectation:** none -- verification only.
 - **Verification:** every check passes, and `Invoke-LocalCI.ps1` passes before push.
