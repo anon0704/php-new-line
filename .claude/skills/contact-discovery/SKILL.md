@@ -17,7 +17,7 @@ Work in the lane's folder, `<WORKSPACE_DIR>/lanes/<lane>/`, resolving every work
 - Read `rules/sales-plan.md` in the workspace: Business-contact coverage; Contact-discovery method and reusable task; Contact testing: measurement and round report; Review and records; Channel-specific send readiness. These own the method, inference limits, current contact record and access/sending authority.
 - Use `rules/business-model.md` for relevant buyer/service context without reopening strategy.
 - Use the supplied company name, domain, UEN or existing prospect folder in `lanes/<lane>/prospects/`. Search fuzzily (name variants, aliases, owner/staff names plus phone/mobile/WhatsApp keywords), not only exact name and UEN. Ask only if the company cannot be identified. If no prospect is supplied, request its identity once. Independent prospect selection is a separate component.
-- Read that prospect’s existing contacts.md first; inspect relevant workings/job evidence only for the actual baseline or gap. Do not load other prospects, old handoffs or drafts as operating rules.
+- Read that prospect’s existing contacts.md first; inspect relevant workings/lead-source evidence only for the actual baseline or gap. Do not load other prospects, old handoffs or drafts as operating rules.
 
 ## Work sequence
 

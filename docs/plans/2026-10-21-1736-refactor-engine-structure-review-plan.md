@@ -87,7 +87,7 @@ A second lane (BCA registered contractors) is about to start beside the first (j
 
 - R18. A business's `rules/` must hold approved business-model, sales-plan and messaging documents before the engine runs for it; the setup guide states this as its first step.
 - R19. The existing prospect folders and `lead-tracker.csv` become the job-portals lane; `working/bca-companies-seed.csv` becomes the starting `prospects.csv` of the BCA-contractors lane.
-- R20. When a lane run meets a company already in another lane, the agent tells the user running the lane, notes it in that lane's `prospects.csv`, and takes no other action.
+- R20. When a lane run meets a company already in another lane, the agent tells the user running the lane and notes it in that lane's `prospects.csv`. If the running lane's `lane.md` gives a precedence rule, the agent follows it; otherwise it takes no other action.
 
 **Lane rules and dependencies**
 
