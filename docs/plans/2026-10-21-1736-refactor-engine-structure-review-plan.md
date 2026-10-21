@@ -156,7 +156,6 @@ flowchart TB
 ### Sources / Research
 
 - `docs/research/engine-structure/`: the cited evidence behind these decisions. Key anchors: Parnas 1972 and Dubinsky et al. 2013 on decomposition and variants; Bergman et al. 2008 and 2010 on navigation over search and shallow folders; Yin et al. 2011 on configuration errors; Parasuraman and Manzey 2010 on automation bias in approvals.
-- `docs/plans/2026-10-18-1700-feat-system-shape-and-it-handover-plan.md`: the earlier placement decisions this plan refines.
 - `docs/plans/engine-implementation-plan.md`: component build order, unchanged by this plan.
 
 Product Contract preservation: changed R8 (engine research with prospect data stays in `evidence/`, so nothing needs redacting) and R10 (collateral templates enter only after publisher approval), both approved by Letitia on 21 Oct 2026. All other R-IDs unchanged.
@@ -217,7 +216,7 @@ U1, U2, U3, U4 on the branch in the repo; Letitia reviews; then U5 and U6 on the
   - Skills and plans swap the hard-coded Drive path and the `final/`, `prospects/` and `working/` references for `WORKSPACE_DIR`-relative `rules/`, `lanes/<lane>/` and `evidence/` paths, and drop links into the Drive archive.
   - README sends IT to setup and the publisher to architecture and plans, and names Claude Code as the supported agent.
 - **Test expectation:** none -- documents.
-- **Verification:** the U7 search finds no old path or folder name in the repo outside `docs/plans/2026-10-18-1700-feat-system-shape-and-it-handover-plan.md`, this plan and `docs/research/`.
+- **Verification:** the U7 search finds no old path or folder name in the repo outside this plan and `docs/research/`.
 
 ### U4. Setup guide
 

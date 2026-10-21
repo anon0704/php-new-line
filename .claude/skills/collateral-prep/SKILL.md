@@ -18,10 +18,10 @@ Read `AGENTS.md` in this repository first. Use the standing sources in the works
 - `rules/business-model.md`: audience, service, strategy, accounting/automation capability and service boundaries.
 - `rules/sales-plan.md`: prospecting priorities, required company/contact research, operational responsibilities and measures.
 - `rules/messaging.md`: persuasion method, complete selling case, per-item input/brief requirements, channel/output scope and media requirements.
-- The approved PHP brand guidance (`05_MARKETING/final/brand/` on the Drive, named in `rules/messaging.md`): visual production inputs.
+- The approved PHP brand guidance named in `rules/messaging.md`: visual production inputs.
 - Existing records in `lanes/<lane>/prospects/` and `lanes/<lane>/prospects.csv`: deduplication, actual company/job evidence, interaction history and any prior work on the selected company.
 
-These linked sources own their subjects. This brief supplies the task sequence, not a second copy of their policies. Select research/evidence for the actual claim or creative question; do not blanket-load old drafts or handoffs as instructions.
+These linked sources own their subjects. This skill supplies the task sequence, not a second copy of their policies. Select research/evidence for the actual claim or creative question; do not blanket-load old drafts or handoffs as instructions.
 
 ## Work sequence
 
@@ -51,12 +51,12 @@ Prepare the first-contact outputs specified in messaging.md: job-portal submissi
 
 Invoke the actual skills, read their instructions and follow their applicable requirements. Follow this production method for every collateral item:
 
-1. `deep-research`: relevant channel/format, buyer behaviour, sales psychology and creative-effectiveness evidence that informs the item’s design.
+1. `deep-research`: relevant channel/format, buyer behaviour, sales psychology and creative-effectiveness evidence that informs the item’s design, with each finding's evidence strength labelled.
 2. `compound-engineering:ce-ideate`: generate and critique creative approaches for the item’s specific job.
 3. `compound-engineering:ce-brainstorm`: develop the chosen approach into a clear brief/requirements.
 4. `compound-engineering:ce-plan`: plan the deliverable, build and appropriate verification.
 5. `compound-engineering:ce-work`: build the actual deliverable.
-6. Sales, legal/claims, business-development and marketing reviews; fix and re-review findings. Complete document/independent reviews where the invoked skills require them. Render and visually inspect finished visual items; internal Markdown does not need aesthetic rendering.
+6. Sales, legal/claims, business-development and marketing reviews; fix and re-review findings until clean. Complete document/independent reviews where the invoked skills require them. Render and visually inspect finished visual items; internal Markdown does not need aesthetic rendering.
 
 One invocation of a skill phase may cover several collateral items, with a distinct section and substantive treatment for each item's audience, purpose, concept, decisions and output. Keep the phase order and the actual skill requirements, and keep an independent review of the resulting items. A later phase references settled case/brief decisions and records only its new requirements, decisions, rejected options or implementation detail; preserve the exact evidence and reasoning the next agent needs, with current source pointers. Reuse inspected evidence and shared prospect context when relevant, while retaining each item’s substantive phases. Pass the relevant canonical inputs, prospect case and individual brief to producing/reviewing agents. A phase label is not evidence that its skill ran. Record what actually ran, any adaptation, review findings and fixes in the existing workings. Coordinating phases is assumed to save no cost and match no quality until measured. Use the documented exact-source fallback when a required skill is unavailable rather than silently substitute an improvised method.
 

@@ -3,7 +3,7 @@
 ## Two kinds of building block
 
 - **Skills** (`.claude/skills/<name>/SKILL.md`): written instructions Claude Code follows for work that needs judgment: research, choosing a pitch angle, writing, reviewing.
-- **Scripts** (`scripts/`, one folder per lead source under `scripts/sources/<source>/`): code for mechanical work that must run the same way every time: collecting job ads, verifying an email address, rendering a PDF, sending a message. Skills call scripts; scripts never decide what to say.
+- **Scripts** (`scripts/`, one folder per lead source under `scripts/sources/<source>/`): code for mechanical work that must run the same way every time: collecting job ads, rendering a PDF, sending a message. Skills call scripts; scripts never decide what to say.
 
 ## Runtime flow
 
@@ -30,7 +30,7 @@ Component 5 is one top-level skill that runs this chain for a prospect or a batc
 | From → to | What is handed over |
 |---|---|
 | 3 → 1, 2 | One prospect folder: exact company identity, domain/UEN where found, the job ad and source evidence |
-| 2 → 4 | `contacts.md`: each route with provenance, role, verification status and channel readiness |
+| 2 → 4 | `contacts.md`: each route with provenance, published/inferred label, role and channel readiness |
 | 1 → 4 | Approved files plus intended recipient and channel |
 | 4 → human | Send record: what went, to whom, when, result or error |
 

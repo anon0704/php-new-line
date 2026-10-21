@@ -1,13 +1,13 @@
 # Data boundary: repo vs business workspace
 
-Every document has exactly one home. The other place holds only a short pointer to it.
+Every document has exactly one home. The other place cites it and never copies its substance.
 
 The business workspace is one Google Drive folder per business, reached through `WORKSPACE_DIR` (see [setup.md](setup.md)). No skill or doc here names a Drive path.
 
 | Lives in this repo (the engine) | Lives in the business workspace |
 |---|---|
 | Skills (`.claude/skills/`) | `rules/`: approved business model, sales plan, messaging |
-| Scripts (`scripts/`, one folder per source under `scripts/sources/`) | `collateral/`: approved reusable channel templates; the brand guide stays at `05_MARKETING/final/brand/` |
+| Scripts (`scripts/`, one folder per source under `scripts/sources/`) | `collateral/`: approved reusable channel templates; the brand guide is the shared marketing one that `rules/messaging.md` names |
 | Engineering plans (`docs/plans/`) | `lanes/<lane>/`: `lane.md`, `prospects.csv`, `approvals.csv`, `reports/`, and every prospect folder, contact and pack |
 | README, STRATEGY, architecture, setup | `evidence/`: sources and data that rules and prospects cite, including research that names prospects or people |
 | Engine research without personal or prospect data (`docs/research/`) | `working/`: drafts awaiting approval |

@@ -1,6 +1,6 @@
 ---
 name: PHP Outreach Engine
-last_updated: 2026-10-18
+last_updated: 2026-10-21
 ---
 
 # PHP Outreach Engine Strategy
@@ -35,7 +35,7 @@ _Resist a change when:_ it trades the quality of one prospect's pitch for volume
 - **Held qualifying meetings** - meetings with PHP and a buyer who can decide; target and counting rule in `rules/sales-plan.md`.
 - **Prospects made send-ready per week** - packs passing the pre-send check; recorded in each prospect's `workings.md` in the workspace.
 - **Human time per pack** - minutes of human intervention per finished pack; recorded in component test reports.
-- **Reachable-contact rate** - share of prospects with at least one verified channel; from `contacts.md` per prospect.
+- **Reachable-contact rate** - share of prospects with at least one Singapore mobile number (8xxx/9xxx) tied to the company or a related person; from `contacts.md` per prospect.
 
 ## Tracks
 

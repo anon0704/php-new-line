@@ -4,7 +4,7 @@ execution: knowledge-work
 
 # Contact discovery: component 2 plan
 
-Sub-plan of [engine-implementation-plan.md](engine-implementation-plan.md) (component 2). Updated 21 October 2026 with Letitia's decisions.
+Sub-plan of [engine-implementation-plan.md](engine-implementation-plan.md) (component 2).
 
 ## Read first
 
@@ -19,7 +19,7 @@ Singapore mobile numbers (8xxx xxxx / 9xxx xxxx) tied to the prospect company or
 ## Decisions (Letitia, 21 Oct)
 
 - Search is fuzzy and keyword-led, not limited to exact name/UEN.
-- Email verification (SMTP, hosted verifiers) is dropped. Email inference stays, labelled inferred.
+- No email verification (SMTP, hosted verifiers). Email inference stays, labelled inferred.
 - Paid data only as a fixed-cost subscription that scales to any volume. No per-lookup, per-credit or per-extract buying (so no BizFile extracts).
 - Check Chrome connection and LinkedIn login before each round.
 - Check the DNC Registry before any WhatsApp/SMS marketing message.
@@ -33,7 +33,7 @@ Four prospects worked. The two instrumented rounds (18 Oct) added 0 new routes; 
 | # | Work | Output | Status |
 |---|---|---|---|
 | A | Mobile-source research (done 21 Oct): `evidence/mobile-source-research.md` in the workspace. Only BCA contractor open data was measured (~42% show 8/9); websites, Google Maps and Facebook are likeliest but untested; chambers, ACRA aggregators and marketplaces yield ~nothing | Top sources folded into the sales-plan method; next tests listed in the research file | Done; sector sampling, Google Maps and real-Google query tests remain |
-| B | Real-browser access for masked fields: Claude in Chrome (reuses the logged-in Chrome). Headless Playwright tested 21 Oct: blocked by Cloudflare on SGPBusiness, so not adopted | Tooling prerequisites: pending architecture review | Done |
+| B | Real-browser access for masked fields: Claude in Chrome (reuses the logged-in Chrome). Headless Playwright tested 21 Oct: blocked by Cloudflare on SGPBusiness, so not adopted | Tooling prerequisites: listed in `docs/setup.md` | Done |
 | C | Test round on one prospect using the updated SKILL.md, then assess | `contact-handoff.md` for that prospect; owner assessment | Next |
 | D | Later: multi-prospect benchmark and a workflow Letitia is satisfied with | Accepted assisted v1 with named limits | After C |
 
