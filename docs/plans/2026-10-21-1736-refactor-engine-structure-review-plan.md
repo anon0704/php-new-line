@@ -39,8 +39,8 @@ A second lane (BCA registered contractors) is about to start beside the first (j
 ### Actors
 
 - A1. Publisher (Letitia): builds and changes the engine and its rules; approves structural changes.
-- A2. IT team: installs, configures and maintains the engine for each business and its users; troubleshoots ("why only 2 prospects today?"). Works from the repo.
-- A3. Sales/BD user: works one lane at a time in the business's Drive workspace; reviews prospects, briefs and contacts; approves by telling the agent. Never needs to know how the engine works.
+- A2. IT team (back end): installs and configures the engine, runs it from the repo (for example "give me 5 prospects" today, the automation later), and handles every setting, error and rule change. Works from the repo.
+- A3. Sales/BD user (front end): opens the business's Drive workspace, checks the prospect files, drafts and PDFs the engine produced, corrects prospect files, and approves items, using their own Claude Code session opened on the workspace. Sends configuration requests (such as 10 prospects a day) to IT.
 - A4. Agent (Claude Code): runs the engine's skills against a workspace and records what users approve.
 
 ### Key Decisions
@@ -63,21 +63,21 @@ A second lane (BCA registered contractors) is about to start beside the first (j
 - R1. The repo holds no business data: no prospects, contacts, rules, approvals or reports, and no credentials. Data boundary per `docs/data-boundary.md`, updated to match this plan.
 - R2. The repo's own skills live where Claude Code loads them when opened in the repo (`.claude/skills/`), so each can be invoked by name with no install step.
 - R3. Source-specific collection code lives under one folder per lead source (`scripts/sources/<source>/`); `scripts/job-ads` becomes the job-portals source, and a BCA-directory source is added when that lane is built.
-- R4. The engine finds the workspace through `WORKSPACE_DIR`, which IT sets once per user machine in the repo's uncommitted `.claude/settings.local.json`. The same file holds `APPROVER_NAME` (the user's name) and lists `WORKSPACE_DIR` as an additional directory Claude Code may use. The repo's `CLAUDE.md` tells every skill to resolve workspace paths from `WORKSPACE_DIR`, and no skill or doc hard-codes a Drive path.
+- R4. The engine finds the workspace through `WORKSPACE_DIR`, which IT sets once on each machine that runs the engine, in the repo's uncommitted `.claude/settings.local.json`; Claude Code asks once for access to that folder and IT allows it. The repo's `CLAUDE.md` tells every skill to resolve workspace paths from `WORKSPACE_DIR`, and no skill or doc hard-codes a Drive path.
 - R5. The README gives each reader a start point: IT goes to the setup guide, the publisher to architecture and plans. Claude Code is stated as the supported agent.
-- R6. The setup guide gives IT, in order: confirm the workspace's `rules/` meets R18, clone, set the R4 settings, install every external skill the engine invokes from one table (full skill name, source, exact install command), then a test run on one prospect that sends nothing. Today the table holds `sales:account-research`, `prospecting`, `anthropic-skills:deep-research` and the compound-engineering plugin.
-- R7. IT gives each sales user Claude Code with a shortcut that opens it in the repo, already configured per R4, so the user never touches a terminal or a setting.
+- R6. The setup guide gives IT, in order: confirm the workspace's `rules/` meets R18, clone, set `WORKSPACE_DIR` (R4), install every external skill the engine invokes using one table that names each skill and where to find it, then a test run on one prospect that sends nothing.
+- R7. A sales user opens Claude Code on the workspace folder. The workspace's one `CLAUDE.md` tells that session how to record an approval (R15, R16) and that setup, rules and configuration requests go to IT.
 - R8. Engine research that holds no personal or prospect data lives in the repo under `docs/research/`; research that names prospects or people stays in the workspace's `evidence/`.
 
 **Drive workspace: one per business**
 
-- R9. Each business has one workspace folder, shared by every team selling for it, with this top level: `README.md`, `rules/`, `collateral/`, `lanes/`, `evidence/` (sources that rules and prospects cite), `working/` (drafts awaiting approval). The workspace holds no agent-instruction files; agents take instructions only from the repo.
+- R9. Each business has one workspace folder, shared by every team selling for it, with this top level: `README.md`, `rules/`, `collateral/`, `lanes/`, `evidence/` (sources that rules and prospects cite), `working/` (drafts awaiting approval). Besides the R7 `CLAUDE.md`, the workspace holds no agent-instruction files; engine instructions live only in the repo.
 - R10. `rules/` holds the approved business model, sales plan and messaging; `collateral/` holds reusable channel templates, and a template enters it only after the publisher approves it. Prospect-specific packs stay in their prospect folders.
 - R11. Each lane folder (`lanes/<lane>/`, named as a lowercase hyphenated slug) holds `lane.md`, `prospects.csv`, `approvals.csv`, `reports/` and `prospects/<company>/`. A new lane is added by creating its folder and filling in `lane.md`.
 - R12. `lane.md` holds four plain settings a non-developer can edit: lead source, daily target, segment, and which `rules/messaging.md` sections the lane uses. It references rules; it never copies them.
 - R13. `prospects.csv` has one row per company with a status column whose allowed values are listed once in `docs/architecture.md`; workflow state is never shown by moving files between folders.
 - R14. Each lane is run by one user at a time, and only the agent writes the lane CSVs, only for the lane it is running; people read them and ask the agent for changes, so synced copies never conflict.
-- R15. `approvals.csv` is add-only: each row records approver (`APPROVER_NAME`), time, item, version, decision and an optional note, and rows are never edited or deleted. An item's version is its file name plus a short hash of its contents, so an edit makes a new version and a sync alone does not.
+- R15. `approvals.csv` is add-only: each row records time, item, version, decision and an optional note, and rows are never edited or deleted. An item's version is its file name plus a short hash of its contents, so an edit makes a new version and a sync alone does not.
 - R16. When a user approves, the agent first reads back the exact item and version, then adds one row; there is no bulk approval.
 - R17. The workspace `README.md` tells a sales user, in a few lines, to open their lane, check `prospects.csv`, and tell the agent what they approve.
 
@@ -144,14 +144,14 @@ flowchart TB
 
 ### Dependencies / Assumptions
 
-- Sales users approve through Claude Code opened from the R7 shortcut; the owner described this workflow (open the lane, tell the agent what is approved).
+- Sales users approve in their own Claude Code session opened on the workspace (R7).
 - Each workspace is an ordinary Google Drive synced to a local path; no Workspace-only features are used.
 - Anthropic's `knowledge-work-plugins` publishes no version tags (checked with `gh` on 21 Oct 2026), so setup records exact install commands rather than pinned versions.
 
 ### Outstanding Questions
 
 **Deferred to Implementation**
-- The original published source of the `prospecting` skill pack, so the setup table can name it; until it is found, setup copies it from an existing install (U4).
+- The original published source of the `prospecting` skill pack, so the setup table can name where to find it (U4).
 
 ### Sources / Research
 
@@ -227,9 +227,9 @@ U1, U2, U3, U4 on the branch in the repo; Letitia reviews; then U5 and U6 on the
 - **Approach:** the R6 steps in order:
   - check the workspace's `rules/`;
   - clone;
-  - write `.claude/settings.local.json` with `WORKSPACE_DIR`, `APPROVER_NAME` and the workspace as an additional directory (show its shape);
-  - install external skills from one table: `sales:account-research` (`claude plugin marketplace add anthropics/knowledge-work-plugins`, then `claude plugin install sales@knowledge-work-plugins`), the compound-engineering plugin, `anthropic-skills:deep-research`, and `prospecting` copied into `~/.claude/skills/`;
-  - create the sales-user desktop shortcut;
+  - set `WORKSPACE_DIR` in `.claude/settings.local.json`;
+  - list the external skills in one table naming each skill and where to find it;
+  - for a sales user: install Claude Code and open it on the workspace folder, nothing else;
   - run a no-send test on `lanes/job-portals/prospects/greenbay-marine/`.
 - **Test expectation:** none -- document.
 - **Verification:** the U7 setup walk-through.
@@ -245,12 +245,12 @@ U1, U2, U3, U4 on the branch in the repo; Letitia reviews; then U5 and U6 on the
   - Each lane gets `lane.md` (four settings), `approvals.csv` (header row only) and `reports/`.
   - Into `evidence/`: `prospects/portal-access.md`, `prospects/construction-hiring-employers.csv`, `working/collateral/research/*`, `working/contact-discovery-research.md`, `working/linkedin-automation-*.md`, `working/mobile-source-research.md`, the two Cursor PDFs, and the contents of `reports/` and `research_notes/`.
   - `archive/` moves out to the sibling `accounting-workflow-consulting-local-smes-archive/`.
-  - A new `README.md` for sales users (R17).
+  - A new `README.md` for sales users (R17) and a new `CLAUDE.md` for their sessions (R7), written after U6 deletes the old one.
   - Deleted: `prospect-collateral-brief.md`, `prospect-contact-brief.md`, `structure-review-handoff.md`, `handoff-business-review-closeout.md`, `working/contact-discovery-plan.md`, `working/engine-implementation-plan.md`, `working/collateral-brief-claude.md`, `working/2026-10-15-ai-sales-system-ideation.html`, `evidence/job-ad-data/SCRIPTS-MOVED.md`, and the emptied `reports/` and `research_notes/`.
   - `working/collateral/01-email` to `10-meeting-deck` stay as drafts.
 - **Approach:** move on the synced path, one lane at a time; no content edits except the CSV columns.
 - **Test expectation:** none -- file moves.
-- **Verification:** after U6, the workspace top level holds exactly `README.md`, `rules/`, `collateral/`, `lanes/`, `evidence/` and `working/`, plus the two live handoffs until their sessions run.
+- **Verification:** after U6, the workspace top level holds exactly `README.md`, `CLAUDE.md`, `rules/`, `collateral/`, `lanes/`, `evidence/` and `working/`, plus the two live handoffs until their sessions run.
 
 ### U6. Drive rule rewrites and live handoffs
 
@@ -262,7 +262,7 @@ U1, U2, U3, U4 on the branch in the repo; Letitia reviews; then U5 and U6 on the
   - Remove the stage-paper archiving workflow from `business-model.md` and the full Drive path from `sales-plan.md`.
   - Move these business rules from the Drive `AGENTS.md` into `rules/`: research independent of Eric's output, hypothesis mode, sender details (into `messaging.md`), and recommendations becoming decisions only on Letitia's approval.
   - Each live handoff keeps its task with new paths and is deleted once its session has run.
-  - Once the business rules above are in `rules/`, delete the workspace `AGENTS.md` and `CLAUDE.md`.
+  - Once the business rules above are in `rules/`, delete the workspace `AGENTS.md` and replace the workspace `CLAUDE.md` with the R7 version.
 - **Test expectation:** none -- documents.
 - **Verification:** an independent reviewer compares each rewritten rule with its original and confirms the substance is unchanged (R22).
 
@@ -294,7 +294,7 @@ U1, U2, U3, U4 on the branch in the repo; Letitia reviews; then U5 and U6 on the
 ## Definition of Done
 
 - U1 to U7 verified, and no file outside the U5 and U6 lists was deleted.
-- Repo and workspace match the Visualization above; the Drive `AGENTS.md` and `CLAUDE.md` are gone and their business rules live in `rules/`.
+- Repo and workspace match the Visualization above; the Drive `AGENTS.md` is gone, its business rules live in `rules/`, and the workspace `CLAUDE.md` holds only the R7 sales-session instructions.
 - No superseded rule or "instead of" wording remains in any agent or rule file.
 - Letitia has approved and merged the pull request.
 

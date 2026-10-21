@@ -21,5 +21,3 @@ Claude Code is the supported agent.
 - **Publisher:** [docs/architecture.md](docs/architecture.md) for how the engine, lanes and workspace fit together, and [docs/plans/engine-implementation-plan.md](docs/plans/engine-implementation-plan.md) for build order and status. [STRATEGY.md](STRATEGY.md) says why the engine exists.
 
 Business rules (business model, sales plan, messaging) are in each business's Drive workspace under `rules/`; the skills read them from there.
-
-Git history is this repo's archive; the tags `history/pre-cleanup-2026-10-18` and `history/research-and-eric-pack` mark the earlier research and the first Eric presentation.

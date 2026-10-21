@@ -48,6 +48,6 @@ Each business has one workspace, shared by its teams: `README.md`, `rules/`, `co
 
 **Status.** `prospects.csv` has one row per company with a `status` column, and workflow state is shown only there, never by moving files. Allowed values: `candidate`, `researching`, `pack-ready`, `approved`, `sent`, `replied`, `closed`.
 
-**Approvals.** `approvals.csv` is add-only. Each row records approver (`APPROVER_NAME`), time, item, version, decision and an optional note; rows are never edited or deleted. An item's version is its file name plus a short hash of its contents. When a user approves, the agent first reads back the exact item and version, then adds one row. There is no bulk approval.
+**Approvals.** `approvals.csv` is add-only. Each row records time, item, version, decision and an optional note; rows are never edited or deleted. An item's version is its file name plus a short hash of its contents. When a user approves, the agent first reads back the exact item and version, then adds one row. There is no bulk approval.
 
 **Overlap.** When a lane run meets a company already in another lane (matched by UEN first, then by normalised company name: lowercase, without "Pte Ltd" and punctuation), the agent tells the user running the lane, notes it in that lane's `prospects.csv`, and takes no other action.
