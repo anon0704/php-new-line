@@ -26,14 +26,14 @@ For PHP's IT team. Setting up one sales user for one business takes the steps be
    }
    ```
 
-4. **Install the external skills** the engine invokes. Run each command once per user machine.
+4. **Install the external skills** the engine invokes. This table says what to install and where to find it; follow the publisher's own installation instructions. A skill built into Claude Code needs no install; if one is not available, use an equivalent skill that does the same job.
 
-   | Skill | Source | Install |
-   |---|---|---|
-   | `sales:account-research` | Anthropic `knowledge-work-plugins` | `claude plugin marketplace add anthropics/knowledge-work-plugins`, then `claude plugin install sales@knowledge-work-plugins` |
-   | compound-engineering plugin (`ce-ideate`, `ce-brainstorm`, `ce-plan`, `ce-work`, `ce-handoff`) | compound-engineering plugin | `claude plugin marketplace add EveryInc/compound-engineering-plugin`, then `claude plugin install compound-engineering@compound-engineering-plugin` |
-   | `anthropic-skills:deep-research` | Anthropic skills, built into Claude Code | none; confirm it appears in the skill list |
-   | `prospecting` | skill pack; original source not yet found | copy the `prospecting` folder from an existing install into `~/.claude/skills/` |
+   | Skill | Where to find it |
+   |---|---|
+   | `sales:account-research` | the `sales` plugin in Anthropic's `knowledge-work-plugins` (github.com/anthropics/knowledge-work-plugins) |
+   | compound-engineering plugin (`ce-ideate`, `ce-brainstorm`, `ce-plan`, `ce-work`, `ce-handoff`) | the compound-engineering plugin (github.com/EveryInc/compound-engineering-plugin) |
+   | `anthropic-skills:deep-research` | built into Claude Code; confirm it appears in the skill list |
+   | `prospecting` | the skill pack found in Codex's skills folder; its original publisher is not yet known. Skills are plain `SKILL.md` folders, so copying the `prospecting` folder into `~/.claude/skills/` makes Claude Code load it |
 
 5. **Create the sales user's shortcut.** A desktop shortcut that opens Claude Code in the clone, so the user never opens a terminal or edits a setting. In PowerShell, replacing the paths:
 
