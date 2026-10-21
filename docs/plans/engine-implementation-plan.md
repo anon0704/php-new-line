@@ -7,11 +7,10 @@ Status: engineering draft prepared from Letitia’s component priorities and ind
 
 Build the agent-assisted sales workflow component by component, preserving useful results and reducing avoidable effort. This is the engineering delivery plan, not the Stage 7 sales plan, strategy record or another source of contact/message policy.
 
-- Sales operating authority: ../final/sales-plan.md.
-- Sales-plan review closed 18 October: ../archive/stage-7-sales-implementation-plan.md; current operating authority remains ../final/sales-plan.md.
+- Sales operating authority: `rules/sales-plan.md` in the business workspace (`WORKSPACE_DIR`).
 - Contact component’s test plan/evidence pointers: contact-discovery-plan.md.
-- Strategy/stage status: ../final/business-model.md. Message rules and collateral production chain retain their existing assigned homes.
-- No software repository, execution controller, deployable service or production release is established by these Markdown artifacts. No Git on Drive. If code is commissioned, choose a separate appropriate repository and execution host; keep prospect contact data in its designated project store.
+- Strategy/stage status: `rules/business-model.md` in the workspace. Message rules and collateral production chain retain their existing assigned homes.
+- The engine is this repository. Prospect and contact data stays in the business workspace, one folder per lane (see [../data-boundary.md](../data-boundary.md)).
 
 ## Delivery priorities
 
@@ -19,7 +18,7 @@ These are development priorities, not the order a prospect flows through the eve
 
 | Component | Current state | Next work / acceptance | Dependencies and limits |
 |---|---|---|---|
-| 1. Collateral preparation and efficiency | Accepted v1 under final/sales-plan.md; existing prospect-collateral-brief.md retained | Reopen only for a specific defect or owner request; do not restart optimisation experiments | Accepted agent-assisted workflow, not a deployed controller or proven savings percentage |
+| 1. Collateral preparation and efficiency | Accepted v1 under `rules/sales-plan.md` | Reopen only for a specific defect or owner request; do not restart optimisation experiments | Accepted agent-assisted workflow, not a deployed controller or proven savings percentage |
 | 2. Phone, email and LinkedIn discovery | Success = Singapore mobile numbers (8xxx/9xxx) tied to the company or a related person; no email verification; fixed-cost paid data only. Detail: contact-discovery-plan.md | Directory research and browser-access recommendation, then one test round using the updated skill, then owner assessment | One supplied company identity; current contacts.md output. Multi-prospect benchmark comes after the test round |
 | 3. Prospect scraping, identification and list maintenance | Not a built repeatable engine; earlier agent searches are evidence only | Scope portals, entity/ad identities, deduplication, retained job evidence, refresh/expiry and selection/ranking with measurable output | Supplies one stable prospect identity/folder plus job evidence to components 1/2. No full schema/database choice made here |
 | 4. Collateral deployment | Not implemented/tested by preparation runs | Specify authorised actions per channel, sender access, intended recipient/asset, approval, duplicate-send prevention, outcome/error record and a workable manual fallback | Consumes route readiness and approved collateral. No send authorised by this plan; name human owner for replies before sending, without commissioning response automation |

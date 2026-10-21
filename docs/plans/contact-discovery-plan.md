@@ -4,13 +4,13 @@ execution: knowledge-work
 
 # Contact discovery: component 2 plan
 
-Sub-plan of [engine-implementation-plan.md](engine-implementation-plan.md) (component 2). Updated 21 October 2026 with Letitia's decisions; replaces the 17–18 October trial design.
+Sub-plan of [engine-implementation-plan.md](engine-implementation-plan.md) (component 2). Updated 21 October 2026 with Letitia's decisions.
 
 ## Read first
 
-- Operating method and success definition: Drive `final/sales-plan.md`, Business-contact coverage and Contact-discovery method. This plan never restates them.
-- Reusable task: [../../skills/contact-discovery/SKILL.md](../../skills/contact-discovery/SKILL.md).
-- Tool research (background only): Drive `working/contact-discovery-research.md`.
+- Operating method and success definition: `rules/sales-plan.md` in the workspace, Business-contact coverage and Contact-discovery method. This plan never restates them.
+- Reusable task: [../../.claude/skills/contact-discovery/SKILL.md](../../.claude/skills/contact-discovery/SKILL.md).
+- Tool research (background only): `evidence/contact-discovery-research.md` in the workspace.
 
 ## Goal
 
@@ -26,13 +26,13 @@ Singapore mobile numbers (8xxx xxxx / 9xxx xxxx) tied to the prospect company or
 
 ## Evidence so far
 
-Four prospects worked (Pactumax, Dr Who, Victory Marine, Vitafresh). The two instrumented rounds (18 Oct) added 0 new routes; both lost LinkedIn and SMTP access. Most productive sources: supplier/partner directories, RecordOwl People tab (the only mobiles found), logged-in LinkedIn. Per-prospect detail lives in each `contacts.md` and `contact-handoff.md` on the Drive.
+Four prospects worked (Pactumax, Dr Who, Victory Marine, Vitafresh). The two instrumented rounds (18 Oct) added 0 new routes; both lost LinkedIn and SMTP access. Most productive sources: supplier/partner directories, RecordOwl People tab (the only mobiles found), logged-in LinkedIn. Per-prospect detail lives in each prospect folder's `contacts.md` and `contact-handoff.md` in the workspace.
 
 ## Workstreams
 
 | # | Work | Output | Status |
 |---|---|---|---|
-| A | Mobile-source research (done 21 Oct): Drive `working/mobile-source-research.md`. Only BCA contractor open data was measured (~42% show 8/9); websites, Google Maps and Facebook are likeliest but untested; chambers, ACRA aggregators and marketplaces yield ~nothing | Top sources folded into the sales-plan method; next tests listed in the research file | Done; sector sampling, Google Maps and real-Google query tests remain |
+| A | Mobile-source research (done 21 Oct): `evidence/mobile-source-research.md` in the workspace. Only BCA contractor open data was measured (~42% show 8/9); websites, Google Maps and Facebook are likeliest but untested; chambers, ACRA aggregators and marketplaces yield ~nothing | Top sources folded into the sales-plan method; next tests listed in the research file | Done; sector sampling, Google Maps and real-Google query tests remain |
 | B | Real-browser access for masked fields: Claude in Chrome (reuses the logged-in Chrome). Headless Playwright tested 21 Oct: blocked by Cloudflare on SGPBusiness, so not adopted | Tooling prerequisites: pending architecture review | Done |
 | C | Test round on one prospect using the updated SKILL.md, then assess | `contact-handoff.md` for that prospect; owner assessment | Next |
 | D | Later: multi-prospect benchmark and a workflow Letitia is satisfied with | Accepted assisted v1 with named limits | After C |

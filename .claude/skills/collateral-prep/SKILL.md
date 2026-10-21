@@ -9,20 +9,19 @@ description: Research one prospect and produce its reviewed first-contact collat
 
 Independently identify one suitable prospect and produce its complete, reviewed first-contact collateral pack. Carry the work through the standing owner-review points. The endpoint is collateral ready for Letitia’s assessment; this task does not include sending or contacting the prospect.
 
-Work in:
-`M:/My Drive/01_CLIENTS/PAUL HYPE PAGE MANAGEMENT SERVICES PTE. LTD/05_MARKETING/accounting-workflow-consulting-local-smes`
+Work in the lane's folder, `<WORKSPACE_DIR>/lanes/<lane>/`. Resolve every workspace path from `WORKSPACE_DIR` (see `CLAUDE.md`); use the lane's `lane.md` for its lead source, daily target, segment and messaging sections.
 
 ## Inputs
 
-Read [AGENTS.md](<M:/My Drive/01_CLIENTS/PAUL HYPE PAGE MANAGEMENT SERVICES PTE. LTD/05_MARKETING/accounting-workflow-consulting-local-smes/AGENTS.md>) and its applicable Drive/store references first. Use the standing sources assigned there:
+Read `AGENTS.md` in this repository first. Use the standing sources in the workspace:
 
-- [final/business-model.md](<M:/My Drive/01_CLIENTS/PAUL HYPE PAGE MANAGEMENT SERVICES PTE. LTD/05_MARKETING/accounting-workflow-consulting-local-smes/final/business-model.md>): audience, service, strategy, accounting/automation capability and service boundaries.
-- [final/sales-plan.md](<M:/My Drive/01_CLIENTS/PAUL HYPE PAGE MANAGEMENT SERVICES PTE. LTD/05_MARKETING/accounting-workflow-consulting-local-smes/final/sales-plan.md>): prospecting priorities, required company/contact research, operational responsibilities and measures.
-- [final/messaging.md](<M:/My Drive/01_CLIENTS/PAUL HYPE PAGE MANAGEMENT SERVICES PTE. LTD/05_MARKETING/accounting-workflow-consulting-local-smes/final/messaging.md>): persuasion method, complete selling case, per-item input/brief requirements, channel/output scope and media requirements.
-- [Approved PHP brand guidance](<M:/My Drive/01_CLIENTS/PAUL HYPE PAGE MANAGEMENT SERVICES PTE. LTD/05_MARKETING/final/brand>): visual production inputs.
-- Existing records in prospects/: deduplication, actual company/job evidence, interaction history and any prior work on the selected company.
+- `rules/business-model.md`: audience, service, strategy, accounting/automation capability and service boundaries.
+- `rules/sales-plan.md`: prospecting priorities, required company/contact research, operational responsibilities and measures.
+- `rules/messaging.md`: persuasion method, complete selling case, per-item input/brief requirements, channel/output scope and media requirements.
+- The approved PHP brand guidance (`05_MARKETING/final/brand/` on the Drive, named in `rules/messaging.md`): visual production inputs.
+- Existing records in `lanes/<lane>/prospects/` and `lanes/<lane>/prospects.csv`: deduplication, actual company/job evidence, interaction history and any prior work on the selected company.
 
-These linked sources own their subjects. This brief supplies the task sequence, not a second copy of their policies. Select research/evidence for the actual claim or creative question; do not blanket-load old working briefs, handoffs or archives as instructions.
+These linked sources own their subjects. This brief supplies the task sequence, not a second copy of their policies. Select research/evidence for the actual claim or creative question; do not blanket-load old drafts or handoffs as instructions.
 
 ## Work sequence
 
@@ -40,7 +39,7 @@ Invoke `sales:account-research` using its available web/file/tool route. Complet
 
 ### 4. Develop the full selling case and obtain early owner review
 
-Apply messaging.md to the actual prospect research. Develop the complete source selling case before channel copy: relevant advertised work, candidate angles and hooks with a recommended channel allocation, persuasive pitch, concrete proposed accounting/automation workflow, reason to believe and next action. Save it as `prospects/<prospect-slug>/selling-case.md`. Keep that company’s research, workings and pack files in the same prospect folder, with build sources in its `src/` subfolder where needed. Never append a company’s case or material to another prospect’s file or a combined multi-prospect document; use `workings.md` for the research/production record. The selling case is a living input for collateral development, not a creative ceiling or a short message expanded afterwards.
+Apply messaging.md to the actual prospect research. Develop the complete source selling case before channel copy: relevant advertised work, candidate angles and hooks with a recommended channel allocation, persuasive pitch, concrete proposed accounting/automation workflow, reason to believe and next action. Save it as `lanes/<lane>/prospects/<prospect-slug>/selling-case.md`. Keep that company’s research, workings and pack files in the same prospect folder, with build sources in its `src/` subfolder where needed. Never append a company’s case or material to another prospect’s file or a combined multi-prospect document; use `workings.md` for the research/production record. The selling case is a living input for collateral development, not a creative ceiling or a short message expanded afterwards.
 
 Present Letitia the candidate angles and hooks with your recommended channel allocation, the pitch and any substantive choice she must make. The review is of that proposed combination, not a compulsory choice of one universal hook. Observe the standing early review before collateral production. After her response, update the case and continue the authorised task; do not restart strategy or request approval again for settled methodology.
 
@@ -50,7 +49,7 @@ Prepare the first-contact outputs specified in messaging.md: job-portal submissi
 
 ### 6. Run the production chain for each item
 
-Invoke the actual skills, read their instructions and follow their applicable requirements. The authoritative production method is [AGENTS.md, How every collateral item is made](<M:/My Drive/01_CLIENTS/PAUL HYPE PAGE MANAGEMENT SERVICES PTE. LTD/05_MARKETING/accounting-workflow-consulting-local-smes/AGENTS.md#how-every-collateral-item-is-made-letitias-method-15-oct-2026>):
+Invoke the actual skills, read their instructions and follow their applicable requirements. The authoritative production method is `AGENTS.md`, How every collateral item is made:
 
 1. `deep-research`: relevant channel/format, buyer behaviour, sales psychology and creative-effectiveness evidence that informs the item’s design.
 2. `compound-engineering:ce-ideate`: generate and critique creative approaches for the item’s specific job.
@@ -63,6 +62,6 @@ Use the coordinated-phase option in AGENTS.md where appropriate, with explicit t
 
 ### 7. Check and return the completed pack
 
-Save prospect work and source/build files in the locations assigned by AGENTS.md. Check the actual outputs against messaging.md’s required pack, sales-plan.md’s research coverage, the brand guidance and the production/review chain. Report missing items or genuine obstacles as outstanding rather than declare completion by implication.
+Save prospect work and source/build files in the prospect's folder under `lanes/<lane>/prospects/`. Check the actual outputs against messaging.md’s required pack, sales-plan.md’s research coverage, the brand guidance and the production/review chain. Report missing items or genuine obstacles as outstanding rather than declare completion by implication.
 
 Return links to the pack and selling case, a concise research/contact-coverage summary, review outcome, unresolved issues and measured usage with its limitations. Present the concrete outputs for Letitia’s assessment. Do not send, submit, call or otherwise contact the prospect as part of collateral preparation.

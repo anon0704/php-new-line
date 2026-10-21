@@ -6,21 +6,20 @@ An agent-assisted outreach system for Paul Hype Page's accounting service for lo
 
 | # | Component | Form | Status |
 |---|---|---|---|
-| 1 | Collateral preparation | skill: [skills/collateral-prep](skills/collateral-prep/SKILL.md) | Accepted v1 |
-| 2 | Contact discovery (email, phone, LinkedIn) | skill: [skills/contact-discovery](skills/contact-discovery/SKILL.md), verifier scripts to come | In testing |
-| 3 | Prospect collection and ranking | skill + scripts ([scripts/job-ads](scripts/job-ads) is an early research script) | Not built |
+| 1 | Collateral preparation | skill: [collateral-prep](.claude/skills/collateral-prep/SKILL.md) | Accepted v1 |
+| 2 | Contact discovery (email, phone, LinkedIn) | skill: [contact-discovery](.claude/skills/contact-discovery/SKILL.md), verifier scripts to come | In testing |
+| 3 | Prospect collection and ranking | skill + scripts ([scripts/sources/job-portals](scripts/sources/job-portals) is an early research script) | Not built |
 | 4 | Sending (with human approval) | script + skill | Not built |
 | 5 | Run-everything wrapper and release | skill chaining 1–4 | Deferred until 1–4 are v1 |
 | 6 | Responses and follow-up | later | Not scoped |
 
+Claude Code is the supported agent.
+
 ## Start here
 
-1. [STRATEGY.md](STRATEGY.md): why the engine exists and what it optimises.
-2. [docs/architecture.md](docs/architecture.md): how the components chain and what each hands to the next.
-3. [docs/data-boundary.md](docs/data-boundary.md): what lives here and what stays on Google Drive.
-4. [docs/setup.md](docs/setup.md): getting it running on your machine.
-5. [docs/plans/engine-implementation-plan.md](docs/plans/engine-implementation-plan.md): build order and current status.
+- **IT team:** [docs/setup.md](docs/setup.md) to set up a user, then [docs/data-boundary.md](docs/data-boundary.md) for what lives here and what lives in the business workspace.
+- **Publisher:** [docs/architecture.md](docs/architecture.md) for how the engine, lanes and workspace fit together, and [docs/plans/engine-implementation-plan.md](docs/plans/engine-implementation-plan.md) for build order and status. [STRATEGY.md](STRATEGY.md) says why the engine exists.
 
-Business rules (strategy, sales plan, messaging) are on Google Drive, not here; the skills read them from there.
+Business rules (business model, sales plan, messaging) are in each business's Drive workspace under `rules/`; the skills read them from there.
 
-Earlier research and the first Eric presentation are kept under the git tags `history/pre-cleanup-2026-10-18` and `history/research-and-eric-pack`. They are superseded by the Drive final documents.
+Git history is this repo's archive; the tags `history/pre-cleanup-2026-10-18` and `history/research-and-eric-pack` mark the earlier research and the first Eric presentation.

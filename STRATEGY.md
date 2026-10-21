@@ -5,7 +5,7 @@ last_updated: 2026-10-18
 
 # PHP Outreach Engine Strategy
 
-The business strategy this engine serves lives on Google Drive and is not repeated here: `final/business-model.md` (start at "Now"), `final/sales-plan.md` and `final/messaging.md` in the PHP project folder `05_MARKETING/accounting-workflow-consulting-local-smes/`. This document carries only the engine's direction.
+The business strategy this engine serves lives in the business workspace and is not repeated here: `rules/business-model.md` (start at "Now"), `rules/sales-plan.md` and `rules/messaging.md`. This document carries only the engine's direction.
 
 ## Purpose
 
@@ -24,16 +24,16 @@ An agent-assisted pipeline that does the per-prospect research and writing well,
 ## Boundaries
 
 - No automatic sending, purchases or replies; a named human approves each send.
-- No prospect or personal data in git; it stays on Drive (PDPA).
-- No business or messaging rules restated here; the Drive finals are the single source and skills cite them.
+- No prospect or personal data in git; it stays in the workspace (PDPA).
+- No business or messaging rules restated here; the workspace `rules/` documents are the single source and skills cite them.
 - Not a software product for sale, and not sold as an AI company.
 
-_Resist a change when:_ it trades the quality of one prospect's pitch for volume, or copies a Drive decision into the repo.
+_Resist a change when:_ it trades the quality of one prospect's pitch for volume, or copies a workspace decision into the repo.
 
 ## Key metrics
 
-- **Held qualifying meetings** - meetings with PHP and a buyer who can decide; target and counting rule in `final/sales-plan.md`.
-- **Prospects made send-ready per week** - packs passing the pre-send check; recorded in each prospect's workings on Drive.
+- **Held qualifying meetings** - meetings with PHP and a buyer who can decide; target and counting rule in `rules/sales-plan.md`.
+- **Prospects made send-ready per week** - packs passing the pre-send check; recorded in each prospect's `workings.md` in the workspace.
 - **Human time per pack** - minutes of human intervention per finished pack; recorded in component test reports.
 - **Reachable-contact rate** - share of prospects with at least one verified channel; from `contacts.md` per prospect.
 
