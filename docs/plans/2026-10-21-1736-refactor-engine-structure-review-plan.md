@@ -54,6 +54,8 @@ A second lane (BCA registered contractors) is about to start beside the first (j
 - **Replace, never stack.** Agents have followed old rules because they were still written in governance files, so the new structure replaces the old one outright. The owner gave free rein over structure and workflow wording, but not over operational business rules. (session-settled: user-directed — chosen over a narrow exception for `lane.md` and `approvals.csv` beside the existing "no new record files" rule: the owner wants one current rule set, not overrides.) Governs R11, R15, R21, R22, R23.
 - **One workspace per business, shared by its teams.** (session-settled: user-directed — chosen over one workspace per team: one copy of the rules.) Governs R9.
 - **Cross-lane overlaps go to the user running the lane.** (session-settled: user-directed — chosen over routing every overlap to the publisher, which bottlenecks other businesses.) Governs R20.
+- **Lane rules live with the lane.** (session-settled: user-directed — chosen over lane sections inside each `rules/` document: everything about a lane sits in its folder, and `rules/` stays purely shared.) Governs R10, R12, R24, R25.
+- **Named principles are the reference for structure questions.** (session-settled: user-directed — chosen over leaving the research in `docs/research/` only: sessions need one place that names the principles.) Governs R26.
 - **GTM planning comes before the engine.** The engine runs for a business only once that business has approved rules. (session-settled: user-directed — chosen over leaving the order implicit.) Governs R18.
 
 ### Requirements
@@ -72,9 +74,9 @@ A second lane (BCA registered contractors) is about to start beside the first (j
 **Drive workspace: one per business**
 
 - R9. Each business has one workspace folder, shared by every team selling for it, with this top level: `README.md`, `rules/`, `collateral/`, `lanes/`, `evidence/` (sources that rules and prospects cite), `working/` (drafts awaiting approval). Besides the R7 `CLAUDE.md`, the workspace holds no agent-instruction files; engine instructions live only in the repo.
-- R10. `rules/` holds the approved business model, sales plan and messaging; `collateral/` holds reusable channel templates, and a template enters it only after the publisher approves it. Prospect-specific packs stay in their prospect folders.
+- R10. `rules/` holds only rules shared by every lane: business model, sales plan and messaging, including the one definition of each collateral item. `collateral/` holds reusable channel templates, and a template enters it only after the publisher approves it. Prospect-specific packs stay in their prospect folders.
 - R11. Each lane folder (`lanes/<lane>/`, named as a lowercase hyphenated slug) holds `lane.md`, `prospects.csv`, `approvals.csv`, `reports/` and `prospects/<company>/`. A new lane is added by creating its folder and filling in `lane.md`.
-- R12. `lane.md` holds four plain settings a non-developer can edit: lead source, daily target, segment, and which `rules/messaging.md` sections the lane uses. It references rules; it never copies them.
+- R12. Each lane has its own `lane.md`, which a non-developer can edit. It holds the lane's settings (lead source, daily target, segment) and the rules that apply only to that lane: its need and angle, which collateral items its first-contact pack uses (picked from `rules/messaging.md`), its research signals, and its segment hypothesis. It cites shared rules and never copies them.
 - R13. `prospects.csv` has one row per company with a status column whose allowed values are listed once in `docs/architecture.md`; workflow state is never shown by moving files between folders.
 - R14. Each lane is run by one user at a time, and only the agent writes the lane CSVs, only for the lane it is running; people read them and ask the agent for changes, so synced copies never conflict.
 - R15. `approvals.csv` is add-only: each row records time, item, version, decision and an optional note, and rows are never edited or deleted. An item's version is its file name plus a short hash of its contents, so an edit makes a new version and a sync alone does not.
@@ -86,6 +88,12 @@ A second lane (BCA registered contractors) is about to start beside the first (j
 - R18. A business's `rules/` must hold approved business-model, sales-plan and messaging documents before the engine runs for it; the setup guide states this as its first step.
 - R19. The existing prospect folders and `lead-tracker.csv` become the job-portals lane; `working/bca-companies-seed.csv` becomes the starting `prospects.csv` of the BCA-contractors lane.
 - R20. When a lane run meets a company already in another lane, the agent tells the user running the lane, notes it in that lane's `prospects.csv`, and takes no other action.
+
+**Lane rules and dependencies**
+
+- R24. A rule that applies to one lane only lives in that lane's `lane.md`; a rule that applies to every lane lives in `rules/`. Lane-specific rules now in `rules/` (for the job-portals lane: the credibility comparison with a conventional hire, the PDF-in-place-of-a-CV route, the job-portal submission PDF in the pack, and the default job-portal emphasis) move to `lanes/job-portals/lane.md`.
+- R25. Dependencies point one way: engine skills read `lane.md` and `rules/`; `lane.md` may cite `rules/` and `evidence/`; `rules/` never cites a lane. Evidence stays shared in `evidence/`, and any lane may cite it.
+- R26. `docs/architecture.md` holds the named organising principles listed in KTD7, each with its name, a one-line meaning, how it applies here and its source; when a structure question is in doubt, these principles decide it. The repo `AGENTS.md` and the workspace `CLAUDE.md` point to that section.
 
 **Replacing old structure**
 
@@ -141,6 +149,7 @@ flowchart TB
 - Changes beyond the Implementation Units below, which run once Letitia approves this plan.
 - Codex support, plugin packaging, version pinning, and Drive's paid Approvals feature.
 - Building components 2 to 6 of the engine.
+- Dependency matrices or tooling to track dependencies; deferred until a working system exists.
 
 ### Dependencies / Assumptions
 
@@ -172,6 +181,8 @@ Product Contract preservation: changed R8 (engine research with prospect data st
 - KTD4. **Overlap detection matches UEN first, then normalised company name** (lowercase, without "Pte Ltd" and punctuation). Governs R20.
 - KTD5. **`prospects.csv` keeps today's tracker columns and adds `status`.** Status values, listed once in `docs/architecture.md`: `candidate`, `researching`, `pack-ready`, `approved`, `sent`, `replied`, `closed`. Governs R13.
 - KTD6. **Old Drive material moves to one sibling folder**, `accounting-workflow-consulting-local-smes-archive/`, beside the workspace; links into it from `rules/` documents are removed, not repointed. Governs R23.
+
+- KTD7. **The organising principles, in `docs/architecture.md`:** Single Source of Truth; Information Hiding (Parnas 1972); Near-Decomposability (Simon 1962), the engine and workspaces meeting only at `WORKSPACE_DIR`; Variability as Configuration, not Clone-and-Own (product-line engineering; Dubinsky et al. 2013); Uses Hierarchy, one-way dependencies (Parnas 1979; named Acyclic Dependencies Principle by R. C. Martin); Navigation over Search, shallow predictable folders (Bergman et al. 2008, 2010); Add-only Audit Log (event sourcing); Configuration Checked at Setup (Yin et al. 2011); Replace, Don't Stack (house rule, Letitia). Sources are in `docs/research/engine-structure/`. Governs R26.
 
 ### Assumptions
 
@@ -277,6 +288,26 @@ U1, U2, U3, U4 on the branch in the repo; Letitia reviews; then U5 and U6 on the
   - Approve one draft item to check AE1.
 - **Test expectation:** none -- verification only.
 - **Verification:** every check passes, and `Invoke-LocalCI.ps1` passes before push.
+
+---
+
+### U8. Lane rules move into `lane.md`
+
+- **Goal:** `rules/` holds only shared rules; each lane's own rules sit in its `lane.md`.
+- **Requirements:** R10, R12, R24, R25.
+- **Files (workspace):** `rules/messaging.md`, `rules/sales-plan.md`, `rules/business-model.md`, `lanes/job-portals/lane.md`, `lanes/bca-contractors/lane.md`.
+- **Approach:** move the job-portal-specific rules listed in R24, and any other rule that names only one lane, into `lanes/job-portals/lane.md`; keep each collateral item's definition in `rules/messaging.md`; replace the "messaging sections" setting in both `lane.md` files with the lane-rules part; leave `lanes/bca-contractors/lane.md` rules empty for the lane B session to fill.
+- **Test expectation:** none -- documents.
+- **Verification:** an independent reviewer confirms every moved rule kept its substance, no rule appears in two places, and nothing in `rules/` cites a lane.
+
+### U9. Named principles
+
+- **Goal:** one reference section for structure questions.
+- **Requirements:** R26; KTD7.
+- **Files:** `docs/architecture.md`, `AGENTS.md`, workspace `CLAUDE.md`.
+- **Approach:** add "Organising principles" to `docs/architecture.md` with the KTD7 principles; add a one-line pointer in `AGENTS.md` and the workspace `CLAUDE.md`.
+- **Test expectation:** none -- documents.
+- **Verification:** each principle has name, meaning, application and source; both pointers resolve.
 
 ---
 

@@ -42,7 +42,7 @@ Skills read the business rules at run time from the workspace's `rules/` documen
 
 ## Workspace and lanes
 
-Each business has one workspace, shared by its teams: `README.md`, `rules/`, `collateral/`, `lanes/`, `evidence/`, `working/`. A lane is one lead source and segment, in `lanes/<lane>/` (a lowercase hyphenated slug) holding `lane.md`, `prospects.csv`, `approvals.csv`, `reports/` and `prospects/<company>/`. Lanes share every workflow stage and differ only by `lane.md` (lead source, daily target, segment, and the `rules/messaging.md` sections the lane uses) and their source under `scripts/sources/<source>/`. A new lane is added by creating its folder and filling in `lane.md`. A business's `rules/` must hold approved business-model, sales-plan and messaging documents before the engine runs for it.
+Each business has one workspace, shared by its teams: `README.md`, `rules/`, `collateral/`, `lanes/`, `evidence/`, `working/`. A lane is one lead source and segment, in `lanes/<lane>/` (a lowercase hyphenated slug) holding `lane.md`, `prospects.csv`, `approvals.csv`, `reports/` and `prospects/<company>/`. Lanes share every workflow stage and differ only by `lane.md` and their source under `scripts/sources/<source>/`. `lane.md` holds the lane's settings (lead source, daily target, segment) and the rules that apply only to that lane: need and angle, the collateral items its first-contact pack uses, research signals and segment hypothesis. Rules shared by every lane, including each collateral item's definition, live in `rules/`. A new lane is added by creating its folder and filling in `lane.md`. A business's `rules/` must hold approved business-model, sales-plan and messaging documents before the engine runs for it.
 
 **One runner per lane.** Each lane is run by one user at a time. Only the agent writes the lane's CSVs, only for the lane it is running; people read them and ask the agent for changes.
 
@@ -51,3 +51,19 @@ Each business has one workspace, shared by its teams: `README.md`, `rules/`, `co
 **Approvals.** `approvals.csv` is add-only. Each row records time, item, version, decision and an optional note; rows are never edited or deleted. An item's version is its file name plus a short hash of its contents. When a user approves, the agent first reads back the exact item and version, then adds one row. There is no bulk approval.
 
 **Overlap.** When a lane run meets a company already in another lane (matched by UEN first, then by normalised company name: lowercase, without "Pte Ltd" and punctuation), the agent tells the user running the lane, notes it in that lane's `prospects.csv`, and takes no other action.
+
+## Organising principles
+
+These decide any structure question. Sources and evidence: [research/engine-structure/](research/engine-structure/).
+
+| Principle | Meaning | How it applies here | Source |
+|---|---|---|---|
+| Single Source of Truth | Each fact lives in one place; everywhere else cites it. | Shared rules in `rules/`, lane rules in `lane.md`, engine method in the skills; never copied. | Data-management practice |
+| Information Hiding | Put each decision likely to change behind one boundary. | A lane's source, target and angle live in its `lane.md`; changing one touches nothing else. | Parnas 1972 |
+| Near-Decomposability | Parts interact strongly inside, weakly across. | The engine and a workspace meet only at `WORKSPACE_DIR`. | Simon 1962 |
+| Variability as Configuration, not Clone-and-Own | Variants are settings of one shared system, never copies of it. | A lane is settings plus a source; the engine stages are never copied per lane. | Product-line engineering; Dubinsky et al. 2013 |
+| Uses Hierarchy (Acyclic Dependencies) | Dependencies point one way, with no cycles. | Engine skills read `lane.md` and `rules/`; `lane.md` may cite `rules/` and `evidence/`; `rules/` never cites a lane. | Parnas 1979; Acyclic Dependencies Principle: R. C. Martin |
+| Navigation over Search | People find files by browsing, so keep folders shallow and predictable. | Lane folders sit at a fixed shallow path, `lanes/<lane>/`; state is a column, not a folder move. | Bergman et al. 2008, 2010 |
+| Add-only Audit Log | Record decisions as appended events, never edits. | `approvals.csv` rows are never edited or deleted. | Event sourcing practice |
+| Configuration Checked at Setup | Most deployment failures are wrong settings; check them before running. | IT confirms `rules/` and `WORKSPACE_DIR` in setup before any run. | Yin et al. 2011 |
+| Replace, Don't Stack | A changed rule replaces the old text; no overrides or history in rules. | A changed rule replaces the old text, with no override layers. Dated decision-history rows record past decisions and are not rules. | House rule (Letitia) |
