@@ -9,7 +9,7 @@ description: Research one prospect and produce its reviewed first-contact collat
 
 Independently identify one suitable prospect and produce its complete, reviewed first-contact collateral pack. Carry the work through the standing owner-review points. The endpoint is collateral ready for Letitia’s assessment; this task does not include sending or contacting the prospect.
 
-Work in the lane's folder, `<WORKSPACE_DIR>/lanes/<lane>/`. Resolve every workspace path from `WORKSPACE_DIR` (see `CLAUDE.md`); use the lane's `lane.md` for its lead source, daily target, segment and messaging sections.
+Work in the lane's folder, `<WORKSPACE_DIR>/lanes/<lane>/`. Resolve every workspace path from `WORKSPACE_DIR` (see `CLAUDE.md`); use the lane's `lane.md` for its settings and its lane rules (need and angle, first-contact pack, research signals, segment hypothesis, precedence).
 
 ## Inputs
 
@@ -19,7 +19,7 @@ Read `AGENTS.md` in this repository first. Use the standing sources in the works
 - `rules/sales-plan.md`: prospecting priorities, required company/contact research, operational responsibilities and measures.
 - `rules/messaging.md`: persuasion method, complete selling case, per-item input/brief requirements, channel/output scope and media requirements.
 - The approved PHP brand guidance named in `rules/messaging.md`: visual production inputs.
-- Existing records in `lanes/<lane>/prospects/` and `lanes/<lane>/prospects.csv`: deduplication, actual company/job evidence, interaction history and any prior work on the selected company.
+- Existing records in `lanes/<lane>/prospects/` and `lanes/<lane>/prospects.csv`: deduplication, actual company and lead-source evidence, interaction history and any prior work on the selected company.
 
 These linked sources own their subjects. This skill supplies the task sequence, not a second copy of their policies. Select research/evidence for the actual claim or creative question; do not blanket-load old drafts or handoffs as instructions.
 
@@ -31,21 +31,21 @@ Before substantive work, identify the host’s available native usage telemetry.
 
 ### 2. Identify and verify one prospect
 
-Independently find an actual employer/job through the approved prospecting approach. Inspect existing records, deduplicate, apply the standing priority/fit rules and select one company for deep work. Record the job source and dates, exact employer identity, selection rationale and limits of search coverage. Use live/source evidence rather than treat a previous summary as current. This is prospect identification, not a commission to build a scraper or ranking platform.
+Independently find an actual company from the lane's lead source through the approved prospecting approach. Inspect existing records, deduplicate, apply the standing priority/fit rules and select one company for deep work. Record the lead source and dates, exact company identity, selection rationale and limits of search coverage. Use live/source evidence rather than treat a previous summary as current. This is prospect identification, not a commission to build a scraper or ranking platform.
 
 ### 3. Research the company, work and contact routes
 
-Invoke `sales:account-research` using its available web/file/tool route. Complete the required company/work and business-contact brief in sales-plan.md, including the job’s actual duties and the wider reachability search. Use `deep-research` for material research questions and gaps. Retain inspected source URLs, dates, identity/role attribution and access limits. Distinguish source facts, owner reports and proposed interpretations. Missing public information is reported accurately; it does not justify invented fields or a generic pitch.
+Invoke `sales:account-research` using its available web/file/tool route. Complete the required company/work and business-contact brief in sales-plan.md, including the lane's research signals and the wider reachability search. Use `deep-research` for material research questions and gaps. Retain inspected source URLs, dates, identity/role attribution and access limits. Distinguish source facts, owner reports and proposed interpretations. Missing public information is reported accurately; it does not justify invented fields or a generic pitch.
 
 ### 4. Develop the full selling case and obtain early owner review
 
-Apply messaging.md to the actual prospect research. Develop the complete source selling case before channel copy: relevant advertised work, candidate angles and hooks with a recommended channel allocation, persuasive pitch, concrete proposed accounting/automation workflow, reason to believe and next action. Save it as `lanes/<lane>/prospects/<prospect-slug>/selling-case.md`. Keep that company’s research, workings and pack files in the same prospect folder, with build sources in its `src/` subfolder where needed. Never append a company’s case or material to another prospect’s file or a combined multi-prospect document; use `workings.md` for the research/production record. The selling case is a living input for collateral development, not a creative ceiling or a short message expanded afterwards.
+Apply messaging.md to the actual prospect research. Develop the complete source selling case before channel copy: relevant sourced work, candidate angles and hooks with a recommended channel allocation, persuasive pitch, concrete proposed accounting/automation workflow, reason to believe and next action. Save it as `lanes/<lane>/prospects/<prospect-slug>/selling-case.md`. Keep that company’s research, workings and pack files in the same prospect folder, with build sources in its `src/` subfolder where needed. Never append a company’s case or material to another prospect’s file or a combined multi-prospect document; use `workings.md` for the research/production record. The selling case is a living input for collateral development, not a creative ceiling or a short message expanded afterwards.
 
 Present Letitia the candidate angles and hooks with your recommended channel allocation, the pitch and any substantive choice she must make. The review is of that proposed combination, not a compulsory choice of one universal hook. Observe the standing early review before collateral production. After her response, update the case and continue the authorised task; do not restart strategy or request approval again for settled methodology.
 
 ### 5. Brief the outputs
 
-Prepare the first-contact outputs specified in messaging.md: job-portal submission PDF, email, cold WhatsApp, spoken call script and LinkedIn connection note, together with the required purposeful standalone image. Each item receives its own reader/buyer state, purpose, intended action, success measure, format/media and relevant inputs under messaging.md’s input contract. The same service argument is adapted to each placement; a PDF is not a short message pasted into a page.
+Prepare the first-contact items the lane's `lane.md` selects from those defined in messaging.md, together with the required purposeful standalone image. Each item receives its own reader/buyer state, purpose, intended action, success measure, format/media and relevant inputs under messaging.md’s input contract. The same service argument is adapted to each placement; a PDF is not a short message pasted into a page.
 
 ### 6. Run the production chain for each item
 
@@ -64,7 +64,7 @@ One invocation of a skill phase may cover several collateral items, with a disti
 
 Save prospect work and source/build files in the prospect's folder under `lanes/<lane>/prospects/`. Check the actual outputs against messaging.md’s required pack, sales-plan.md’s research coverage, the brand guidance and the production/review chain. Report missing items or genuine obstacles as outstanding rather than declare completion by implication.
 
-When the pack is complete, set that company's `status` to `pack-ready` in the lane's `prospects.csv`, adding its row if missing. Before calling the pack complete, also confirm the WhatsApp draft is genuinely cold first contact, the standalone purposeful image exists (or a named obstacle remains outstanding), and the job PDF follows PHP's company route. Record review findings and unresolved items in the prospect's existing workings; do not reopen settled owner decisions or claim unrun skill phases were completed.
+When the pack is complete, set that company's `status` to `pack-ready` in the lane's `prospects.csv`, adding its row if missing. Before calling the pack complete, also confirm the WhatsApp draft is genuinely cold first contact, the standalone purposeful image exists (or a named obstacle remains outstanding), and any submission PDF follows PHP's company route. Record review findings and unresolved items in the prospect's existing workings; do not reopen settled owner decisions or claim unrun skill phases were completed.
 
 ### Working rules
 
