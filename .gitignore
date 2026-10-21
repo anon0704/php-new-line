@@ -1,2 +1,8 @@
 .worktrees/
 .githooks-governance/
+# Prospect and personal data never enter git (see docs/data-boundary.md)
+prospects/
+*.csv
+.env
+__pycache__/
+.claude/settings.local.json
