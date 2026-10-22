@@ -50,7 +50,7 @@ Each business has one workspace, shared by its teams: `README.md`, `rules/`, `co
 
 **Approvals.** `approvals.csv` is add-only. Each row records time, item, version, decision and an optional note; rows are never edited or deleted. An item's version is its file name plus a short hash of its contents. When a user approves, the agent first reads back the exact item and version, then adds one row. There is no bulk approval.
 
-**Overlap.** When a lane run meets a company already in another lane (matched by UEN first, then by normalised company name: lowercase, without "Pte Ltd" and punctuation), the agent tells the user running the lane and notes it in that lane's `prospects.csv`. If the running lane's `lane.md` gives a precedence rule, the agent follows it; otherwise it takes no other action.
+**Overlap.** When a lane run meets a company already in another lane (matched by UEN first, then by normalised company name: lowercase, without "Pte Ltd" and punctuation), the agent tells the user running the lane and notes it in that lane's `prospects.csv`. Each lane that finds a company works it, so a company can be contacted by more than one lane.
 
 ## Organising principles
 
