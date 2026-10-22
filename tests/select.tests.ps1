@@ -1,0 +1,38 @@
+# Tests for Select-Prospects.ps1, on invented companies.
+. (Join-Path $PSScriptRoot 'TestHelpers.ps1')
+$engine = Join-Path $PSScriptRoot '..\scripts\prospect-engine'
+Import-Module (Join-Path $engine 'Register.psm1') -Force
+$select = Join-Path $engine 'Select-Prospects.ps1'
+
+$lane = New-TestLane
+$fence = '```'
+Set-Content (Join-Path $lane 'lane.md') -Encoding utf8 -Value @(
+    "${fence}prospect-collection", 'collector: contractors', 'sources: bca=d_x', 'refresh_days: 30',
+    'points: datasets, grade', 'grade_order: A1, A2, B1', 'daily_target: 2', 'meeting_target: 4', $fence)
+
+function New-Q($key, $sources, $grade, $website) {
+    Add-Company $lane @{ key = $key; uen = $key; name = "$key PTE. LTD."; sources = $sources; grade = $grade; website = $website }
+    Set-ProspectStatus $lane $key 'qualified' -Actor engine
+}
+New-Q 'T1' 'bca' 'B1' 't1.invalid'
+New-Q 'T2' 'bca;hdb' 'B1' 't2.invalid'
+New-Q 'T3' 'bca' 'A1' 't3.invalid'
+New-Q 'T4' 'bca;hdb' 'A1' ''
+
+$r = & $select -LaneDir $lane
+Assert-Equal 'T2,T3' ($r.Picked -join ',') 'more datasets first, then grade'
+Assert-Equal 'T4' ($r.NeedsWebsite -join ',') 'company without website listed for lookup, not picked'
+Assert-True ((Read-Register $lane | Where-Object key -EQ 'T2').rank_reason -like '*datasets 2*') 'reason stored on the row'
+
+& $select -LaneDir $lane -Confirm -Skip 'T3' | Out-Null
+$reg = Read-Register $lane
+Assert-Equal 'qualified' ($reg | Where-Object key -EQ 'T3').status 'skipped pick returns to qualified'
+Assert-True (Test-Path (Join-Path $lane 'prospects/t2/identity.md')) 'folder created for a kept pick'
+Assert-True (-not (Test-Path (Join-Path $lane 'prospects/t3'))) 'no folder for a skipped pick'
+
+$r = & $select -LaneDir $lane -NoWebsiteKeys 'T4'
+Assert-Equal 'no website' (Read-Register $lane | Where-Object key -EQ 'T4').reasons 'no website found is recorded'
+Assert-Equal 'T1' ($r.Picked -join ',') 'skipped company sorts behind the rest'
+
+Remove-Item -Recurse -Force $lane
+Complete-Test
