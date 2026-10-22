@@ -20,10 +20,9 @@ Import-Module (Join-Path $here 'Acra.psm1') -Force
 $started = Get-Date
 
 $settings = Read-LaneSettings (Join-Path $LaneDir 'lane.md')
-$collectorModule = Get-ChildItem (Join-Path $here 'sources') -Filter '*.psm1' | Where-Object { $_.BaseName -ieq $settings.collector } | Select-Object -First 1
-if (-not $collectorModule) { throw "No collector '$($settings.collector)' in $here/sources." }
-$collectorModule = $collectorModule.FullName
-Import-Module $collectorModule -Force
+$collector = Get-ChildItem (Join-Path $here 'sources') -Filter '*.psm1' | Where-Object { $_.BaseName -ieq $settings.collector } | Select-Object -First 1
+if (-not $collector) { throw "No collector '$($settings.collector)' in $here/sources." }
+Import-Module $collector.FullName -Force
 
 if (-not $NoDownload) {
     Import-Module (Join-Path $here 'sources/DataGovSg.psm1') -Force
@@ -43,6 +42,8 @@ $seenIds = @{}; foreach ($e in Get-Evidence $LaneDir) { $seenIds[$e.record_id] =
 $counts = @{ records = $evidence.Count; added = 0; new_signals = 0; unresolved = 0 }
 $newSignalKeys = @{}
 
+Start-RegisterBatch $LaneDir
+try {
 foreach ($e in $evidence) {
     if (-not $e.uen -and -not $e.name) {
         Add-UnresolvedAd $LaneDir ([pscustomobject]@{ record_id = $e.record_id; posted_by = $e.posted_by; title = $e.detail; captured = $e.captured; resolved_key = '' })
@@ -51,7 +52,7 @@ foreach ($e in $evidence) {
     $uen = $e.uen
     if (-not $uen) { $found = @(Find-AcraUen $acra $e.name); if ($found.Count -eq 1) { $uen = $found[0] } }
     $key = if ($uen) { "UEN:$uen" } else { 'NAME:' + (ConvertTo-CleanName $e.name) }
-    $row = Read-Register $LaneDir | Where-Object key -EQ $key | Select-Object -First 1
+    $row = Get-Company $LaneDir $key
     if (-not $row) {
         Add-Company $LaneDir @{ key = $key; uen = $uen; name = $e.name; phone = $e.phone; website = $e.website; grade = $e.grade; sources = $e.source }
         $counts.added++
@@ -64,7 +65,7 @@ foreach ($e in $evidence) {
     if ($isNew) {
         Add-Evidence $LaneDir ([pscustomobject]@{ key = $key; record_id = $e.record_id; source = $e.source; captured = $e.captured; grade = $e.grade; detail = $e.detail; licence = $e.licence })
         $seenIds[$e.record_id] = $true
-        $current = Read-Register $LaneDir | Where-Object key -EQ $key | Select-Object -First 1
+        $current = Get-Company $LaneDir $key
         $fields.sources = (@($current.sources -split ';') + $e.source | Where-Object { $_ } | Select-Object -Unique) -join ';'
         if ($row) { $fields.skipped = ''; $counts.new_signals++; $newSignalKeys[$key] = $true }
     }
@@ -72,12 +73,20 @@ foreach ($e in $evidence) {
 }
 
 # Overlap with other lanes: confirmed UEN, else exact name.
-$others = foreach ($d in $OtherLaneDirs) { foreach ($r in Read-Register $d) { [pscustomobject]@{ lane = Split-Path $d -Leaf; uen = $r.uen; name = ConvertTo-CleanName $r.name } } }
+$otherByUen = @{}; $otherByName = @{}
+foreach ($d in $OtherLaneDirs) {
+    $laneName = Split-Path $d -Leaf
+    foreach ($o in Read-Register $d) {
+        if ($o.uen) { $otherByUen[$o.uen] = @($otherByUen[$o.uen]) + $laneName }
+        $n = ConvertTo-CleanName $o.name
+        if ($n) { $otherByName[$n] = @($otherByName[$n]) + $laneName }
+    }
+}
 
 # Collection checks, for companies not yet picked.
 $needPhone = 'phone' -in $settings.require
 foreach ($r in Read-Register $LaneDir) {
-    $lanes = @($others | Where-Object { ($r.uen -and $_.uen -eq $r.uen) -or ($_.name -and $_.name -eq (ConvertTo-CleanName $r.name)) } | ForEach-Object lane | Select-Object -Unique)
+    $lanes = @(@(if ($r.uen) { $otherByUen[$r.uen] }) + @($otherByName[(ConvertTo-CleanName $r.name)]) | Where-Object { $_ } | Select-Object -Unique)
     if (($lanes -join ';') -ne $r.other_lanes) { Update-Company $LaneDir $r.key @{ other_lanes = ($lanes -join ';') } }
     if ($r.status -notin 'found', 'qualified', 'not-qualified') { continue }
     $fails = @()
@@ -85,14 +94,18 @@ foreach ($r in Read-Register $LaneDir) {
     if ($needPhone -and -not $r.phone) { $fails += 'no phone' }
     # A website failure is checked again only after a new signal (at selection).
     $websiteHold = $r.reasons -like '*no website*' -and -not $newSignalKeys.ContainsKey($r.key)
-    if ($fails) {
-        if ($r.status -eq 'not-qualified') { if ($r.reasons -ne ($fails -join '; ')) { Update-Company $LaneDir $r.key @{ reasons = ($fails -join '; ') } } }
-        else { Set-ProspectStatus $LaneDir $r.key 'not-qualified' -Actor engine -Reason ($fails -join '; ') }
+    $reason = $fails -join '; '
+    if ($fails -and $r.status -eq 'not-qualified') {
+        if ($r.reasons -ne $reason) { Update-Company $LaneDir $r.key @{ reasons = $reason } }
     }
+    elseif ($fails) { Set-ProspectStatus $LaneDir $r.key 'not-qualified' -Actor engine -Reason $reason }
     elseif ($r.status -eq 'found' -or ($r.status -eq 'not-qualified' -and -not $websiteHold)) {
         Set-ProspectStatus $LaneDir $r.key 'qualified' -Actor engine
     }
 }
+}
+catch { Stop-RegisterBatch; throw }
+Complete-RegisterBatch
 
 $counts.seconds = [int]((Get-Date) - $started).TotalSeconds
 $counts.model_items = 0

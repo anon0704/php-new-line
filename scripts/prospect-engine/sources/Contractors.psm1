@@ -12,11 +12,17 @@ $script:Fields = [ordered]@{
     detail  = @('workhead', 'workhead_code', 'licence_type', 'license_type')
 }
 
-function Get-Field($Row, [string[]]$Names) {
-    foreach ($n in $Names) {
-        $p = $Row.PSObject.Properties | Where-Object { $_.Name.Trim().ToLowerInvariant() -eq $n } | Select-Object -First 1
-        if ($p -and "$($p.Value)".Trim()) { return "$($p.Value)".Trim() }
-    }
+function Get-ColumnMap($FirstRow) {
+    # For each field, the file's own column names that can hold it, in preference order.
+    $byLower = @{}
+    foreach ($p in $FirstRow.PSObject.Properties) { $byLower[$p.Name.Trim().ToLowerInvariant()] = $p.Name }
+    $map = @{}
+    foreach ($k in $script:Fields.Keys) { $map[$k] = @($script:Fields[$k] | Where-Object { $byLower.ContainsKey($_) } | ForEach-Object { $byLower[$_] }) }
+    $map
+}
+
+function Get-Field($Row, [string[]]$Columns) {
+    foreach ($c in $Columns) { $v = "$($Row.$c)".Trim(); if ($v) { return $v } }
     ''
 }
 
@@ -29,9 +35,11 @@ function Get-ContractorsEvidence {
         $file = Get-ChildItem -LiteralPath $raw -Filter '*.csv' -ErrorAction SilentlyContinue | Sort-Object Name | Select-Object -Last 1
         if (-not $file) { Write-Warning "No downloaded file for source '$source' in $raw."; continue }
         $licence = if (Test-Path "$($file.FullName).licence.txt") { (Get-Content "$($file.FullName).licence.txt" -Raw).Trim() } else { '' }
+        $map = $null
         foreach ($row in Import-Csv -LiteralPath $file.FullName) {
+            if (-not $map) { $map = Get-ColumnMap $row }
             $f = @{}
-            foreach ($k in $script:Fields.Keys) { $f[$k] = Get-Field $row $script:Fields[$k] }
+            foreach ($k in $script:Fields.Keys) { $f[$k] = Get-Field $row $map[$k] }
             if (-not $f.uen -and -not $f.name) { continue }
             [pscustomobject]@{
                 uen       = $f.uen.ToUpperInvariant()

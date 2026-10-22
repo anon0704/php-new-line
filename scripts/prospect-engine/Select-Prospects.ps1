@@ -44,10 +44,11 @@ foreach ($k in $NoWebsiteKeys) {
 }
 
 # Points: each factor in the lane's order; earlier factors matter more.
-$evidence = Get-Evidence $LaneDir
+$evidenceByKey = @{}
+foreach ($e in Get-Evidence $LaneDir) { if (-not $evidenceByKey.ContainsKey($e.key)) { $evidenceByKey[$e.key] = [Collections.Generic.List[object]]::new() }; $evidenceByKey[$e.key].Add($e) }
 $grades = @($settings.grade_order)
 function Get-Points($r) {
-    $ev = @($evidence | Where-Object key -EQ $r.key)
+    $ev = @($evidenceByKey[$r.key] | Where-Object { $_ })
     foreach ($f in $settings.points) {
         switch ($f) {
             'datasets' { @($r.sources -split ';' | Where-Object { $_ }).Count }

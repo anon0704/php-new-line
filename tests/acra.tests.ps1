@@ -20,7 +20,7 @@ Assert-True (-not (Test-AcraLive $ix 'T00NONE00')) 'unknown UEN not live'
 Assert-Equal 'T00TEST1A' @(Find-AcraUen $ix 'Example Builders Pte Ltd')[0] 'exact cleaned name gives one UEN'
 Assert-Equal 0 @(Find-AcraUen $ix 'Nobody Pte Ltd').Count 'unknown name gives none'
 Assert-Equal 2 @(Find-AcraUen $ix 'Twin Name Pte. Ltd.').Count 'shared name gives several'
-Assert-Equal 'EXAMPLE CO PTE LTD' (ConvertTo-CleanName 'Example Company Private Limited'.Replace(' Limited', ' Ltd')) 'suffixes written one way'
+Assert-Equal 'EXAMPLE CO PTE LTD' (ConvertTo-CleanName 'Example Company Private Limited') 'suffixes written one way'
 
 Set-Content -LiteralPath $src -Encoding utf8 -Value 'id,label'
 Assert-Throws { Update-AcraCache -SourceCsv $src -CachePath $cache } 'missing columns refused'
