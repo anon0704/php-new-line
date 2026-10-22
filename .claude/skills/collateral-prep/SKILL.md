@@ -9,7 +9,7 @@ description: Research one prospect and produce its reviewed first-contact collat
 
 Independently identify one suitable prospect and produce its complete, reviewed first-contact collateral pack. Carry the work through the standing owner-review points. The endpoint is collateral ready for Letitia’s assessment; this task does not include sending or contacting the prospect.
 
-Work in the lane's folder, `<WORKSPACE_DIR>/lanes/<lane>/`. Resolve every workspace path from `WORKSPACE_DIR` (see `CLAUDE.md`); use the lane's `lane.md` for its settings and its lane rules (need and angle, first-contact pack, research signals, segment hypothesis, precedence).
+Work in the lane's folder, `<WORKSPACE_DIR>/lanes/<lane>/`. Resolve every workspace path from `WORKSPACE_DIR` (see `CLAUDE.md`); use the lane's `lane.md` for its settings and its lane rules (need and angle, first-contact pack, research signals, segment hypothesis).
 
 ## Inputs
 
