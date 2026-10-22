@@ -33,7 +33,7 @@ Work in the lane's folder, `<WORKSPACE_DIR>/lanes/<lane>/`, resolving every work
 
 ### 0. Access pre-check (before any research)
 
-- Write the run's start time into workings.md (see `references/telemetry.md`); do this at the start of each numbered step below too (steps 1–7), because times reconstructed afterwards are guesses.
+- Write the run's start time into workings.md (see `references/telemetry.md`); do this at the start of each numbered step below too (steps 1–8), and the end time after step 8, because times reconstructed afterwards are guesses.
 - Confirm Claude in Chrome is connected, LinkedIn is logged in (open linkedin.com/feed) and Facebook is logged in (open facebook.com). Facebook About pages and WhatsApp buttons are a key mobile source and often hide details from logged-out visitors. Reuse the existing logged-in profile.
 - If any check fails: stop, tell the user exactly what to fix, and **wait for their reply**. Do not retry logins yourself (that risks account locks and is the user's action to take).
 - Do not start research until access is confirmed or the user says to proceed without it. Record that choice in workings.md.

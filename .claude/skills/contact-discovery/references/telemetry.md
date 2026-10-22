@@ -1,6 +1,6 @@
 # Telemetry
 
-Read this at step 0, then follow it through the run; step 5 completes the record. Record every run in the prospect's workings.md under **"Contact run YYYY-MM-DD"**.
+Read this at step 0, then follow it through the run; step 5 records the fields and step 6 adds the native counters after review. Record every run in the prospect's workings.md under **"Contact run YYYY-MM-DD"**.
 
 ## Why
 
