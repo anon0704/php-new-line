@@ -44,7 +44,7 @@ Establish the actual company identity, baseline coverage, missing useful fields 
 
 ### 2. Company, people and reachability search
 
-Invoke `sales:account-research` (company and people) and `prospecting` (sources and enrichment) as skills, so their built-in structure applies. Invoke `anthropic-skills:deep-research` when remaining gaps are about research depth (unexplored names, sources or entities); when the gaps are access limits (login walls, blocked sites), skip it and record that reason, since more searching cannot open a closed page. Run them as one coherent pass without duplicate reports or lookups.
+Invoke `sales:account-research` (company and people) and `prospecting` (sources and enrichment) as skills, so their built-in structure applies. Invoke `anthropic-skills:deep-research` for material gaps. Run them as one coherent pass without duplicate reports or lookups.
 
 Early in people research, before LinkedIn, run a general web search for each known owner's name together with the company name, and again with any group name. Press, association and award articles often name owners and directors that LinkedIn hides. Use only pages you open and can cite; an AI overview or search summary is never evidence.
 
@@ -82,7 +82,7 @@ If extraction masks or omits contacts, inspect the normal visible page. Follow p
 
 Owners, directors, accounts or finance heads and compliance heads are the buyers and the route to the owner, so each named one deserves a full pass rather than whatever the company search happened to surface. For each, run:
 
-1. Web searches for name + company and name + group (cited pages only). Reuse the step-2 owner searches; run only names not yet searched.
+1. Web searches for name + company and name + group, including Chinese or other-language name variants (cited pages only). Open every candidate profile the results link to. Reuse the step-2 owner searches; run only names not yet searched.
 2. Their LinkedIn activity, posts and listed roles, including other companies they run.
 3. Other social profiles (Facebook, Instagram, others).
 4. Directories and association or member lists.
