@@ -13,7 +13,7 @@ Work in the lane's folder, `<WORKSPACE_DIR>/lanes/<lane>/`. Resolve every worksp
 
 ## Inputs
 
-Read `AGENTS.md` in this repository first. Use the standing sources in the workspace:
+Check that this session runs in the engine repository and `WORKSPACE_DIR` is set; if not, stop and say to reopen Claude Code in the repo clone. Then read `AGENTS.md` in this repository. Use the standing sources in the workspace:
 
 - `rules/business-model.md`: audience, service, strategy, accounting/automation capability and service boundaries.
 - `rules/sales-plan.md`: prospecting priorities, required company/contact research, operational responsibilities and measures.

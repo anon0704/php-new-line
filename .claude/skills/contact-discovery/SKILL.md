@@ -13,7 +13,7 @@ Work in the lane's folder, `<WORKSPACE_DIR>/lanes/<lane>/`, resolving every work
 
 ## Inputs
 
-- Read `AGENTS.md` in this repository.
+- Check that this session runs in the engine repository and `WORKSPACE_DIR` is set; if not, stop and say to reopen Claude Code in the repo clone. Then read `AGENTS.md` in this repository.
 - Read `rules/sales-plan.md` in the workspace: Business-contact coverage; Contact-discovery method and reusable task; Contact testing: measurement and round report; Review and records; Channel-specific send readiness. These own the method, inference limits, current contact record and access/sending authority.
 - Use `rules/business-model.md` for relevant buyer/service context without reopening strategy.
 - Use the supplied company name, domain, UEN or existing prospect folder in `lanes/<lane>/prospects/`. Search fuzzily (name variants, aliases, owner/staff names plus phone/mobile/WhatsApp keywords), not only exact name and UEN. Ask only if the company cannot be identified. If no prospect is supplied, request its identity once. Independent prospect selection is a separate component.

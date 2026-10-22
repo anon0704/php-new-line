@@ -40,6 +40,8 @@ The full priorities, acceptance and limits are in [plans/engine-implementation-p
 
 Skills read the business rules at run time from the workspace's `rules/` documents, found through `WORKSPACE_DIR` (see [data-boundary.md](data-boundary.md)). Changing what the engine says means editing those documents, not the skills.
 
+Engine skills run only in a Claude Code session opened in this repository, which is where `.claude/skills/` and `WORKSPACE_DIR` load. A session opened on the workspace reads it, corrects facts and records approvals.
+
 ## Workspace and lanes
 
 Each business has one workspace, shared by its teams: `README.md`, `rules/`, `collateral/`, `lanes/`, `evidence/`, `working/`. A lane is one lead source and segment, in `lanes/<lane>/` (a lowercase hyphenated slug) holding `lane.md`, `prospects.csv`, `approvals.csv`, `reports/` and `prospects/<company>/`. Lanes share every workflow stage and differ only by `lane.md` and their source under `scripts/sources/<source>/`. `lane.md` holds the lane's settings (lead source, daily target, segment) and the rules that apply only to that lane: need and angle, the collateral items its first-contact pack uses, research signals and segment hypothesis. Rules shared by every lane, including each collateral item's definition, live in `rules/`. A new lane is added by creating its folder and filling in `lane.md`. A business's `rules/` must hold approved business-model, sales-plan and messaging documents before the engine runs for it.
@@ -65,5 +67,5 @@ These decide any structure question. Sources and evidence: [research/engine-stru
 | Uses Hierarchy (Acyclic Dependencies) | Dependencies point one way, with no cycles. | Engine skills read `lane.md` and `rules/`; `lane.md` may cite `rules/` and `evidence/`; `rules/` never cites a lane. | Parnas 1979; Acyclic Dependencies Principle: R. C. Martin |
 | Navigation over Search | People find files by browsing, so keep folders shallow and predictable. | Lane folders sit at a fixed shallow path, `lanes/<lane>/`; state is a column, not a folder move. | Bergman et al. 2008, 2010 |
 | Add-only Audit Log | Record decisions as appended events, never edits. | `approvals.csv` rows are never edited or deleted. | Event sourcing practice |
-| Configuration Checked at Setup | Most deployment failures are wrong settings; check them before running. | IT confirms `rules/` and `WORKSPACE_DIR` in setup before any run. | Yin et al. 2011 |
+| Configuration Checked at Setup | Most deployment failures are wrong settings; check them before running. | Setup confirms `rules/` and `WORKSPACE_DIR` before any run. | Yin et al. 2011 |
 | Replace, Don't Stack | A changed rule replaces the old text; no overrides or history in rules. | A changed rule replaces the old text, with no override layers. Dated decision-history rows record past decisions and are not rules. | House rule (Letitia) |
