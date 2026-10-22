@@ -33,10 +33,13 @@ function Start-RegisterBatch {
     $lockPath = Join-Path $LaneDir 'prospect-engine.lock'
     try { $lock = [IO.File]::Open($lockPath, 'OpenOrCreate', 'ReadWrite', 'None') }
     catch [IO.IOException] { throw "Lane '$LaneDir' is in use by another prospect-engine run. Wait for it to finish." }
-    $rows = [Collections.Generic.List[object]]::new()
-    $path = (Get-LaneFiles $LaneDir).Register
-    if (Test-Path -LiteralPath $path) { foreach ($r in Import-Csv -LiteralPath $path) { $rows.Add($r) } }
-    $index = @{}; foreach ($r in $rows) { $index[$r.key] = $r }
+    try {
+        $rows = [Collections.Generic.List[object]]::new()
+        $path = (Get-LaneFiles $LaneDir).Register
+        if (Test-Path -LiteralPath $path) { foreach ($r in Import-Csv -LiteralPath $path) { $rows.Add($r) } }
+        $index = @{}; foreach ($r in $rows) { $index[$r.key] = $r }
+    }
+    catch { $lock.Dispose(); throw }
     $script:Batch = @{ Lane = (Get-FullPath $LaneDir); Rows = $rows; Index = $index; Appends = [ordered]@{}; Dirty = $false; Lock = $lock }
 }
 

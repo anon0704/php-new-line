@@ -44,5 +44,13 @@ Assert-Equal 1 @(Get-UnresolvedAd $lane).Count 'unresolved ad stored once'
 Resolve-UnresolvedAd $lane 'ad-1' 'UEN:T00TEST2B'
 Assert-Equal 0 @(Get-UnresolvedAd $lane).Count 'resolved ad leaves the list'
 
+# One run per lane: a second batch on the same lane from another process is refused until the first ends.
+Start-RegisterBatch $lane
+$other = Start-Job -ScriptBlock { param($m, $l) Import-Module $m; try { Start-RegisterBatch $l; 'opened' } catch { 'refused' } } -ArgumentList (Join-Path $PSScriptRoot '..\scripts\prospect-engine\Register.psm1'), $lane
+Assert-Equal 'refused' ($other | Wait-Job | Receive-Job) 'a second run on the same lane is refused'
+Complete-RegisterBatch
+$again = Start-Job -ScriptBlock { param($m, $l) Import-Module $m; Start-RegisterBatch $l; Complete-RegisterBatch; 'opened' } -ArgumentList (Join-Path $PSScriptRoot '..\scripts\prospect-engine\Register.psm1'), $lane
+Assert-Equal 'opened' ($again | Wait-Job | Receive-Job) 'the lane is free again once the run ends'
+
 Remove-Item -Recurse -Force $lane
 Complete-Test
