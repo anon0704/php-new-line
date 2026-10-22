@@ -11,7 +11,7 @@ The business workspace is one Google Drive folder per business, reached through 
 | Engineering plans (`docs/plans/`) | `lanes/<lane>/`: `lane.md`, `prospects.csv`, `approvals.csv`, `reports/`, and every prospect folder, contact and pack |
 | README, STRATEGY, architecture, setup | `evidence/`: sources and data that rules and prospects cite, including research that names prospects or people |
 | Engine research without personal or prospect data (`docs/research/`) | `working/`: drafts awaiting approval |
-| Stamped firm-facts copy (`docs/firm/`) | `README.md`: how a sales user works a lane |
+| Stamped firm-facts copy (`docs/firm/`) | `README.md`: how to work a lane |
 
 ## Never in git
 
