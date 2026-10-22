@@ -73,11 +73,12 @@ $ranked = foreach ($r in Read-Register $LaneDir | Where-Object status -EQ 'quali
 }
 $ranked = @($ranked | Sort-Object @{ Expression = 'Skipped' }, @{ Expression = 'Sort'; Descending = $true })
 
+$needWebsite = 'website' -in $settings.require
 $open = [Math]::Max(0, $settings.daily_target - @(Read-Register $LaneDir | Where-Object status -EQ 'selected').Count)
 $picked = @(); $needsWebsite = @()
 foreach ($c in $ranked) {
     if ($picked.Count -ge $open) { break }
-    if (-not $c.Row.website) { $needsWebsite += $c.Row.key; continue }
+    if ($needWebsite -and -not $c.Row.website) { $needsWebsite += $c.Row.key; continue }
     Update-Company $LaneDir $c.Row.key @{ rank_reason = (Get-Reason $c.Row $c.Points) }
     Set-ProspectStatus $LaneDir $c.Row.key 'selected' -Actor engine
     $picked += $c.Row.key

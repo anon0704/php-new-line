@@ -8,7 +8,7 @@ $lane = New-TestLane
 $fence = '```'
 Set-Content (Join-Path $lane 'lane.md') -Encoding utf8 -Value @(
     "${fence}prospect-collection", 'collector: contractors', 'sources: bca=d_x', 'refresh_days: 30',
-    'points: datasets, grade', 'grade_order: A1, A2, B1', 'daily_target: 2', 'meeting_target: 4', 'approved: 2026-10-23 test', $fence)
+    'require: website', 'points: datasets, grade', 'grade_order: A1, A2, B1', 'daily_target: 2', 'meeting_target: 4', 'approved: 2026-10-23 test', $fence)
 
 function New-Q($key, $sources, $grade, $website) {
     Add-Company $lane @{ key = $key; uen = $key; name = "$key PTE. LTD."; sources = $sources; grade = $grade; website = $website }
