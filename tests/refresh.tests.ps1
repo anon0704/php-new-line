@@ -50,19 +50,25 @@ Add-Company $other @{ key = 'UEN:T00TEST1A'; uen = 'T00TEST1A'; name = 'EXAMPLE 
 & $refresh -LaneDir $lane -AcraCache $cache -OtherLaneDirs $other -NoDownload | Out-Null
 Assert-Equal (Split-Path $other -Leaf) (Read-Register $lane | Where-Object key -EQ 'UEN:T00TEST1A').other_lanes 'overlap with another lane recorded'
 
-# A company first seen by name only, later with its UEN, ends up as one row.
-Write-Raw 'hdb' @('uen,name,tel_no,email', ',Late Uen Works,63334444,', 'T00TEST1A,Example Builders Pte Ltd,61234567,info@examplebuilders.invalid')
-Set-Content $acraSrc -Encoding utf8 -Value @('uen,entity_name,uen_status_desc', 'T00TEST1A,EXAMPLE BUILDERS PTE. LTD.,Registered', 'T00TEST2B,QUIET WORKS PTE. LTD.,Registered', 'T00TEST4D,LATE UEN WORKS,Registered', 'T00TEST4E,LATE UEN WORKS,Registered')
+# Name-only rows: merged into the UEN row only when exactly one live company has that name.
+Set-Content $acraSrc -Encoding utf8 -Value @('uen,entity_name,uen_status_desc', 'T00TEST1A,EXAMPLE BUILDERS PTE. LTD.,Registered', 'T00TEST2B,QUIET WORKS PTE. LTD.,Registered',
+    'T00TEST4D,TWIN WORKS,Registered', 'T00TEST4E,TWIN WORKS,Registered', 'T00TEST7G,SOLO WORKS,Registered')
 Update-AcraCache -SourceCsv $acraSrc -CachePath $cache | Out-Null
+Write-Raw 'hdb' @('uen,name,tel_no,email', ',Twin Works,63334444,', 'T00TEST1A,Example Builders Pte Ltd,61234567,info@examplebuilders.invalid')
 & $refresh -LaneDir $lane -AcraCache $cache -NoDownload | Out-Null
-Assert-True ([bool](Read-Register $lane | Where-Object key -EQ 'NAME:LATE UEN WORKS')) 'name shared by two live companies stays a name-only row'
-Write-Raw 'hdb' @('uen,name,tel_no,email', 'T00TEST4D,Late Uen Works,63334444,', 'T00TEST1A,Example Builders Pte Ltd,61234567,info@examplebuilders.invalid')
+Assert-True ([bool](Read-Register $lane | Where-Object key -EQ 'NAME:TWIN WORKS')) 'name shared by two live companies stays a name-only row'
+Write-Raw 'hdb' @('uen,name,tel_no,email', 'T00TEST4D,Twin Works,63334444,', 'T00TEST1A,Example Builders Pte Ltd,61234567,info@examplebuilders.invalid')
 & $refresh -LaneDir $lane -AcraCache $cache -NoDownload | Out-Null
-$reg = Read-Register $lane
-Assert-True (-not ($reg | Where-Object key -EQ 'NAME:LATE UEN WORKS')) 'name-only row merged once the UEN appears'
-Assert-Equal 2 @(Get-Evidence $lane 'UEN:T00TEST4D').Count 'its earlier evidence follows the UEN row'
+Assert-True ([bool](Read-Register $lane | Where-Object key -EQ 'NAME:TWIN WORKS')) 'ambiguous name is not merged into the first UEN seen'
+
+Add-Company $lane @{ key = 'NAME:SOLO WORKS'; name = 'Solo Works' }
+Add-Evidence $lane ([pscustomobject]@{ key = 'NAME:SOLO WORKS'; record_id = 'hand|solo'; source = 'hand'; captured = '2026-10-01'; grade = ''; detail = ''; licence = '' })
+Write-Raw 'hdb' @('uen,name,tel_no,email', 'T00TEST7G,Solo Works,65556666,', 'T00TEST1A,Example Builders Pte Ltd,61234567,info@examplebuilders.invalid')
 & $refresh -LaneDir $lane -AcraCache $cache -NoDownload | Out-Null
-Assert-True (-not (Read-Register $lane | Where-Object key -EQ 'NAME:LATE UEN WORKS')) 'merged row is not re-added on the next refresh'
+Assert-True (-not (Read-Register $lane | Where-Object key -EQ 'NAME:SOLO WORKS')) 'name-only row merged once its single UEN appears'
+Assert-Equal 2 @(Get-Evidence $lane 'UEN:T00TEST7G').Count 'its earlier evidence follows the UEN row'
+& $refresh -LaneDir $lane -AcraCache $cache -NoDownload | Out-Null
+Assert-True (-not (Read-Register $lane | Where-Object key -EQ 'NAME:SOLO WORKS')) 'merged row is not re-added on the next refresh'
 
 Remove-Item -Recurse -Force $lane, $other
 Complete-Test

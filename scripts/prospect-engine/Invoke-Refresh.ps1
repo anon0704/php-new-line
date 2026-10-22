@@ -58,8 +58,10 @@ foreach ($e in $evidence) {
         Add-Company $LaneDir @{ key = $key; uen = $uen; name = $e.name; phone = $e.phone; website = $e.website; grade = $e.grade; sources = $e.source }
         $counts.added++
     }
-    # A company first found by name and now matched to its UEN becomes one row under the UEN.
-    if ($uen -and $nameKey -ne $key -and (Get-Company $LaneDir $nameKey)) {
+    # A company first found by name becomes one row under its UEN, but only when exactly one
+    # live company has that name; otherwise both rows stay for the runner to decide.
+    $nameMatches = @(if ($uen -and (Get-Company $LaneDir $nameKey)) { Find-AcraUen $acra $e.name })
+    if ($nameMatches.Count -eq 1 -and $nameMatches[0] -eq $uen -and $nameKey -ne $key) {
         Merge-Company $LaneDir $key $nameKey
         $merged[$nameKey] = $key
     }
