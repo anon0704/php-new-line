@@ -17,7 +17,7 @@ An agent-assisted pipeline that does the per-prospect research and writing well,
 
 ## Users
 
-**Primary:** The user (business development) is hiring the engine to turn a job ad into a researched, ready-to-approve outreach pack fast enough to hit PHP's meeting targets.
+**Primary:** The user (business development) is hiring the engine to turn a lead from a lane's lead source into a researched, ready-to-approve outreach pack fast enough to hit PHP's meeting targets.
 
 **Secondary:** PHP's IT team - they are hiring it to understand, host, maintain and eventually run PHP's outreach themselves.
 
@@ -41,7 +41,7 @@ _Resist a change when:_ it trades the quality of one prospect's pitch for volume
 
 ### Engine components
 
-Build components 1-6 one at a time to an accepted v1, in the order set in `docs/plans/engine-implementation-plan.md`.
+Build components 1-5 one at a time to an accepted v1 (6 only if commissioned), in the order set in `docs/plans/engine-implementation-plan.md`.
 
 _Why it serves the approach:_ each component is useful alone, so outreach is never blocked on the whole system.
 
