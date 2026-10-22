@@ -3,7 +3,7 @@
 ## Two kinds of building block
 
 - **Skills** (`.claude/skills/<name>/SKILL.md`): written instructions Claude Code follows for work that needs judgment: research, choosing a pitch angle, writing, reviewing.
-- **Scripts** (`scripts/`, one folder per lead source under `scripts/sources/<source>/`): code for mechanical work that must run the same way every time: collecting job ads, rendering a PDF, sending a message. Skills call scripts; scripts never decide what to say.
+- **Scripts** (`scripts/`): code for mechanical work that must run the same way every time: collecting job ads, rendering a PDF, sending a message. Skills call scripts; scripts never decide what to say.
 
 ## Runtime flow
 
@@ -52,7 +52,7 @@ Each business has one workspace, shared by its teams: `README.md`, `rules/`, `co
 
 **Approvals.** `approvals.csv` is add-only. Each row records time, item, version, decision and an optional note; rows are never edited or deleted. An item's version is its file name plus a short hash of its contents. When a user approves, the agent first reads back the exact item and version, then adds one row. There is no bulk approval.
 
-**Adding a lane.** A lane is a new source and a new `lane.md`, never a new engine.
+**Adding a lane.** A lane is a lead source, a segment and a new `lane.md`, never a new engine.
 
 1. Check demand: search the job portals for that segment's accounting or admin ads and save what you find in `evidence/`.
 2. Don't open the lane if demand is weak, most companies are already in another lane, the source lists named individuals, or few entries have a phone or email.
