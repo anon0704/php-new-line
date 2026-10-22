@@ -8,7 +8,7 @@ Status: engineering draft prepared from the operator’s component priorities an
 Build the agent-assisted sales workflow component by component, preserving useful results and reducing avoidable effort. This is the engineering delivery plan, not a sales plan, strategy record or source of contact/message policy.
 
 - Sales operating authority: `rules/sales-plan.md` in the business workspace (`WORKSPACE_DIR`).
-- Contact component’s test plan/evidence pointers: contact-discovery-plan.md.
+- Contact component’s plan, decisions and evidence pointers: contact-discovery-plan.md.
 - Strategy/stage status: `rules/business-model.md` in the workspace. Message rules: `rules/messaging.md`. Collateral production chain: the collateral-prep skill.
 - The engine is this repository. Prospect and contact data stays in the business workspace, one folder per lane (see [../data-boundary.md](../data-boundary.md)).
 
@@ -16,16 +16,16 @@ Build the agent-assisted sales workflow component by component, preserving usefu
 
 These are development priorities, not the order a prospect flows through the eventual system.
 
-Every component is first built as a version 1 and is not optimised. Each component run collects telemetry and feedback so that, once version 1 of every component exists, that data drives optimisation, overall or per component.
+Every component is first built as a version 1 and is not optimised. Each component run collects telemetry and feedback so that, once the chain is built (components 1–5 at version 1; component 6 is optional), that data drives optimisation, overall or per component.
 
 | Component | Current state | Next work / acceptance | Dependencies and limits |
 |---|---|---|---|
-| 1. Collateral preparation and efficiency | Version 2 (22 Oct 2026), under `rules/sales-plan.md`: restructured with the skill creator, method unchanged, contact method moved to contact-discovery. Two lane test runs (BCA contractors v2, job portals v2 test 1) each produced a reviewed pack under the lane model and the owner is satisfied. From v2 (PR anon0704/php-new-line#12) every run records telemetry and ends with a feedback handoff (`collateral-handoff.md`); the two test runs predate it. Not optimised | Reopen only for a specific defect or owner request. Optimisation waits for real-run data from the telemetry and feedback | Accepted agent-assisted workflow, not a deployed controller or proven savings percentage |
+| 1. Collateral preparation and efficiency | Version 2 (22 Oct 2026), under `rules/sales-plan.md`: restructured with the skill creator, method unchanged, contact method moved to contact-discovery. Two lane test runs (BCA contractors v2, job portals v2 test 1) each produced a reviewed pack under the lane model and the owner is satisfied. From PR anon0704/php-new-line#12 every run records telemetry and ends with a feedback handoff (`collateral-handoff.md`); the two test runs predate it. Not optimised | Reopen only for a specific defect or owner request. Optimisation is deferred until the chain is built and real-run telemetry and feedback exist | Accepted agent-assisted workflow, not a deployed controller or proven savings percentage |
 | 2. Phone, email and LinkedIn discovery | Version 1 accepted (22 Oct 2026; PRs anon0704/php-new-line#10, #11, #12). Rounds C and D have run. Every run records telemetry and ends with a feedback handoff. Not optimised. Success measure and decisions: contact-discovery-plan.md | Optimisation deferred until the chain is built; the multi-prospect benchmark waits for telemetry and feedback from real runs | One supplied company identity; current contacts.md output. Multi-prospect benchmark comes after the chain is built |
 | 3. Prospect scraping, identification and list maintenance | Not a built repeatable engine; earlier agent searches are evidence only | Scope portals, entity/ad identities, deduplication, retained job evidence, refresh/expiry and selection/ranking with measurable output | Supplies one stable prospect identity/folder plus job evidence to components 1/2. No full schema/database choice made here |
 | 4. Collateral deployment | Not implemented/tested by preparation runs | Specify authorised actions per channel, sender access, intended recipient/asset, approval, duplicate-send prevention, outcome/error record and a workable manual fallback | Consumes route readiness and approved collateral. No send authorised by this plan; name human owner for replies before sending, without commissioning response automation |
 | 5. Integration, wrapper and production release | Deferred until components 1–4 are acceptable, as the operator requested | Choose script/skill/Markdown/controller form and host; connect handoffs, test representative end-to-end cases and failure recovery, review release, then deploy to a named environment | Define minimal inputs/outputs now; defer detailed controller/scheduling choices. Production needs a named host and release target |
-| 6. Responses and second contact onward | Optional later expansion | Scope only when commissioned, based on actual responses and handling needs | Human response ownership before component4 sending is required operationally; it does not require building component6 first |
+| 6. Responses and second contact onward | Optional later expansion | Scope only when commissioned, based on actual responses and handling needs | Human response ownership before component 4 sending is required operationally; it does not require building component 6 first |
 
 ## Minimal component handoffs
 
@@ -44,7 +44,7 @@ Runtime direction: identify/select a prospect → research contacts and relevant
 - Record actual output quality and errors, useful added routes or assets, available runtime/lookup/token costs, human interventions and preserved upstream/downstream requirements.
 - Retain selected skill methods only where useful; eliminate duplicate context/reports/lookups rather than substantive prospect reasoning. No claimed savings without comparable measurements.
 - For future executable components: test real inputs, authentication expiry, timeouts, partial results, wrong identity, duplicate work, interrupted runs, output preservation and recovery appropriate to the component. Exact tests belong in its implementation work, not a mandatory platform build now.
-- Before component5 production release: accepted component contracts and representative end-to-end evidence, named host/repository/operator, data/access handling, failure recovery and explicit release decision. Owner has not authorised automatic sending or purchases through this draft.
+- Before component 5 production release: accepted component contracts and representative end-to-end evidence, named host/repository/operator, data/access handling, failure recovery and explicit release decision. Owner has not authorised automatic sending or purchases through this draft.
 
 ## Next action
 
