@@ -7,7 +7,7 @@ description: Research one prospect and produce its reviewed first-contact collat
 
 ## Task
 
-Independently identify one suitable prospect and produce its complete, reviewed first-contact collateral pack. Carry the work through the standing owner-review points. The endpoint is collateral ready for Letitia’s assessment; this task does not include sending or contacting the prospect.
+Independently identify one suitable prospect and produce its complete, reviewed first-contact collateral pack. Carry the work through the standing owner-review points. The endpoint is collateral ready for the user’s assessment; this task does not include sending or contacting the prospect.
 
 Work in the lane's folder, `<WORKSPACE_DIR>/lanes/<lane>/`. Resolve every workspace path from `WORKSPACE_DIR` (see `CLAUDE.md`); use the lane's `lane.md` for its settings and its lane rules (need and angle, first-contact pack, research signals, segment hypothesis).
 
@@ -41,7 +41,7 @@ Invoke `sales:account-research` using its available web/file/tool route. Complet
 
 Apply messaging.md to the actual prospect research. Develop the complete source selling case before channel copy: relevant sourced work, candidate angles and hooks with a recommended channel allocation, persuasive pitch, concrete proposed accounting/automation workflow, reason to believe and next action. Save it as `lanes/<lane>/prospects/<prospect-slug>/selling-case.md`. Keep that company’s research, workings and pack files in the same prospect folder, with build sources in its `src/` subfolder where needed. Never append a company’s case or material to another prospect’s file or a combined multi-prospect document; use `workings.md` for the research/production record. The selling case is a living input for collateral development, not a creative ceiling or a short message expanded afterwards.
 
-Present Letitia the candidate angles and hooks with your recommended channel allocation, the pitch and any substantive choice she must make. The review is of that proposed combination, not a compulsory choice of one universal hook. Observe the standing early review before collateral production. After her response, update the case and continue the authorised task; do not restart strategy or request approval again for settled methodology.
+Present to the user the candidate angles and hooks with your recommended channel allocation, the pitch and any substantive choice they must make. The review is of that proposed combination, not a compulsory choice of one universal hook. Observe the standing early review before collateral production. After their response, update the case and continue the authorised task; do not restart strategy or request approval again for settled methodology.
 
 ### 5. Brief the outputs
 
@@ -72,4 +72,4 @@ When the pack is complete, set that company's `status` to `pack-ready` in the la
 - **Visual build:** reuse proven brand assets, embedded fonts and rendering commands. Before polishing a PDF/image, check the content's fit and reading order at the intended size, and decide whether an inline diagram helps this item; do not force a standalone diagram into the PDF if it becomes unreadable. Keep the purposeful standalone image and the final render inspection. This does not dictate one layout or justify removing substantive copy to fit a template.
 - **Research tooling fallback:** if host-specific research/ledger scripts cannot run, list sources manually in the existing research/workings file with exact URLs, inspected claim support, access dates/status, evidence strength and material limits. State which tooling failed and what did not run; do not claim ledger/catalog validation. Source inspection and counterevidence still apply, and a script failure alone does not block the research.
 
-Return links to the pack and selling case, a concise research/contact-coverage summary, review outcome, unresolved issues and measured usage with its limitations. Present the concrete outputs for Letitia’s assessment. Do not send, submit, call or otherwise contact the prospect as part of collateral preparation.
+Return links to the pack and selling case, a concise research/contact-coverage summary, review outcome, unresolved issues and measured usage with its limitations. Present the concrete outputs for the user’s assessment. Do not send, submit, call or otherwise contact the prospect as part of collateral preparation.

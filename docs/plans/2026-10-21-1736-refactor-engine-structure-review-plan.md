@@ -187,7 +187,7 @@ Product Contract preservation: changed R8 (engine research with prospect data st
 ### Assumptions
 
 - The 21 Oct contact-discovery edits reflect Letitia's decisions and are committed as they stand (U1), then path-updated with everything else.
-- The brand guide stays at `05_MARKETING/final/brand/`, shared by all of marketing; `rules/messaging.md` points to it.
+- The workspace holds a copy of PHP's brand guide in `collateral/brand/`, so the workspace is self-contained.
 
 ### Sequencing
 
