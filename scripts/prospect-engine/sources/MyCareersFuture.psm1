@@ -1,0 +1,65 @@
+# Collects job ads from the MyCareersFuture public search API for the lane's
+# search terms, at most once a day and at a low rate, and turns each ad into
+# an evidence row. The company is the hiring employer; an ad posted by an
+# agency without a named employer has no company and becomes unresolved.
+
+Import-Module (Join-Path $PSScriptRoot 'DataGovSg.psm1') -Force   # for Invoke-DataGovCall
+$script:Api = 'https://api.mycareersfuture.gov.sg/v2/jobs'
+$script:Headers = @{ 'User-Agent' = 'php-prospect-engine' }
+
+function Save-MycareersfutureRaw {
+    param(
+        [Parameter(Mandatory)][string]$LaneDir,
+        [Parameter(Mandatory)]$Settings,
+        [scriptblock]$Caller = { param($u) Invoke-DataGovCall $u { param($x) Invoke-RestMethod -Uri $x -Headers $script:Headers -TimeoutSec 60 } 5 }, # retries 429 and server errors
+        [int]$PauseSeconds = 2,
+        [int]$MaxPages = 5
+    )
+    $source = (@($Settings.sources)[0] -split '=')[0].Trim()
+    $dir = Join-Path $LaneDir "raw/$source"
+    New-Item -ItemType Directory -Force $dir | Out-Null
+    $path = Join-Path $dir ((Get-Date).ToString('yyyy-MM-dd') + '.json')
+    if (Test-Path $path) { return $path }   # once a day
+    $jobs = @{}
+    foreach ($term in $Settings.search_terms) {
+        for ($page = 0; $page -lt $MaxPages; $page++) {
+            $q = "search=$([uri]::EscapeDataString($term))&limit=100&page=$page&sortBy=new_posting_date"
+            $res = @((& $Caller "$($script:Api)?$q").results)
+            foreach ($j in $res) { if ($j.uuid) { $jobs[$j.uuid] = $j } }
+            Start-Sleep -Seconds $PauseSeconds
+            if ($res.Count -lt 100) { break }
+        }
+    }
+    # Written whole and then renamed, so a failed run leaves no file and can be retried the same day.
+    ConvertTo-Json -InputObject @($jobs.Values) -Depth 12 | Set-Content -LiteralPath "$path.tmp" -Encoding utf8
+    Move-Item -LiteralPath "$path.tmp" -Destination $path -Force
+    $path
+}
+
+function Get-MycareersfutureEvidence {
+    param([Parameter(Mandatory)][string]$LaneDir, [Parameter(Mandatory)]$Settings)
+    $source = (@($Settings.sources)[0] -split '=')[0].Trim()
+    $file = Get-ChildItem -LiteralPath (Join-Path $LaneDir "raw/$source") -Filter '*.json' -ErrorAction SilentlyContinue | Sort-Object Name | Select-Object -Last 1
+    if (-not $file) { Write-Warning "No downloaded ads for '$source'."; return }
+    foreach ($j in (Get-Content -LiteralPath $file.FullName -Raw | ConvertFrom-Json)) {
+        $hiring = $j.hiringCompany
+        $poster = $j.postedCompany
+        $onBehalf = [bool]$j.metadata.isPostedOnBehalf
+        $employer = if ($hiring -and $hiring.name) { $hiring } elseif (-not $onBehalf) { $poster } else { $null }
+        [pscustomobject]@{
+            uen       = if ($employer) { "$($employer.uen)".Trim().ToUpperInvariant() } else { '' }
+            name      = if ($employer) { "$($employer.name)".Trim() } else { '' }
+            source    = $source
+            record_id = "$source|$($j.uuid)"
+            phone     = ''
+            website   = ''
+            grade     = ''
+            detail    = "$($j.title)"
+            posted_by = "$($poster.name)"
+            captured  = "$($j.metadata.newPostingDate)".Substring(0, [Math]::Min(10, "$($j.metadata.newPostingDate)".Length))
+            licence   = ''
+        }
+    }
+}
+
+Export-ModuleMember -Function Save-MycareersfutureRaw, Get-MycareersfutureEvidence

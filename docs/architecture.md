@@ -20,13 +20,13 @@ lane's lead source ──> [3] collect & rank prospects ──> prospect folder 
                          human handles replies ([6] later)
 ```
 
-[5] runs this chain for a prospect or a batch, stopping at the approval point. The order of [2] and [1], whether [1] keeps its own prospect identification, and the form of [5] are delivery decisions in [plans/engine-implementation-plan.md](plans/engine-implementation-plan.md).
+[5] runs this chain for a prospect or a batch, stopping at the approval point. [1] and [2] start from the prospect folder [3] creates. The order of [2] and [1] and the form of [5] are delivery decisions in [plans/engine-implementation-plan.md](plans/engine-implementation-plan.md).
 
 ## Handoffs
 
 | From → to | What is handed over |
 |---|---|
-| 3 → 1, 2 | One prospect folder: exact company identity, domain/UEN where found, the lead-source evidence (for example the job ad) |
+| 3 → 1, 2 | One prospect folder for each kept pick: exact company identity, UEN, website where found, and source evidence (a job ad or a dataset record) |
 | 2 → 4 | `contacts.md`: each route with provenance, published/inferred label, role, coverage and uncertainty, and channel readiness |
 | 1 → 4 | Approved files in final sendable form, with no bracket placeholders such as `[Name]`, plus intended recipient and channel |
 | 4 → human | Send record: what went, to whom, when, result or error |
@@ -35,29 +35,29 @@ Build state, order and acceptance are in [plans/engine-implementation-plan.md](p
 
 ## Where the rules come from
 
-Skills read the business rules at run time from the workspace's `rules/` documents, found through `WORKSPACE_DIR` (see [data-boundary.md](data-boundary.md)). Changing what the engine says means editing those documents, not the skills.
+Skills read the business rules at run time from the workspace's `rules/` documents, and each lane's settings from its `lane.md`, found through `WORKSPACE_DIR` (see [data-boundary.md](data-boundary.md)). Changing what the engine says or does for a lane means editing those documents, not the skills or scripts.
 
-Engine skills run only in a Claude Code session opened in this repository, which is where `.claude/skills/` and `WORKSPACE_DIR` load. A session opened on the workspace reads it, corrects facts and records approvals.
+Engine skills run only in a Claude Code session opened in this repository, which is where `.claude/skills/` and `WORKSPACE_DIR` load. A session opened on the workspace reads it, corrects facts and records approvals (`approvals.csv` keeps its own rule). Owner-reported outcomes (sent, replied, meetings, closed) are recorded from an engine session by the prospect-engine skill, through its write module.
 
 ## Workspace and lanes
 
-Each business has one workspace, shared by its teams: `README.md`, `rules/`, `collateral/`, `lanes/`, `evidence/`, `working/`. A lane is one lead source and segment, in `lanes/<lane>/` (a lowercase hyphenated slug) holding `lane.md`, `prospects.csv`, `approvals.csv`, `reports/` and `prospects/<company>/`. Lanes share every workflow stage and differ only by `lane.md` and their lead source. `lane.md` holds the lane's settings (lead source, daily target, segment) and the rules that apply only to that lane: need and angle, the collateral items its first-contact pack uses, research signals, segment hypothesis and any open datasets for contact research. Rules shared by every lane, including each collateral item's definition, live in `rules/`. A business's `rules/` must hold approved business-model, sales-plan and messaging documents before the engine runs for it.
+Each business has one workspace, shared by its teams: `README.md`, `rules/`, `collateral/`, `lanes/`, `evidence/`, `working/`. A lane is one lead source and segment, in `lanes/<lane>/` (a lowercase hyphenated slug) holding `lane.md`, `prospects.csv`, `approvals.csv`, `reports/` and `prospects/<company>/`, plus the prospect engine's files: `prospect-log.csv` (add-only status history), `evidence.csv`, `match-answers.csv`, `unresolved-ads.csv`, `control-log.md`, `run-telemetry.csv` and `raw/` downloads. Lanes share every workflow stage and differ only by `lane.md` and their lead source. `lane.md` holds the lane's settings (lead source, daily target, segment, and the prospect engine's `prospect-collection` block: collector, sources, search terms, refresh cadence, minimum requirements, points, meeting target and daily target with their reasoning) and the rules that apply only to that lane: need and angle, the collateral items its first-contact pack uses, research signals, segment hypothesis and any open datasets for contact research. Rules shared by every lane, including each collateral item's definition, live in `rules/`. A business's `rules/` must hold approved business-model, sales-plan and messaging documents before the engine runs for it.
 
-**One runner per lane.** Each lane is run by one user at a time. Only the agent writes the lane's CSVs, only for the lane it is running; people read them and ask the agent for changes.
+**One runner per lane.** Each lane is run by one user at a time. Only the agent writes the lane's CSVs, only for the lane it is running; people read them and ask the agent for changes. The prospect register and its log are written only through `scripts/prospect-engine/Register.psm1`, which the agent runs; the stage owner decides each change.
 
-**Status.** `prospects.csv` has one row per company with a `status` column, and workflow state is shown only there, never by moving files. Allowed values: `candidate`, `researching`, `pack-ready`, `approved`, `sent`, `replied`, `closed`.
+**Status.** `prospects.csv` has one row per company with a `status` column, and workflow state is shown only there, never by moving files. Main path, forward only: `found`, `qualified`, `selected`, `pack-ready`, `approved`, `sent`, `replied`, `meeting-booked`, `meeting-held`. Off the path: `not-qualified` (with its reasons; returns to `qualified` when they clear) and `closed` (final). Two returns are allowed: a skipped pick goes back to `qualified`, and an approved pack with a rejected item goes back to `pack-ready`. The prospect engine sets `found` to `selected` and `not-qualified`; collateral-prep sets `pack-ready`; the agent sets `approved` from `approvals.csv` and, until components 4 and 6 exist, the later statuses on the owner's word. Contact discovery does not change the status. Every change is appended to `prospect-log.csv`, from which the control log counts.
 
 **Approvals.** `approvals.csv` is add-only. Each row records time, item, version, decision and an optional note; rows are never edited or deleted. An item's version is its file name plus a short hash of its contents. When a user approves, the agent first reads back the exact item and version, then adds one row. There is no bulk approval.
 
 **Adding a lane.** A lane is a lead source, a segment and a new `lane.md`, never a new engine.
 
-1. Check demand: search the job portals for that segment's accounting or admin ads and save what you find in `evidence/`.
-2. Don't open the lane if demand is weak, most companies are already in another lane, the source lists named individuals, or few entries have a phone or email.
+1. Check demand in the lane's own source (for example, accounting or admin job ads for that segment) and save what you find in `evidence/`.
+2. Don't open the lane if demand is weak, most companies are already in another lane, or the source lists named individuals. A missing phone or email in the raw source is not a bar when selection or contact discovery can find one.
 3. Write the segment's selling case: its need, angles and evidence.
-4. Create `lanes/<lane>/` and fill in `lane.md`, using an existing lane's `lane.md` as the pattern.
-5. Run one prospect through the engine and check its pack (collateral-prep's pack check) before setting a daily target.
+4. Create `lanes/<lane>/` and fill in `lane.md`, using an existing lane's `lane.md` as the pattern, including its `prospect-collection` block. A source the engine already collects needs no new script; a new source needs one collector in `scripts/prospect-engine/sources/`.
+5. Set the daily target before the engine picks anyone, then run one prospect through the engine and check its pack (collateral-prep's pack check).
 
-**Overlap.** When a lane run meets a company already in another lane (matched by UEN first, then by normalised company name: lowercase, without "Pte Ltd" and punctuation), the agent tells the user running the lane and notes it in that lane's `prospects.csv`. Each lane that finds a company works it, so a company can be contacted by more than one lane.
+**Overlap.** When a lane run meets a company already in another lane (matched on confirmed UEN, otherwise on the exact source company name or the exact official ACRA name), the engine records the other lane on the row and the agent tells the user running the lane; the other lane is not changed. Within a lane, a likely match that is not a UEN match is one question to the runner, and the answer is stored in `match-answers.csv`. Each lane that finds a company works it, so a company can be contacted by more than one lane.
 
 ## Organising principles
 

@@ -33,11 +33,9 @@ Before substantive work, identify the host's native usage telemetry. Every run i
 
 ### 2. Identify and verify one prospect
 
-- Independently find an actual company from the lane's lead source through the approved prospecting approach.
-- Inspect existing records, deduplicate, apply the standing priority/fit rules and select one company for deep work.
-- Record the lead source and dates, exact company identity, selection rationale and limits of search coverage.
+- Start from a prospect folder the prospect engine created for a kept pick (`identity.md`, `evidence.md`); the engine has already identified, deduplicated and ranked it. If none is supplied, ask for one or point the user to the prospect-engine skill; do not search for prospects here.
+- Confirm the identity against the folder's evidence and record the lead source, dates and selection reason from it.
 - Use live/source evidence; a previous summary is not current.
-- This is prospect identification, not a commission to build a scraper or ranking platform.
 
 ### 3. Research the company, work and contact routes
 
@@ -98,7 +96,7 @@ This is the pack check; only it declares a pack complete.
 2. Check the actual outputs against messaging.md's required pack, sales-plan.md's research coverage, the brand guidance and the production/review chain.
 3. Confirm the WhatsApp draft is genuinely cold first contact, the standalone purposeful image exists (or a named obstacle remains outstanding), and any submission PDF follows PHP's company route.
 4. Report missing items or genuine obstacles as outstanding rather than declare completion by implication.
-5. When the pack is complete, set that company's `status` to `pack-ready` in the lane's `prospects.csv`, adding its row if missing.
+5. When the pack is complete, set that company's `status` to `pack-ready` through the prospect engine's write module (`Set-ProspectStatus`; see `docs/architecture.md`, Status); never edit `prospects.csv` directly.
 6. Record review findings, unresolved items and the Telemetry (`references/measurement.md`) in the prospect's existing workings, then read the native usage counters into it. Do not reopen settled owner decisions or claim unrun skill phases were completed.
 
 ### 8. Feedback handoff (every run)

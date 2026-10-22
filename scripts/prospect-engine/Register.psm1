@@ -1,0 +1,261 @@
+# The only code that writes a lane's prospect files. Every status change goes
+# through Set-ProspectStatus, which checks the move and appends the log row.
+# Files live in the lane folder (lanes/<lane>/) in the workspace, never in git.
+
+$script:MainPath = @('found', 'qualified', 'selected', 'pack-ready', 'approved', 'sent', 'replied', 'meeting-booked', 'meeting-held')
+$script:OffPath = @('not-qualified', 'closed')
+$script:RegisterColumns = @('key', 'uen', 'name', 'status', 'reasons', 'first_seen', 'last_seen', 'phone', 'website', 'grade', 'sources', 'other_lanes', 'rank_reason', 'skipped')
+
+function Get-LaneFiles {
+    param([Parameter(Mandatory)][string]$LaneDir)
+    [pscustomobject]@{
+        Register   = Join-Path $LaneDir 'prospects.csv'
+        Log        = Join-Path $LaneDir 'prospect-log.csv'
+        Evidence   = Join-Path $LaneDir 'evidence.csv'
+        Matches    = Join-Path $LaneDir 'match-answers.csv'
+        Unresolved = Join-Path $LaneDir 'unresolved-ads.csv'
+    }
+}
+
+function Get-FullPath([string]$Path) { [IO.Path]::GetFullPath($Path) }
+
+# A batch holds one lane's register in memory with a key index and buffers the
+# add-only appends, so a refresh over thousands of rows reads and writes each
+# file once. Every mutator opens its own batch when none is open.
+$script:Batch = $null
+
+function Test-InBatch([string]$LaneDir) { $script:Batch -and $script:Batch.Lane -eq (Get-FullPath $LaneDir) }
+
+function Start-RegisterBatch {
+    param([Parameter(Mandatory)][string]$LaneDir)
+    if ($script:Batch) { throw 'A register batch is already open.' }
+    # One run per lane at a time: an exclusive lock file, held until the batch ends.
+    $lockPath = Join-Path $LaneDir 'prospect-engine.lock'
+    try { $lock = [IO.File]::Open($lockPath, 'OpenOrCreate', 'ReadWrite', 'None') }
+    catch [IO.IOException] { throw "Lane '$LaneDir' is in use by another prospect-engine run. Wait for it to finish." }
+    try {
+        $rows = [Collections.Generic.List[object]]::new()
+        $path = (Get-LaneFiles $LaneDir).Register
+        if (Test-Path -LiteralPath $path) { foreach ($r in Import-Csv -LiteralPath $path) { $rows.Add($r) } }
+        $index = @{}; foreach ($r in $rows) { $index[$r.key] = $r }
+    }
+    catch { $lock.Dispose(); throw }
+    $script:Batch = @{ Lane = (Get-FullPath $LaneDir); Rows = $rows; Index = $index; Appends = [ordered]@{}; Dirty = $false; Lock = $lock }
+}
+
+function Complete-RegisterBatch {
+    $b = $script:Batch
+    if (-not $b) { return }
+    $script:Batch = $null
+    try {
+    # Add-only files first (safe to replay), then the register swap last.
+    foreach ($p in $b.Appends.Keys) { $b.Appends[$p] | Export-Csv -LiteralPath $p -Append -NoTypeInformation -Encoding utf8 }
+    if ($b.Dirty) { Write-RegisterFile $b.Lane $b.Rows }
+    }
+    finally { $b.Lock.Dispose() }
+}
+
+function Stop-RegisterBatch {
+    # Drops an open batch without writing anything (used when a run fails).
+    if ($script:Batch) { $script:Batch.Lock.Dispose() }
+    $script:Batch = $null
+}
+
+function Invoke-InBatch([string]$LaneDir, [scriptblock]$Body) {
+    if (Test-InBatch $LaneDir) { return & $Body }
+    Start-RegisterBatch $LaneDir
+    try { $out = & $Body } catch { Stop-RegisterBatch; throw }
+    Complete-RegisterBatch
+    $out
+}
+
+function Read-Rows([string]$Path) {
+    $rows = if (Test-Path -LiteralPath $Path) { @(Import-Csv -LiteralPath $Path) } else { @() }
+    if ($script:Batch -and $script:Batch.Appends.Contains($Path)) { $rows += @($script:Batch.Appends[$Path]) }
+    $rows
+}
+
+function Add-Row([string]$Path, [pscustomobject]$Row) {
+    # Add-only: rows are appended, never rewritten.
+    if ($script:Batch -and (Get-FullPath $Path).StartsWith($script:Batch.Lane)) {
+        if (-not $script:Batch.Appends.Contains($Path)) { $script:Batch.Appends[$Path] = [Collections.Generic.List[object]]::new() }
+        $script:Batch.Appends[$Path].Add($Row)
+        return
+    }
+    $Row | Export-Csv -LiteralPath $Path -Append -NoTypeInformation -Encoding utf8
+}
+
+function Write-RegisterFile([string]$LaneDir, $Rows) {
+    # Written to a temporary file and swapped in, so an interrupted run never leaves half a register.
+    $path = (Get-LaneFiles $LaneDir).Register
+    $tmp = "$path.tmp"
+    if (-not $Rows -or $Rows.Count -eq 0) { Set-Content -LiteralPath $tmp -Value ('"' + ($script:RegisterColumns -join '","') + '"') -Encoding utf8 }
+    else { $Rows | Select-Object $script:RegisterColumns | Export-Csv -LiteralPath $tmp -NoTypeInformation -Encoding utf8 }
+    Move-Item -LiteralPath $tmp -Destination $path -Force
+}
+
+function Read-Register {
+    param([Parameter(Mandatory)][string]$LaneDir)
+    if (Test-InBatch $LaneDir) { return @($script:Batch.Rows) }
+    $path = (Get-LaneFiles $LaneDir).Register
+    if (Test-Path -LiteralPath $path) { @(Import-Csv -LiteralPath $path) } else { @() }
+}
+
+function Get-Company {
+    param([Parameter(Mandatory)][string]$LaneDir, [Parameter(Mandatory)][string]$Key)
+    if (Test-InBatch $LaneDir) { return $script:Batch.Index[$Key] }
+    Read-Register $LaneDir | Where-Object key -EQ $Key | Select-Object -First 1
+}
+
+function Test-StatusMove {
+    param([string]$From, [Parameter(Mandatory)][string]$To)
+    if ($To -notin $script:MainPath + $script:OffPath) { return $false }
+    if (-not $From) { return $To -in @('found', 'not-qualified') }
+    if ($From -eq 'closed') { return $false }
+    if ($To -eq 'closed') { return $true }
+    if ($To -eq 'not-qualified') { return $From -in @('found', 'qualified') }
+    if ($From -eq 'not-qualified') { return $To -eq 'qualified' }
+    # Two returns the plan allows: a skipped pick, and a rejected pack.
+    if ($From -eq 'selected' -and $To -eq 'qualified') { return $true }
+    if ($From -eq 'approved' -and $To -eq 'pack-ready') { return $true }
+    $script:MainPath.IndexOf($To) -gt $script:MainPath.IndexOf($From)
+}
+
+function Get-MainPath { $script:MainPath }
+
+function Set-ProspectStatus {
+    param(
+        [Parameter(Mandatory)][string]$LaneDir,
+        [Parameter(Mandatory)][string]$Key,
+        [Parameter(Mandatory)][string]$To,
+        [Parameter(Mandatory)][string]$Actor,
+        [string]$Reason = '',
+        [ValidateSet('', 'yes', 'no')][string]$Positive = ''
+    )
+    Invoke-InBatch $LaneDir {
+        $row = Get-Company $LaneDir $Key
+        if (-not $row) { throw "No company with key '$Key' in $LaneDir." }
+        $from = $row.status
+        if (-not (Test-StatusMove $from $To)) { throw "Move from '$from' to '$To' is not allowed for '$Key'." }
+        $now = (Get-Date).ToString('s')
+        $log = (Get-LaneFiles $LaneDir).Log
+        # A jump from sent straight to a booked meeting also records the positive reply.
+        if ($from -eq 'sent' -and $To -in @('meeting-booked', 'meeting-held')) {
+            Add-Row $log ([pscustomobject]@{ time = $now; key = $Key; from = $from; to = 'replied'; actor = $Actor; reason = 'implied by meeting'; positive = 'yes' })
+        }
+        $row.status = $To
+        if ($To -eq 'not-qualified') { $row.reasons = $Reason } elseif ($To -eq 'qualified') { $row.reasons = '' }
+        if ($from -eq 'selected' -and $To -eq 'qualified') { $row.skipped = 'yes' }
+        $script:Batch.Dirty = $true
+        Add-Row $log ([pscustomobject]@{ time = $now; key = $Key; from = $from; to = $To; actor = $Actor; reason = $Reason; positive = $Positive })
+    }
+}
+
+function Add-Company {
+    # Adds a new company as found. Status moves after this go through Set-ProspectStatus.
+    param([Parameter(Mandatory)][string]$LaneDir, [Parameter(Mandatory)][hashtable]$Company, [string]$Actor = 'engine')
+    Invoke-InBatch $LaneDir {
+        if (Get-Company $LaneDir $Company.key) { throw "Company '$($Company.key)' already exists." }
+        $today = (Get-Date).ToString('yyyy-MM-dd')
+        $fields = [ordered]@{}
+        foreach ($c in $script:RegisterColumns) { $fields[$c] = '' }
+        foreach ($k in $Company.Keys) { if ($fields.Contains($k)) { $fields[$k] = [string]$Company[$k] } }
+        $fields.status = 'found'; $fields.first_seen = $today; $fields.last_seen = $today
+        $new = [pscustomobject]$fields
+        $script:Batch.Rows.Add($new); $script:Batch.Index[$new.key] = $new; $script:Batch.Dirty = $true
+        Add-Row (Get-LaneFiles $LaneDir).Log ([pscustomobject]@{ time = (Get-Date).ToString('s'); key = $new.key; from = ''; to = 'found'; actor = $Actor; reason = ''; positive = '' })
+    }
+}
+
+function Update-Company {
+    # Changes non-status fields (last seen, phone, website, grade, sources, overlap, rank reason, reasons).
+    param([Parameter(Mandatory)][string]$LaneDir, [Parameter(Mandatory)][string]$Key, [Parameter(Mandatory)][hashtable]$Fields)
+    if ($Fields.ContainsKey('status')) { throw 'Use Set-ProspectStatus to change status.' }
+    Invoke-InBatch $LaneDir {
+        $row = Get-Company $LaneDir $Key
+        if (-not $row) { throw "No company with key '$Key'." }
+        foreach ($k in $Fields.Keys) { $row.$k = [string]$Fields[$k] }
+        $script:Batch.Dirty = $true
+    }
+}
+
+function Merge-Company {
+    # Keeps one row: the furthest status reached, evidence of both, under the surviving key.
+    param([Parameter(Mandatory)][string]$LaneDir, [Parameter(Mandatory)][string]$KeepKey, [Parameter(Mandatory)][string]$DropKey, [string]$Actor = 'engine')
+    Invoke-InBatch $LaneDir {
+        $keep = Get-Company $LaneDir $KeepKey
+        $drop = Get-Company $LaneDir $DropKey
+        if (-not $keep -or -not $drop) { throw "Both '$KeepKey' and '$DropKey' must exist." }
+        $rankOf = { param($s) if ($s -eq 'closed') { 100 } elseif ($s -eq 'not-qualified') { -1 } else { $script:MainPath.IndexOf($s) } }
+        if ((& $rankOf $drop.status) -gt (& $rankOf $keep.status)) { $keep.status = $drop.status; $keep.reasons = $drop.reasons }
+        $keep.sources = (@($keep.sources -split ';') + @($drop.sources -split ';') | Where-Object { $_ } | Select-Object -Unique) -join ';'
+        foreach ($f in 'uen', 'phone', 'website', 'grade') { if (-not $keep.$f) { $keep.$f = $drop.$f } }
+        [void]$script:Batch.Rows.Remove($drop); $script:Batch.Index.Remove($DropKey); $script:Batch.Dirty = $true
+        # The dropped key now points at the kept one, so its evidence follows and a refresh never re-adds it.
+        Add-Row (Get-LaneFiles $LaneDir).Matches ([pscustomobject]@{ time = (Get-Date).ToString('s'); key_a = $DropKey; key_b = $KeepKey; answer = 'merged' })
+        Add-Row (Get-LaneFiles $LaneDir).Log ([pscustomobject]@{ time = (Get-Date).ToString('s'); key = $KeepKey; from = "merged:$DropKey"; to = $keep.status; actor = $Actor; reason = 'merge'; positive = '' })
+    }
+}
+
+function Add-Evidence {
+    param([Parameter(Mandatory)][string]$LaneDir, [Parameter(Mandatory)][pscustomobject]$Evidence)
+    Add-Row (Get-LaneFiles $LaneDir).Evidence $Evidence
+}
+
+function Get-MergedInto {
+    # Map of merged-away key -> surviving key, following chains of merges.
+    param([Parameter(Mandatory)][string]$LaneDir)
+    $map = @{}
+    foreach ($m in Read-Rows (Get-LaneFiles $LaneDir).Matches | Where-Object answer -EQ 'merged') { $map[$m.key_a] = $m.key_b }
+    foreach ($k in @($map.Keys)) { $seen = @{}; $t = $map[$k]; while ($map.ContainsKey($t) -and -not $seen[$t]) { $seen[$t] = $true; $t = $map[$t] }; $map[$k] = $t }
+    $map
+}
+
+function Get-Evidence {
+    # Evidence is stored under the key it was found with; merged keys count for the surviving company.
+    param([Parameter(Mandatory)][string]$LaneDir, [string]$Key)
+    $rows = Read-Rows (Get-LaneFiles $LaneDir).Evidence
+    if (-not $Key) { return $rows }
+    $merged = Get-MergedInto $LaneDir
+    @($rows | Where-Object { $_.key -eq $Key -or $merged[$_.key] -eq $Key })
+}
+
+function Get-StatusLog {
+    param([Parameter(Mandatory)][string]$LaneDir)
+    Read-Rows (Get-LaneFiles $LaneDir).Log
+}
+
+function Add-MatchAnswer {
+    param([Parameter(Mandatory)][string]$LaneDir, [Parameter(Mandatory)][string]$KeyA, [Parameter(Mandatory)][string]$KeyB, [Parameter(Mandatory)][ValidateSet('yes', 'no')][string]$Answer)
+    Add-Row (Get-LaneFiles $LaneDir).Matches ([pscustomobject]@{ time = (Get-Date).ToString('s'); key_a = $KeyA; key_b = $KeyB; answer = $Answer })
+}
+
+function Get-MatchAnswer {
+    param([Parameter(Mandatory)][string]$LaneDir, [Parameter(Mandatory)][string]$KeyA, [Parameter(Mandatory)][string]$KeyB)
+    $hit = Read-Rows (Get-LaneFiles $LaneDir).Matches | Where-Object { ($_.key_a -eq $KeyA -and $_.key_b -eq $KeyB) -or ($_.key_a -eq $KeyB -and $_.key_b -eq $KeyA) } | Select-Object -Last 1
+    if ($hit) { $hit.answer } else { $null }
+}
+
+function Add-UnresolvedAd {
+    param([Parameter(Mandatory)][string]$LaneDir, [Parameter(Mandatory)][pscustomobject]$Ad)
+    if (Read-Rows (Get-LaneFiles $LaneDir).Unresolved | Where-Object record_id -EQ $Ad.record_id) { return }
+    Add-Row (Get-LaneFiles $LaneDir).Unresolved $Ad
+}
+
+function Get-UnresolvedAd {
+    # An ad is resolved once a later row records the employer it belongs to.
+    param([Parameter(Mandatory)][string]$LaneDir)
+    $rows = Read-Rows (Get-LaneFiles $LaneDir).Unresolved
+    $resolved = @($rows | Where-Object resolved_key | ForEach-Object record_id)
+    @($rows | Where-Object { -not $_.resolved_key -and $_.record_id -notin $resolved })
+}
+
+function Resolve-UnresolvedAd {
+    param([Parameter(Mandatory)][string]$LaneDir, [Parameter(Mandatory)][string]$RecordId, [Parameter(Mandatory)][string]$CompanyKey)
+    $ad = Read-Rows (Get-LaneFiles $LaneDir).Unresolved | Where-Object record_id -EQ $RecordId | Select-Object -First 1
+    if (-not $ad) { throw "No unresolved ad '$RecordId'." }
+    $copy = $ad.PSObject.Copy(); $copy.resolved_key = $CompanyKey
+    Add-Row (Get-LaneFiles $LaneDir).Unresolved $copy
+}
+
+Export-ModuleMember -Function Get-MergedInto, Get-LaneFiles, Start-RegisterBatch, Complete-RegisterBatch, Stop-RegisterBatch, Read-Register, Get-Company, Get-MainPath, Test-StatusMove, Set-ProspectStatus, Add-Company, Update-Company, Merge-Company, Add-Evidence, Get-Evidence, Get-StatusLog, Add-MatchAnswer, Get-MatchAnswer, Add-UnresolvedAd, Get-UnresolvedAd, Resolve-UnresolvedAd

@@ -1,0 +1,66 @@
+<#
+.SYNOPSIS
+    Counts a lane's progress from its status log and projects it against the
+    lane's meeting target. Writes control-log.md in the lane folder.
+.PARAMETER Deadline
+    The meeting-target deadline. Defaults to the lane's `deadline` setting.
+#>
+param(
+    [Parameter(Mandatory)][string]$LaneDir,
+    [Nullable[datetime]]$Deadline,
+    [datetime]$Today = (Get-Date).Date
+)
+$ErrorActionPreference = 'Stop'
+Import-Module (Join-Path $PSScriptRoot 'Register.psm1') -Force
+Import-Module (Join-Path $PSScriptRoot 'LaneSettings.psm1') -Force
+$settings = Read-LaneSettings (Join-Path $LaneDir 'lane.md')
+if (-not $Deadline) {
+    if (-not $settings.deadline) { throw "No deadline: add 'deadline: <yyyy-mm-dd>' to the lane's prospect-collection block." }
+    $Deadline = [datetime]$settings.deadline
+}
+$Deadline = [datetime]$Deadline
+$reg = @(Read-Register $LaneDir)
+$log = @(Get-StatusLog $LaneDir)
+
+function Get-Ever([string]$Status) { @($log | Where-Object to -EQ $Status | ForEach-Object key | Select-Object -Unique).Count }
+$stages = Get-MainPath
+$ever = [ordered]@{}; foreach ($s in $stages) { $ever[$s] = Get-Ever $s }
+$positive = @($log | Where-Object { $_.to -eq 'replied' -and $_.positive -eq 'yes' } | ForEach-Object key | Select-Object -Unique)
+$negative = @($log | Where-Object { $_.to -eq 'replied' -and $_.positive -eq 'no' } | ForEach-Object key | Select-Object -Unique)
+$open = @($reg | Where-Object status -In 'qualified', 'selected', 'pack-ready', 'approved').Count
+$booked = @($reg | Where-Object status -EQ 'meeting-booked').Count
+$held = $ever['meeting-held']
+$inFlight = @($reg | Where-Object { $_.status -eq 'sent' -or ($_.status -eq 'replied' -and $_.key -notin $negative) }).Count
+
+# Pace of sends: actual when there is history, otherwise the lane's daily target (an estimate).
+$sentDates = @($log | Where-Object to -EQ 'sent' | ForEach-Object { ([datetime]$_.time).Date })
+$paceNote = 'estimate (lane daily target)'
+$pace = [double]$settings.daily_target
+if ($sentDates.Count -gt 0) {
+    $days = [Math]::Max(1, ($Today - ($sentDates | Sort-Object | Select-Object -First 1)).Days + 1)
+    $pace = $sentDates.Count / $days; $paceNote = 'actual'
+}
+# Sent-to-held rate: actual once a meeting has been held, otherwise the lane's estimate.
+$rate = $null; $rateNote = 'unknown: add sent_to_held_rate to lane.md'
+if ($held -gt 0 -and $ever['sent'] -gt 0) { $rate = $held / $ever['sent']; $rateNote = 'actual' }
+elseif ($settings.sent_to_held_rate) { $rate = [double]$settings.sent_to_held_rate; $rateNote = 'estimate (lane.md)' }
+
+$daysLeft = [Math]::Max(0, ($Deadline.Date - $Today).Days)
+$futureSent = [Math]::Min($open, $pace * $daysLeft)
+$projected = if ($null -ne $rate) { [Math]::Round($held + $booked + $rate * ($inFlight + $futureSent), 1) } else { $null }
+$poolDone = if ($pace -gt 0) { $Today.AddDays([Math]::Ceiling($open / $pace)).ToString('yyyy-MM-dd') } else { 'never at current pace' }
+
+$lines = @("# Control log: $(Split-Path $LaneDir -Leaf)", '', "As of $($Today.ToString('yyyy-MM-dd')).", '', '| Stage | Companies ever reached |', '|---|---|')
+foreach ($s in $stages) { $lines += "| $s | $($ever[$s]) |" }
+$lines += @('', '| Measure | Value |', '|---|---|',
+    "| Positive replies | $($positive.Count) |",
+    "| Meetings booked now | $booked |",
+    "| Meetings held | $held |",
+    "| Open pool (not yet sent) | $open |",
+    "| Send pace per day | $([Math]::Round($pace, 2)) ($paceNote) |",
+    "| Open pool contacted by | $poolDone (from $paceNote pace) |",
+    "| Sent-to-held rate | $(if ($null -ne $rate) { [Math]::Round($rate, 3) } else { '-' }) ($rateNote) |",
+    "| Projected meetings held by $($Deadline.ToString('yyyy-MM-dd')) | $(if ($null -ne $projected) { "$projected (pace $paceNote; rate $rateNote)" } else { '-' }) |",
+    "| Lane meeting target | $($settings.meeting_target) |")
+Set-Content (Join-Path $LaneDir 'control-log.md') -Encoding utf8 -Value $lines
+[pscustomobject]@{ Ever = $ever; Positive = $positive.Count; Booked = $booked; Held = $held; Open = $open; Pace = $pace; PaceNote = $paceNote; Rate = $rate; RateNote = $rateNote; Projected = $projected; PoolDone = $poolDone; Target = $settings.meeting_target }

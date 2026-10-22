@@ -8,7 +8,7 @@ An agent-assisted outreach system for Paul Hype Page's accounting service for lo
 |---|---|---|---|
 | 1 | Collateral preparation | skill: [collateral-prep](.claude/skills/collateral-prep/SKILL.md) | Version 2 |
 | 2 | Contact discovery (email, phone, LinkedIn) | skill: [contact-discovery](.claude/skills/contact-discovery/SKILL.md) | Version 1 |
-| 3 | Prospect collection and ranking | skill + scripts ([scripts/sources/job-portals](scripts/sources/job-portals) is an early research script) | Not built |
+| 3 | Prospect collection, ranking and control log | skill: [prospect-engine](.claude/skills/prospect-engine/SKILL.md) + [scripts/prospect-engine](scripts/prospect-engine) | Version 1 built; first real run awaits owner approvals |
 | 4 | Sending (with human approval) | script + skill | Not built |
 | 5 | Run-everything wrapper and release | not decided (see the plan) | Deferred (see the plan) |
 | 6 | Responses and follow-up | later | Not scoped |

@@ -22,8 +22,8 @@ Work in the lane's folder, `<WORKSPACE_DIR>/lanes/<lane>/`, resolving every work
 2. Read `rules/sales-plan.md` in the workspace: Contact research policy, Outreach compliance, and Review and records. They set the success measure, spending and tool limits, compliance rules and sending authority; follow them rather than any limit you assume.
 3. Read the lane's `lane.md`: its contact source and any open datasets it names. If it names none, skip the open-dataset steps.
 4. Use `rules/business-model.md` for relevant buyer/service context without reopening strategy.
-5. Identify the prospect from the supplied company name, domain, UEN or existing folder in `lanes/<lane>/prospects/`.
-   - Ask only if the company cannot be identified; if no prospect is supplied, request its identity once. Independent prospect selection is a separate component.
+5. Identify the prospect from its folder in `lanes/<lane>/prospects/`, which the prospect engine created with `identity.md` and `evidence.md`, or from a supplied company name, domain or UEN.
+   - Ask only if the company cannot be identified; if no prospect is supplied, request its identity once. Prospect selection is the prospect engine's job. This skill records its result in `contacts.md` and does not change the prospect's status.
 6. Read that prospect's existing `contacts.md` first. Inspect relevant workings/lead-source evidence only for the actual baseline or gap. Reuse current findings and disclose older evidence.
    - Do not redo targeting, scrape the whole market, regenerate collateral, copy another prospect's contacts, or load other prospects, old handoffs or drafts as operating rules. They waste effort and leak one case's assumptions into another.
 
