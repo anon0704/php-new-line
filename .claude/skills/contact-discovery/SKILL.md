@@ -105,7 +105,7 @@ Record in workings.md which of these ran for each person and what each found, or
 
 ### 3a. Whose number is it
 
-- Search each Singapore mobile found in quotes in the browser (Claude in Chrome), never through a search tool or an AI summary, in three formats: `9xxx xxxx`, `9xxxxxxx` and `+65 9xxx xxxx`.
+- Search each Singapore mobile found in quotes in the browser (Claude in Chrome), never through a search tool or an AI summary, in three formats (shown for a 9-prefixed number; 8xxx numbers alike): `9xxx xxxx`, `9xxxxxxx` and `+65 9xxx xxxx`.
 - Accept a hit only when the result page names a company or person and shows the number in context (catalogue and part numbers cause false hits).
 - Label it published when it is on the company's own page or a directory; inferred when it appears only on a sister site, social post or video description. Note sister sites that share the number.
 - Within the Contact research policy's spending limits, use company sites, directories and any open datasets the lane's `lane.md` names (join on UEN, company or telephone).
