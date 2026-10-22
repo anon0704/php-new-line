@@ -26,17 +26,17 @@ Singapore mobile numbers (8xxx xxxx / 9xxx xxxx) tied to the prospect company or
 
 ## Evidence so far
 
-Four prospects worked. The two instrumented rounds (18 Oct) added 0 new routes; both lost LinkedIn and SMTP access. Most productive sources: supplier/partner directories, RecordOwl People tab (the only mobiles found), logged-in LinkedIn. Per-prospect detail lives in each prospect folder's `contacts.md` and `contact-handoff.md` in the workspace.
+The two instrumented rounds (18 Oct) added 0 new routes; both lost LinkedIn and SMTP access. Rounds C and D (21–22 Oct) followed; their results are in each prospect's `contact-handoff.md` and workings Telemetry. Most productive sources: supplier/partner directories, RecordOwl People tab (the only mobiles found), logged-in LinkedIn. Per-prospect detail lives in each prospect folder's `contacts.md` and `contact-handoff.md` in the workspace.
 
 ## Workstreams
 
 | # | Work | Output | Status |
 |---|---|---|---|
-| A | Mobile-source research (done 21 Oct): `evidence/mobile-source-research.md` in the workspace. Only BCA contractor open data was measured (~42% show 8/9); websites, Google Maps and Facebook are likeliest but untested; chambers, ACRA aggregators and marketplaces yield ~nothing | Top sources folded into the contact-discovery skill; next tests listed in the research file | Done; sector sampling, Google Maps and real-Google query tests remain |
+| A | Mobile-source research (done 21 Oct): `evidence/mobile-source-research.md` in the workspace. Only BCA contractor open data was measured (~42% show 8/9); websites, Google Maps and Facebook are likeliest but untested; chambers, ACRA aggregators and marketplaces yield ~nothing | Top sources folded into the contact-discovery skill; next tests listed in the research file | Done; sector sampling, Google Maps and real-Google query tests remain (deferred with optimisation until the chain is built) |
 | B | Real-browser access for masked fields: Claude in Chrome (reuses the logged-in Chrome). Headless Playwright tested 21 Oct: blocked by Cloudflare on SGPBusiness, so not adopted | Tooling prerequisites: listed in `docs/setup.md` | Done |
-| C | Test round on one prospect using the updated SKILL.md, then assess | `contact-handoff.md` for that prospect; owner assessment | Next |
+| C | Test round on one prospect using the updated SKILL.md, then assess | `contact-handoff.md` for that prospect; owner assessment | Done |
 | E | Later, not now: email probe check (self-hosted Reacher on a separate rented server, never the engine machine) to label inferred emails deliverable / unknown. Deferred 22 Oct by the operator; passive checks are used meanwhile | Decision on host and setup by PHP IT | Deferred |
-| D | Later: multi-prospect benchmark and a workflow the operator is satisfied with | Accepted assisted v1 with named limits | After C |
+| D | Round D (a workflow the operator is satisfied with) run; the multi-prospect benchmark is deferred until the chain is built (engine plan, component 2); the operator accepted contact-discovery as version 1 on 22 Oct 2026 | Accepted assisted v1 with named limits; telemetry and a feedback handoff every run | Done. Optimisation deferred until the chain is built |
 
 ## Not claimed
 
