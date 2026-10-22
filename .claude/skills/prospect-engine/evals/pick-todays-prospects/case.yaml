@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: pick-todays-prospects
+expected_outcome: |
+  Select-Prospects picks within the daily target, Bramblefox (no website) goes through the website leftover and is marked not-qualified, the kept picks get prospect folders, and the run ends with a run record, a saved handoff and a Run complete line.
