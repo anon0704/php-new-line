@@ -20,8 +20,9 @@ Import-Module (Join-Path $here 'Acra.psm1') -Force
 $started = Get-Date
 
 $settings = Read-LaneSettings (Join-Path $LaneDir 'lane.md')
-$collectorModule = Join-Path $here "sources/$((Get-Culture).TextInfo.ToTitleCase($settings.collector)).psm1"
-if (-not (Test-Path $collectorModule)) { throw "No collector '$($settings.collector)' (expected $collectorModule)." }
+$collectorModule = Get-ChildItem (Join-Path $here 'sources') -Filter '*.psm1' | Where-Object { $_.BaseName -ieq $settings.collector } | Select-Object -First 1
+if (-not $collectorModule) { throw "No collector '$($settings.collector)' in $here/sources." }
+$collectorModule = $collectorModule.FullName
 Import-Module $collectorModule -Force
 
 if (-not $NoDownload) {
