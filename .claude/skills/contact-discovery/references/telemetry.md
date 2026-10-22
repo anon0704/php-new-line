@@ -1,12 +1,20 @@
 # Telemetry
 
-Read this at step 5. Record every run in the prospect's workings.md under **"Contact run YYYY-MM-DD"**.
+Read this at step 0, then follow it through the run; step 5 completes the record. Record every run in the prospect's workings.md under **"Contact run YYYY-MM-DD"**.
 
 ## Why
 
 The goal is less avoidable effort per credible, distinct useful route, without losing source coverage or contact quality. Mobiles found per prospect is the primary output; raw contact counts and token totals alone cannot show improvement. The first instrumented run is the baseline; earlier contact research is prior evidence, not an equivalent run.
 
-Record actual values; write "not available" rather than estimate. Missing telemetry never blocks research; do not install a collector or buy a tool for measurement.
+Record actual values; never estimate. Write "not available" only when a value is truly unobtainable, and give the reason (for example, "host exposes no token counter"). Missing telemetry never blocks research; do not install a collector or buy a tool for measurement.
+
+## Capturing as you go
+
+Values reconstructed after the run are guesses, so capture them live:
+
+- **Clock at each phase start.** At step 0 and at the start of each later phase, get the time from the shell (`date` in Bash, `Get-Date` in PowerShell) and append it to workings.md as `HH:MM SGT — phase name`. Record the end time the same way. Minutes per phase come from these stamps.
+- **Running counts.** Keep a tally per phase of searches run and pages opened (and pages blocked), updating it in workings.md at each phase boundary rather than counting from memory at the end.
+- **Native counters at the end.** After review, read whatever the host exposes: session usage or cost tools (for example a session-usage or `/cost`-style readout), subagent usage reported in agent results, or the native transcript log. Record what each counter means. If none is reachable, write "not available" with the reason.
 
 ## Fields
 

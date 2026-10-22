@@ -33,17 +33,20 @@ Work in the lane's folder, `<WORKSPACE_DIR>/lanes/<lane>/`, resolving every work
 
 ### 0. Access pre-check (before any research)
 
-- Confirm Claude in Chrome is connected and LinkedIn is logged in by opening linkedin.com/feed in Chrome. Reuse the existing logged-in profile.
-- If either fails: stop, tell the user exactly what to fix, and **wait for their reply**. Do not retry logins yourself (that risks account locks and is the user's action to take).
+- Write the run's start time into workings.md (see `references/telemetry.md`); do this at the start of each numbered step below too (steps 1–7), because times reconstructed afterwards are guesses.
+- Confirm Claude in Chrome is connected, LinkedIn is logged in (open linkedin.com/feed) and Facebook is logged in (open facebook.com). Facebook About pages and WhatsApp buttons are a key mobile source and often hide details from logged-out visitors. Reuse the existing logged-in profile.
+- If any check fails: stop, tell the user exactly what to fix, and **wait for their reply**. Do not retry logins yourself (that risks account locks and is the user's action to take).
 - Do not start research until access is confirmed or the user says to proceed without it. Record that choice in workings.md.
 
 ### 1. Baseline
 
-Establish the actual company identity, baseline coverage, missing useful fields and available browser/tool/runtime access. Identify available native usage measures; missing telemetry does not stop research.
+Establish the actual company identity, baseline coverage, missing useful fields and available browser/tool/runtime access. Identify which native usage counters the host exposes now, so they can be read at the end. Keep a running count of searches and pages opened per phase as you go (`references/telemetry.md`); missing telemetry does not stop research.
 
 ### 2. Company, people and reachability search
 
-Invoke `sales:account-research` (company and people), `prospecting` (sources and enrichment) and `anthropic-skills:deep-research` (material gaps) as skills, so their built-in structure applies. Run them as one coherent pass without duplicate reports or lookups.
+Invoke `sales:account-research` (company and people) and `prospecting` (sources and enrichment) as skills, so their built-in structure applies. Invoke `anthropic-skills:deep-research` when remaining gaps are about research depth (unexplored names, sources or entities); when the gaps are access limits (login walls, blocked sites), skip it and record that reason, since more searching cannot open a closed page. Run them as one coherent pass without duplicate reports or lookups.
+
+Early in people research, before LinkedIn, run a general web search for each known owner's name together with the company name, and again with any group name. Press, association and award articles often name owners and directors that LinkedIn hides. Use only pages you open and can cite; an AI overview or search summary is never evidence.
 
 Alongside the company brief, run an actual reachability search in this order:
 
@@ -65,13 +68,28 @@ If extraction masks or omits contacts, inspect the normal visible page. Follow p
 - Run company-page, people and employee searches this way.
 - Chase every related party found anywhere in the research (directors, owners, officers, related or former entities, staff, former staff, suppliers and partners named in sources): open each profile and repeat the search from it, looking for the owner, manager, accounts or finance head, or compliance head.
 - Record each party, its relation and whether the profile was read.
+- To read a profile's contact details, open its Contact info overlay directly: the profile URL followed by `/overlay/contact-info/`. It is faster and more reliable than finding the link on the page.
 
 ### 2b. Decision-maker routes
 
 - Look for owner/director and relevant finance/admin/management contacts.
 - Work toward distinct useful emails, phones and LinkedIn identities, not a fixed count.
 - Stop duplicate checks on a resolved field without stopping research on other people or routes.
+- Run the key-person pass below before stopping.
 - Do not stop at the lead-source email. Contact research is real work, not an item that ends when the first mailbox is found.
+
+### 2c. Key-person pass
+
+Owners, directors, accounts or finance heads and compliance heads are the buyers and the route to the owner, so each named one deserves a full pass rather than whatever the company search happened to surface. For each, run:
+
+1. Web searches for name + company and name + group (cited pages only). Reuse the step-2 owner searches; run only names not yet searched.
+2. Their LinkedIn activity, posts and listed roles, including other companies they run.
+3. Other social profiles (Facebook, Instagram, others).
+4. Directories and association or member lists.
+5. The company's own PDFs and tender or procurement documents, which often carry signatories' names, phones and emails.
+6. An inferred email in the company's observed pattern, with the passive checks in step 3.
+
+Record in workings.md which of these ran for each person and what each found, or why it was skipped.
 
 ### 3. Inferred emails
 
@@ -104,7 +122,9 @@ In the existing prospect `workings.md`, with a prominent link to contacts.md, re
 ### 6. Review
 
 - Check source support, wrong-company/person matches, duplicate inflation, inferred/published labels and outdated statuses. Fix the current record. Re-check against `references/contacts-record.md`, including Readiness.
-- State the stopping basis and record checked, blocked, outstanding and omitted sources. Never describe incomplete access as exhaustive coverage.
+- Mark every source in the step-2 source order, and every key-person check, as run (with its result) or skipped (with the reason). "Not queried" without a reason is not a status: an unexplained gap cannot be told apart from an oversight.
+- State the stopping basis. Say all free sources were checked only if every one is marked run; otherwise name the ones that were not. Never describe incomplete access as exhaustive coverage.
+- At the end, read the host's native token and cost counters into the Telemetry (`references/telemetry.md`).
 - If a platform or login limit leaves a material gap, report the actual limit and give a targeted, copyable prompt for the operator's other tools. Do not claim another tool necessarily has better access.
 
 ### 7. Return
