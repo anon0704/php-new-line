@@ -29,24 +29,32 @@ function Test-InBatch([string]$LaneDir) { $script:Batch -and $script:Batch.Lane 
 function Start-RegisterBatch {
     param([Parameter(Mandatory)][string]$LaneDir)
     if ($script:Batch) { throw 'A register batch is already open.' }
+    # One run per lane at a time: an exclusive lock file, held until the batch ends.
+    $lockPath = Join-Path $LaneDir 'prospect-engine.lock'
+    try { $lock = [IO.File]::Open($lockPath, 'OpenOrCreate', 'ReadWrite', 'None') }
+    catch [IO.IOException] { throw "Lane '$LaneDir' is in use by another prospect-engine run. Wait for it to finish." }
     $rows = [Collections.Generic.List[object]]::new()
     $path = (Get-LaneFiles $LaneDir).Register
     if (Test-Path -LiteralPath $path) { foreach ($r in Import-Csv -LiteralPath $path) { $rows.Add($r) } }
     $index = @{}; foreach ($r in $rows) { $index[$r.key] = $r }
-    $script:Batch = @{ Lane = (Get-FullPath $LaneDir); Rows = $rows; Index = $index; Appends = [ordered]@{}; Dirty = $false }
+    $script:Batch = @{ Lane = (Get-FullPath $LaneDir); Rows = $rows; Index = $index; Appends = [ordered]@{}; Dirty = $false; Lock = $lock }
 }
 
 function Complete-RegisterBatch {
     $b = $script:Batch
     if (-not $b) { return }
     $script:Batch = $null
+    try {
     # Add-only files first (safe to replay), then the register swap last.
     foreach ($p in $b.Appends.Keys) { $b.Appends[$p] | Export-Csv -LiteralPath $p -Append -NoTypeInformation -Encoding utf8 }
     if ($b.Dirty) { Write-RegisterFile $b.Lane $b.Rows }
+    }
+    finally { $b.Lock.Dispose() }
 }
 
 function Stop-RegisterBatch {
     # Drops an open batch without writing anything (used when a run fails).
+    if ($script:Batch) { $script:Batch.Lock.Dispose() }
     $script:Batch = $null
 }
 

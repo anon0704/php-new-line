@@ -25,8 +25,10 @@ function Update-AcraCache {
     param([Parameter(Mandatory)][string[]]$SourceCsv, [Parameter(Mandatory)][string]$CachePath)
     $out = [Collections.Generic.List[object]]::new()
     foreach ($file in $SourceCsv) {
+        # Read the header with the CSV parser, so quoted column names are handled.
         $header = [pscustomobject]@{}
-        foreach ($h in ((Get-Content -LiteralPath $file -TotalCount 1) -split ',')) { $header | Add-Member -NotePropertyName $h.Trim('"', ' ') -NotePropertyValue '' -Force }
+        $names = (@((Get-Content -LiteralPath $file -TotalCount 1), 'x') | ConvertFrom-Csv | Select-Object -First 1).PSObject.Properties.Name
+        foreach ($h in $names) { $header | Add-Member -NotePropertyName $h.Trim() -NotePropertyValue '' -Force }
         $cols = @{ uen = Get-Column $header $script:UenColumns; name = Get-Column $header $script:NameColumns; status = Get-Column $header $script:StatusColumns }
         if ($cols.Values -contains $null) { throw "ACRA file $file is missing a UEN, name or status column." }
         Import-Csv -LiteralPath $file | ForEach-Object {

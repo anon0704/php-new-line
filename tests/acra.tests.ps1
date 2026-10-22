@@ -22,6 +22,8 @@ Assert-Equal 0 @(Find-AcraUen $ix 'Nobody Pte Ltd').Count 'unknown name gives no
 Assert-Equal 2 @(Find-AcraUen $ix 'Twin Name Pte. Ltd.').Count 'shared name gives several'
 Assert-Equal 'EXAMPLE CO PTE LTD' (ConvertTo-CleanName 'Example Company Private Limited') 'suffixes written one way'
 
+Set-Content -LiteralPath $src -Encoding utf8 -Value @('"uen","entity_name","uen_status_desc"', '"T00TEST9Z","QUOTED, NAME PTE. LTD.","Registered"')
+Assert-Equal 1 (Update-AcraCache -SourceCsv $src -CachePath $cache) 'quoted header and a comma inside a name are read'
 Set-Content -LiteralPath $src -Encoding utf8 -Value 'id,label'
 Assert-Throws { Update-AcraCache -SourceCsv $src -CachePath $cache } 'missing columns refused'
 
