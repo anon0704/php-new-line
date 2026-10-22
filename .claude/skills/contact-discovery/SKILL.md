@@ -1,6 +1,6 @@
 ---
 name: contact-discovery
-description: Find Singapore mobile numbers, other phones, emails and LinkedIn routes (owners, directors, finance/admin decision-makers) for one supplied prospect company, and record them in its contacts.md (component 2, in testing). Use whenever the user asks to find a prospect's phone, mobile, WhatsApp, email, LinkedIn, owner or decision-maker, to "run contact discovery", "research contacts" or "run round C" for a company, even if they only name the company. Do not use for choosing prospects, making collateral (use collateral-prep), or sending, calling or messaging anyone.
+description: Find Singapore mobile numbers, other phones, emails and LinkedIn routes (owners, directors, finance/admin decision-makers) for one supplied prospect company, and record them in its contacts.md (component 2, version 1). Use whenever the user asks to find a prospect's phone, mobile, WhatsApp, email, LinkedIn, owner or decision-maker, to "run contact discovery", "research contacts" or "run round C" for a company, even if they only name the company. Do not use for choosing prospects, making collateral (use collateral-prep), or sending, calling or messaging anyone.
 ---
 
 # Prospect contact discovery
@@ -133,7 +133,7 @@ In the existing prospect `workings.md`, with a prominent link to contacts.md, re
 - Make no invented savings, accuracy or exhaustive-coverage claim.
 - Leave existing collateral and the collateral-prep skill untouched. Hand off route information for later collateral/deployment; do not execute those components.
 
-### 8. Test handoff (every run while in testing)
+### 8. Feedback handoff (every run)
 
 - Invoke `compound-engineering:ce-handoff` create at completion and save `lanes/<lane>/prospects/<prospect-slug>/contact-handoff.md`. Do not touch other handoff files.
 - The report:
