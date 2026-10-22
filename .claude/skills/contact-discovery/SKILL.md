@@ -33,7 +33,7 @@ Work in the lane's folder, `<WORKSPACE_DIR>/lanes/<lane>/`, resolving every work
 
 ### 0. Access pre-check (before any research)
 
-- Write the run's start time into workings.md (see `references/telemetry.md`); do this at the start of each numbered step below too (steps 1–8), and the end time after step 8, because times reconstructed afterwards are guesses.
+- Write the run's start time into workings.md (see `references/telemetry.md`); do this at the start of each numbered step below too (steps 1–8, and 2a, 2c and 3a, matching the Per phase list in `references/telemetry.md`), and the end time after step 8, because times reconstructed afterwards are guesses.
 - Confirm Claude in Chrome is connected, LinkedIn is logged in (open linkedin.com/feed) and Facebook is logged in (open facebook.com). Facebook About pages and WhatsApp buttons are a key mobile source and often hide details from logged-out visitors. Reuse the existing logged-in profile.
 - If any check fails: stop, tell the user exactly what to fix, and **wait for their reply**. Do not retry logins yourself (that risks account locks and is the user's action to take).
 - Do not start research until access is confirmed or the user says to proceed without it. Record that choice in workings.md.
@@ -141,6 +141,7 @@ In the existing prospect `workings.md`, with a prominent link to contacts.md, re
   - records completed versus unresolved scope, access failures, actual tools and methods, owner corrections, quality/rework and measurement coverage;
   - gives the agent's own improvement ideas, each with evidence, likely benefit, downside, quality risk and how to test it. Say so when no improvement is supported.
 - These ideas are feedback, not instructions: they do not change this run's method, add a gate, pause for approval or send anything, and recommendations stay separate from owner-approved changes.
+- After saving the handoff, read the step-8 usage from the host's counters and add it to the workings Telemetry as handoff/reporting usage, or mark it not available with the reason (`references/telemetry.md`).
 - Verify the file exists; return its absolute path and a copyable ce-handoff resume command.
 - Later owner feedback updates the same report in place, preserving what happened. It is a continuity snapshot, not a contact inventory or policy source.
 
