@@ -1,0 +1,139 @@
+---
+title: Prospect engine (component 3) - Plan
+type: feat
+date: 2026-10-22
+topic: prospect-engine
+artifact_contract: ce-unified-plan/v1
+product_contract_source: ce-brainstorm
+execution: code
+---
+
+# Prospect engine (component 3) - Plan
+
+## Goal Capsule
+
+- **Objective:** one shared engine that keeps every lane supplied with checked companies, picks who is worked next, hands each to components 1 and 2, and keeps each lane's register and control log against the meeting target.
+- **Product authority:** the owner. Business rules stay in the workspace `rules/`; lane settings stay in each `lane.md`.
+- **Means:** PowerShell 7 scripts plus one thin skill that runs them (KTD1, KTD2).
+- **Stop conditions:** any change to the workspace needs the owner's approval and is never made by this build.
+- **Execution:** one unit per commit, contractor lane first; the owner merges.
+- **Open blockers:** none for planning. The two `rules/` amendments need owner approval before the engine runs on real data.
+
+## Summary
+
+One engine, used the same way by every lane. Each lane's `lane.md` holds its settings; the engine holds the method. The engine collects, identifies, removes duplicates, keeps evidence, ranks, picks the day's prospects and creates their folders. Each lane has one register (`prospects.csv`) with a history log, and a control log that counts every stage and projects progress against the meeting target. Scripts do the data work; nothing is sent, bought or replied to.
+
+## Requirements
+
+**The engine**
+- R1. One engine serves every lane. A lane is a `lane.md`; a new source needs only a new collector.
+- R2. A company has one identity: UEN, else the official ACRA name. For a job ad, the company is the hiring employer, never the recruiter.
+- R3. Companies merge automatically only on matching UEN. Any other likely match is one question to the runner, asked once.
+- R4. Every company keeps its evidence: source, date, link or record, and the open-data licence line where one applies.
+- R5. A refresh never duplicates a company. A new signal (for example a new ad) is added to its evidence and can raise its rank; a lapsed signal never removes it.
+- R6. A company must pass the lane's minimum requirements before it is offered; a failure is recorded with its reason and can clear on a later refresh.
+- R7. Each day the engine picks the lane's daily target from the top of the ranked list, with a one-line reason each. The runner may skip one.
+- R8. For each kept pick, the engine creates the prospect folder with identity and evidence, so components 1 and 2 do not identify the company again.
+- R9. A company already in another lane is still worked; the overlap is recorded and the runner told.
+
+**Register and control log**
+- R10. Every lane's register uses one shared template: one row per company, one status at a time.
+- R11. Statuses: `found`, `qualified`, `selected`, `pack-ready`, `approved`, `sent`, `replied` (positive or not), `meeting-booked`, `meeting-held`; plus `not-qualified` and `closed`.
+- R12. The stage owner sets each status: the engine up to `selected`; collateral-prep `pack-ready`; the agent the rest on the owner's word until components 4 and 6 exist. People never edit the register.
+- R13. Every status change is added to a history log that is never edited.
+- R14. The control log shows per lane: how many reached each status, positive replies, meetings booked and held, and the pool still to contact. It is counted, never typed.
+- R15. The control log projects when the pool will be contacted and how many meetings that pace should produce by the deadline, against the lane's meeting target. Rates are marked as estimates until real ones exist.
+
+**Cost**
+- R16. Scripts do the collecting, matching, data entry and counting. A model is used only for what a script cannot settle, on the cheapest capable model within the existing subscriptions; a stronger model only for summaries. No pay-per-use key.
+- R17. Each run records its time, counts and model cost, and ends with a feedback note, as every component does.
+
+**What each `lane.md` must hold**
+- R18. A "Prospect collection" section: source and query, refresh cadence, minimum requirements, points rule, the lane's meeting target and daily target with their reasoning (estimates labelled). Changing a setting needs no engine change.
+
+## Key Decisions
+
+- One shared engine; lanes differ only by their `lane.md`. (session-settled: user-directed — chosen over lane-specific engines: architecture.md says a lane is never a new engine.)
+- A lapsed signal never removes a company; a repeat signal ranks higher. (session-settled: user-directed — chosen over expiring a company with its ad.)
+- Scripts do the data work; models only for leftovers, cheapest first. (session-settled: user-directed — chosen over agent-driven scraping: cost efficiency is a must. Basis: `docs/research/prospect-collection/sources/cursor-composer-cost-efficiency.md`.)
+- The register and its history log are the single record; any working database is disposable and never a second record.
+
+## First lane settings (to write into each `lane.md`, not engine rules)
+
+- **job-portals:** MyCareersFuture by script, daily; accounting and bookkeeping roles; recruiter ads and any sector accepted. (session-settled: user-directed — the owner accepts the MyCareersFuture terms risk; collection stays low-rate.) Minimum: live in ACRA; website at selection. Points: repeat ad, then how long it has been open.
+- **bca-contractors:** BCA registered contractors, BCA licensed builders and HDB renovation contractors from data.gov.sg by script, monthly; any grade. Minimum: live in ACRA, has a phone; website at selection. Points: on more lists, then grade. (session-settled: user-approved — minimum requirements as recommended.)
+- Build and test the contractor lane first.
+
+## Scope Boundaries
+
+- **Out:** contact discovery, writing, sending, replies (components 1, 2, 4, 6); a CRM; machine-learned scoring; GeBIZ matching; a full-market scrape.
+
+## Blast radius (documents that change)
+
+| Document | Approval | What changes |
+|---|---|---|
+| `rules/sales-plan.md` | Owner | Lift the bans on automated refresh and recurring portal coverage for each lane's own sources and the ACRA check; selection points to each lane's minimum requirements and points rule. Bans on a second record and a full-market scrape stay |
+| `rules/business-model.md` | Owner | Allow labelled estimate rates for targets and projection |
+| Both `lane.md` files | Owner | Add the "Prospect collection" section |
+| Both `prospects.csv` files and test prospect folders | Owner | Replaced by the shared template; test folders archived, not deleted |
+| Workspace `README.md`, `CLAUDE.md` | Owner | New statuses; how outcomes are recorded |
+| `docs/architecture.md` | Repo PR | Lane settings, register template and statuses, who sets each, overlap rule, handoff, "Adding a lane" |
+| `docs/plans/engine-implementation-plan.md` | Repo PR | Row 3; "no universal register" clarified; collateral-prep stops identifying its own prospect |
+| `docs/plans/contact-discovery-plan.md` | Repo PR | Starts from the engine's prospect folder |
+| `.claude/skills/collateral-prep/SKILL.md` | Repo PR | Step 2 starts from the engine's folder; step 5 sets `pack-ready` through the engine |
+| `.claude/skills/contact-discovery/SKILL.md` | Repo PR | Starts from the engine's folder; does not change status |
+| `docs/data-boundary.md` | Repo PR | Where raw downloads, logs and any working database live |
+| `scripts/` | Repo PR | New collectors and write scripts; test-round job-portal scripts replaced |
+| `README.md`, `STRATEGY.md` | Repo PR | Component 3 status; metrics point at the control log |
+
+## Deferred to planning
+
+How, not what: register columns and file names; merge and skip mechanics; the exact projection formula; how a repost is recognised; employer names matching several ACRA records; how the website check finds a site; how approvals map to `approved`; ACRA refresh timing; where telemetry is written.
+
+## Success Criteria
+
+- The contractor lane runs from a fresh download to a ranked list and prospect folders, with no duplicates in a 50-company check.
+- The owner reads per lane how many were contacted, the pool left, positive replies, meetings, and the projection against target, without counting by hand.
+- A new lane on an existing source needs only a `lane.md`.
+
+Product Contract preservation: Product Contract unchanged.
+
+## Planning Contract
+
+**Key Technical Decisions**
+- KTD1. PowerShell 7 for every script, with plain test scripts in `tests/*.tests.ps1` (the local CI's discovery pattern). The test-round Python scripts are removed, not ported.
+- KTD2. One skill, `.claude/skills/prospect-engine/SKILL.md`, tells the agent which script to run for each job (refresh, pick today's prospects, record an outcome, show the control log). The skill decides nothing a script can decide.
+- KTD3. Lane settings are read from one fenced `prospect-collection` block of `key: value` lines inside the "Prospect collection" section of the lane's `lane.md`, so the owner edits plain text and the script reads it without guessing.
+- KTD4. No database. The register (`prospects.csv`), the add-only log (`prospect-log.csv`), match answers (`match-answers.csv`) and unresolved ads (`unresolved-ads.csv`) are CSV files in `lanes/<lane>/`; raw downloads go to `lanes/<lane>/raw/<source>/<date>.csv` with a content hash. ACRA is filtered to live entities into a local cache outside git. This meets the single-record decision with the fewest moving parts.
+- KTD5. One write module, `scripts/prospect-engine/Register.psm1`, is the only code that writes the four lane files; every status change goes through one function that checks the allowed move and appends the log row in the same call.
+- KTD6. One collector per source under `scripts/prospect-engine/sources/`, each emitting the same evidence row (company key, UEN, name, source, date, record ID, phone, website, grade, licence line). The engine knows a lane only through its `lane.md`.
+- KTD7. Model use is limited to two leftover jobs, run by the skill on the cheapest subagent tier and only for the day's picks or unresolved items: reading an employer from free ad text, and finding a website when the source has none. Scripts never call a model.
+- KTD8. data.gov.sg and MyCareersFuture calls send a User-Agent, pause between calls and back off on HTTP 429; MyCareersFuture is queried by the lane's search terms only, at most once a day.
+
+**Sequencing:** U1 to U7 make the contractor lane complete on fixtures; then U8 (job-portals), U9 (docs), U10 (skill).
+
+## Implementation Units
+
+- U1. **Register module.** Goal: the only writer of the lane files. Requirements: R3, R10-R13. Files: `scripts/prospect-engine/Register.psm1`, `tests/register.tests.ps1`. Approach: read the register; upsert a company by key; set a status (refuses a move R11-R12 do not allow, appends one log row); record a match answer; add or resolve an unresolved ad. Test scenarios: forward move accepted; backward move refused; `not-qualified` back to `qualified`; `closed` from any status; a log row for every change; UEN merge keeps one row. Verification: `pwsh -NoProfile -File tests/register.tests.ps1` passes.
+- U2. **Lane settings reader.** Goal: read the `prospect-collection` block. Requirements: R1, R18. Files: `scripts/prospect-engine/LaneSettings.psm1`, `tests/lane-settings.tests.ps1`. Test scenarios: valid block parsed; a missing required key gives a plain error naming the key and file; unknown keys ignored. Verification: suite passes.
+- U3. **data.gov.sg downloader.** Goal: fetch a dataset by ID into `raw/` with a hash, skipping unchanged files. Requirements: R4, R16. Files: `scripts/prospect-engine/sources/DataGovSg.psm1`, `tests/datagovsg.tests.ps1`. Approach: initiate-download, poll-download, fetch the CSV; pause between calls, back off on 429; store the licence attribution line beside the file. Test scenarios: unchanged hash skips; 429 then success; network mocked. Verification: suite passes.
+- U4. **ACRA live check.** Goal: answer "is this UEN live" and "which live UEN has exactly this name". Requirements: R2, R6. Files: `scripts/prospect-engine/Acra.psm1`, `tests/acra.tests.ps1`. Approach: filter the ACRA download to live entities into a cache keyed by UEN and by cleaned name; exact match only; several matches become a runner question. Test scenarios: live, deregistered and unknown UEN; exact name with one, zero and two matches. Verification: suite passes.
+- U5. **Contractor collector and refresh.** Goal: turn the BCA, licensed-builder and HDB files into evidence rows and refresh the register. Requirements: R4-R6, R9. Files: `scripts/prospect-engine/sources/Contractors.psm1`, `scripts/prospect-engine/Invoke-Refresh.ps1`, `tests/refresh.tests.ps1`. Approach: map each dataset's columns to the evidence row; refresh adds new companies as `found`, applies collection checks, updates last seen, adds evidence only for new signals, records overlap with other lanes. Test scenarios: a company in two datasets is one row with two evidence records; a second unchanged refresh adds nothing; a missing phone is `not-qualified` and clears when a phone appears; overlap noted. Verification: suite passes on invented fixtures.
+- U6. **Ranking and daily picks.** Goal: pick the daily target with a reason each and create folders. Requirements: R7, R8. Files: `scripts/prospect-engine/Select-Prospects.ps1`, `tests/select.tests.ps1`. Approach: score `qualified` companies by the lane's points rule and take from the top; a company with no website is listed for the skill's website lookup before it is picked; each kept pick's folder gets `identity.md` and `evidence.md`. Test scenarios: order follows points; a skipped company sorts behind; folder created only for kept picks. Verification: suite passes.
+- U7. **Control log.** Goal: counts and projection per lane. Requirements: R14, R15. Files: `scripts/prospect-engine/Show-ControlLog.ps1`, `tests/control-log.tests.ps1`. Approach: count from the log; project from actual `sent` pace when it exists, else the lane's daily target and labelled estimate rates from `lane.md`; print a short table and write `control-log.md` in the lane folder. Test scenarios: counts from a fixture log; projection with and without history. Verification: suite passes.
+- U8. **MyCareersFuture collector.** Goal: the job-portals lane on the same engine. Requirements: R2, R3, R5, R9, R16. Files: `scripts/prospect-engine/sources/MyCareersFuture.psm1`, `tests/mcf.tests.ps1`; remove `scripts/sources/job-portals/`. Approach: query the lane's search terms; one evidence row per ad ID; employer from the ad's hiring-company field when present (to be confirmed on the first live call), else the ad goes to unresolved ads for the skill's model step; a new ad ID for a known company is a new signal. Test scenarios: same ad ID twice adds nothing; new ad ID adds evidence; recruiter ad with no employer goes to unresolved. Verification: suite passes on a recorded fixture response.
+- U9. **Docs.** Goal: the repo documents match the engine. Files: `docs/architecture.md`, `docs/plans/engine-implementation-plan.md`, `docs/plans/contact-discovery-plan.md`, `docs/data-boundary.md`, `docs/setup.md`, `README.md`, `STRATEGY.md`, `.claude/skills/collateral-prep/SKILL.md`, `.claude/skills/contact-discovery/SKILL.md`. Approach: only the blast-radius rows. Verification: each changed sentence traces to a blast-radius row.
+- U10. **Skill.** Goal: one entry point for the runner. Requirements: R12, R16, R17. Files: `.claude/skills/prospect-engine/SKILL.md`. Approach: jobs (refresh, pick, record an outcome on the owner's word, show the control log); the two model leftover jobs on the cheapest tier; per-run telemetry and feedback handoff like the other skills. Verification: read-through against R1-R18.
+
+## Verification Contract
+
+- Each unit's suite: `pwsh -NoProfile -File tests/<name>.tests.ps1`.
+- Before push: `pwsh -NoProfile -File <governance-repo>/scripts/Invoke-LocalCI.ps1 -Repo <repo-path>`.
+- Tests use invented fixtures only. `.gitignore` excludes `*.csv` and `prospects/`, so fixtures use a `.fixture` extension under `tests/fixtures/`.
+
+## Definition of Done
+
+- Every unit's suite passes and local CI is green.
+- The contractor lane runs end to end on fixtures: mocked download, refresh, picks with folders, control log.
+- No abandoned code in the diff; `scripts/sources/job-portals/` removed.
+- The PR body lists the owner actions (the workspace rows of the blast radius); none performed by this build.
