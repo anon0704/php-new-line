@@ -1,35 +1,127 @@
 ---
 name: contact-discovery
-description: Find Singapore mobile numbers, other phones, emails and LinkedIn routes for one supplied company (component 2, in testing). Use when asked to research a prospect's contacts.
+description: Find Singapore mobile numbers, other phones, emails and LinkedIn routes (owners, directors, finance/admin decision-makers) for one supplied prospect company, and record them in its contacts.md (component 2, in testing). Use whenever the user asks to find a prospect's phone, mobile, WhatsApp, email, LinkedIn, owner or decision-maker, to "run contact discovery", "research contacts" or "run round C" for a company, even if they only name the company. Do not use for choosing prospects, making collateral (use collateral-prep), or sending, calling or messaging anyone.
 ---
 
 # Prospect contact discovery
 
-## Task
+For one supplied prospect, find Singapore mobile numbers (as defined by the sales plan's Contact research policy), plus other phones, emails and LinkedIn routes. Consolidate current findings in `contacts.md` and return an actionable summary with unresolved limits.
 
-For one supplied prospect, find Singapore mobile numbers (8xxx xxxx or 9xxx xxxx, personal or business) tied to the company or a related person; that is the success measure. Also collect other phones, emails and LinkedIn routes. Consolidate the current findings, and return an actionable summary with unresolved limits. This task does not send messages, submit applications, call, or produce collateral.
+This skill never sends messages, submits applications, calls, or produces collateral: nothing goes out without a named human approval, and collateral has its own skill.
 
 Work in the lane's folder, `<WORKSPACE_DIR>/lanes/<lane>/`, resolving every workspace path from `WORKSPACE_DIR` (see `CLAUDE.md`).
 
+## What counts as a mobile
+
+- Use any Singapore-format mobile found in a source relevant to the company, even if it appears only in page code such as a `tel:` link. Record where it was seen; do not omit it for lack of confirmation. A sourced, labelled lead is more useful than a silent gap.
+- Exclude non-Singapore numbers and obvious template placeholders (for example a US-format `tel:` number in a website template).
+
 ## Inputs
 
-- Check that this session runs in the engine repository and `WORKSPACE_DIR` is set; if not, stop and say to reopen Claude Code in the repo clone. Then read `AGENTS.md` in this repository.
-- Read `rules/sales-plan.md` in the workspace: Business-contact coverage; Contact-discovery method and reusable task; Contact testing: measurement and round report; Review and records; Channel-specific send readiness. These own the method, inference limits, current contact record and access/sending authority.
-- Use `rules/business-model.md` for relevant buyer/service context without reopening strategy.
-- Use the supplied company name, domain, UEN or existing prospect folder in `lanes/<lane>/prospects/`. Search fuzzily (name variants, aliases, owner/staff names plus phone/mobile/WhatsApp keywords), not only exact name and UEN. Ask only if the company cannot be identified. If no prospect is supplied, request its identity once. Independent prospect selection is a separate component.
-- Read that prospect’s existing contacts.md first; inspect relevant workings/lead-source evidence only for the actual baseline or gap. Do not load other prospects, old handoffs or drafts as operating rules.
+1. Check that this session runs in the engine repository and `WORKSPACE_DIR` is set. If not, stop and say to reopen Claude Code in the repo clone. Then read `AGENTS.md` in this repository.
+2. Read `rules/sales-plan.md` in the workspace: Contact research policy, Outreach compliance, and Review and records. They set the success measure, spending and tool limits, compliance rules and sending authority; follow them rather than any limit you assume.
+3. Read the lane's `lane.md`: its contact source and any open datasets it names. If it names none, skip the open-dataset steps.
+4. Use `rules/business-model.md` for relevant buyer/service context without reopening strategy.
+5. Identify the prospect from the supplied company name, domain, UEN or existing folder in `lanes/<lane>/prospects/`.
+   - Ask only if the company cannot be identified; if no prospect is supplied, request its identity once. Independent prospect selection is a separate component.
+6. Read that prospect's existing `contacts.md` first. Inspect relevant workings/lead-source evidence only for the actual baseline or gap. Reuse current findings and disclose older evidence.
+   - Do not redo targeting, scrape the whole market, regenerate collateral, copy another prospect's contacts, or load other prospects, old handoffs or drafts as operating rules. They waste effort and leak one case's assumptions into another.
 
-## Work sequence
+**Search fuzzily throughout.** Use brand, trading-name and legal-name variants, abbreviations, domain, UEN, and owner/director/staff names with keywords such as phone, mobile, WhatsApp, call, contact. Small businesses are listed inconsistently, so exact-match queries are one query family, never the limit.
 
-0. Access pre-check first: Chrome connection and LinkedIn login. Ask the user running the lane to fix them while public research runs.
-1. Establish the actual company identity, baseline coverage, missing useful fields and available browser/tool/runtime access. Identify available native usage measures; missing telemetry does not stop research.
-2. Apply the current contact method in sales-plan.md. Invoke `sales:account-research` (company and people), `prospecting` (sources and enrichment) and `deep-research` (material gaps) as skills; preserve the approved task scope. Reuse resolved results, research company and people routes, and follow material source-derived leads.
-3. Derive clearly labelled inferred email candidates per sales-plan.md. No verification step, SMTP probe or paid lookup. Tag every contact published or inferred and to the company or person it relates to.
-4. Merge all useful current findings into lanes/<lane>/prospects/<prospect-slug>/contacts.md. Keep a short Start here summary, exact sources and inspection/access dates, people/roles/entities, current technical statuses, former/related/historical findings, coverage/gaps and channel readiness. Do not append a second competing contact inventory to workings.md.
-5. Record dated method, meaningful rejected options, source/access failures, new versus reused findings and review reasoning in the existing prospect workings.md. For contact-testing runs, apply sales-plan.md’s Contact testing: measurement and round report: capture baseline/access conditions, phase-level native usage where available, lookup effort/interventions, distinct useful additions, quality/rework and limitations. Reuse native logs; unavailable measurements do not block research. No new register or routine production report files.
-6. Review source support, wrong-company/person matches, duplicate inflation, inferred/published labels and outdated statuses. Fix the current record. State the stopping basis; never describe incomplete access as exhaustive coverage.
-7. Return the contacts.md link, best available routes and their limitations, distinct useful additions, source gaps, review outcome and actual measured effort/cost where available. Leave existing collateral and the collateral-prep skill untouched. Hand off route information for later collateral/deployment; do not execute those components.
+## Workflow
 
-8. For a contact-testing run, invoke compound-engineering:ce-handoff create at completion and save lanes/<lane>/prospects/<prospect-slug>/contact-handoff.md under the standing test-closeout requirements. Include the producing agent’s evidence-based improvement recommendations, drawbacks/quality risks and proposed checks, plus any owner corrections. Verify the report exists and return its path and resume command. Keep the collateral handoff.md unchanged; recommendations do not alter this fixed run’s method. Routine scaled production does not require this test report.
+### 0. Access pre-check (before any research)
+
+- Confirm Claude in Chrome is connected and LinkedIn is logged in by opening linkedin.com/feed in Chrome. Reuse the existing logged-in profile.
+- If either fails: stop, tell the user exactly what to fix, and **wait for their reply**. Do not retry logins yourself (that risks account locks and is the user's action to take).
+- Do not start research until access is confirmed or the user says to proceed without it. Record that choice in workings.md.
+
+### 1. Baseline
+
+Establish the actual company identity, baseline coverage, missing useful fields and available browser/tool/runtime access. Identify available native usage measures; missing telemetry does not stop research.
+
+### 2. Company, people and reachability search
+
+Invoke `sales:account-research` (company and people), `prospecting` (sources and enrichment) and `anthropic-skills:deep-research` (material gaps) as skills, so their built-in structure applies. Run them as one coherent pass without duplicate reports or lookups.
+
+Alongside the company brief, run an actual reachability search in this order:
+
+1. Official site contact/about/team/footer pages, linked social profiles and useful official documents.
+2. Targeted company/UEN/domain/name searches.
+3. Public directories, member lists and marketplace listings.
+4. Google Maps/Business Profile and the company's Facebook page (About, WhatsApp button).
+5. Instagram and other business social pages.
+6. `tel:`/`wa.me` links and JSON-LD in site code.
+7. Own-site PDFs.
+8. Any open datasets the lane's `lane.md` names.
+9. Company/people LinkedIn results and accessible profile Contact info.
+
+If extraction masks or omits contacts, inspect the normal visible page. Follow productive names, aliases and sources the search reveals.
+
+### 2a. LinkedIn: search the way people search
+
+- Start with short, likely keywords (the distinctive brand word, a trading-name or abbreviation variant, the industry word) to see many matches, then narrow. Never rely on full legal name plus UEN; LinkedIn pages rarely use them.
+- Run company-page, people and employee searches this way.
+- Chase every related party found anywhere in the research (directors, owners, officers, related or former entities, staff, former staff, suppliers and partners named in sources): open each profile and repeat the search from it, looking for the owner, manager, accounts or finance head, or compliance head.
+- Record each party, its relation and whether the profile was read.
+
+### 2b. Decision-maker routes
+
+- Look for owner/director and relevant finance/admin/management contacts.
+- Work toward distinct useful emails, phones and LinkedIn identities, not a fixed count.
+- Stop duplicate checks on a resolved field without stopping research on other people or routes.
+- Do not stop at the lead-source email. Contact research is real work, not an item that ends when the first mailbox is found.
+
+### 3. Inferred emails
+
+- Derive clearly labelled inferred candidates from sourced names and the company domain. Prefer an observed company convention; if none is observed, use up to three deduplicated, name-aware candidates. Do not exhaust permutations or invent identities.
+- Check each without contacting anyone, within the policy's limits: syntax and role-account flag; MX lookup (no MX means reject); parked or dead domain; and a browser web search for the exact address and for other staff addresses at the domain.
+- Label each one:
+  - `published-exact`: found on a public page (with URL and date).
+  - `pattern-supported-N`: N other staff addresses at that domain share the pattern; N=1 is weak.
+  - `dns-valid-only`: the weakest usable label.
+  - `rejected`.
+- Never write "verified": none of these checks proves a mailbox reaches the person.
+- Tag every contact published or inferred, and to the company or person it relates to.
+
+### 3a. Whose number is it
+
+- Search each Singapore mobile found in quotes in the browser (Claude in Chrome), never through a search tool or an AI summary, in three formats: `9xxx xxxx`, `9xxxxxxx` and `+65 9xxx xxxx`.
+- Accept a hit only when the result page names a company or person and shows the number in context (catalogue and part numbers cause false hits).
+- Label it published when it is on the company's own page or a directory; inferred when it appears only on a sister site, social post or video description. Note sister sites that share the number.
+- Within the Contact research policy's spending limits, use company sites, directories and any open datasets the lane's `lane.md` names (join on UEN, company or telephone).
+- RecordOwl phone pages are not an owner lookup. A number nobody publishes returns nothing; say so.
+
+### 4. Merge into contacts.md
+
+Merge all useful current findings into `lanes/<lane>/prospects/<prospect-slug>/contacts.md`. **Read `references/contacts-record.md` first** for the layout, per-contact fields and the Readiness section.
+
+### 5. Record in workings.md
+
+In the existing prospect `workings.md`, with a prominent link to contacts.md, record: dated method, meaningful rejected options, source/access failures, new versus reused findings, usage and review reasoning, and the Telemetry. **Read `references/telemetry.md`** for the fields. Create no new register or routine production report files.
+
+### 6. Review
+
+- Check source support, wrong-company/person matches, duplicate inflation, inferred/published labels and outdated statuses. Fix the current record. Re-check against `references/contacts-record.md`, including Readiness.
+- State the stopping basis and record checked, blocked, outstanding and omitted sources. Never describe incomplete access as exhaustive coverage.
+- If a platform or login limit leaves a material gap, report the actual limit and give a targeted, copyable prompt for the operator's other tools. Do not claim another tool necessarily has better access.
+
+### 7. Return
+
+- Return the contacts.md link, best available routes and their limitations, distinct useful additions (new routes separate from stronger evidence for an existing route), source gaps, review outcome and actual measured effort/cost where available.
+- Make no invented savings, accuracy or exhaustive-coverage claim.
+- Leave existing collateral and the collateral-prep skill untouched. Hand off route information for later collateral/deployment; do not execute those components.
+
+### 8. Test handoff (every run while in testing)
+
+- Invoke `compound-engineering:ce-handoff` create at completion and save `lanes/<lane>/prospects/<prospect-slug>/contact-handoff.md`. Do not touch other handoff files.
+- The report:
+  - points to contacts.md and the workings Telemetry and review;
+  - records completed versus unresolved scope, access failures, actual tools and methods, owner corrections, quality/rework and measurement coverage;
+  - gives the agent's own improvement ideas, each with evidence, likely benefit, downside, quality risk and how to test it. Say so when no improvement is supported.
+- These ideas are feedback, not instructions: they do not change this run's method, add a gate, pause for approval or send anything, and recommendations stay separate from owner-approved changes.
+- Verify the file exists; return its absolute path and a copyable ce-handoff resume command.
+- Later owner feedback updates the same report in place, preserving what happened. It is a continuity snapshot, not a contact inventory or policy source.
 
 Use this skill unchanged for subsequent prospects. Prospect identity and existing evidence are the variable inputs; current operating directions remain in `rules/`.

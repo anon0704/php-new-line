@@ -1,0 +1,49 @@
+# contacts.md record and readiness
+
+Read this before step 4 (merging findings) and again at step 6 (review).
+
+Each prospect's `contacts.md` is the single current home for contact findings, source coverage, gaps and channel readiness. Merge each round in place. Do not append competing inventories to workings.md, create another register, or duplicate current values across live records: one home means the next run and the collateral stage read one truth instead of reconciling copies.
+
+## Layout
+
+Order the file as:
+
+1. A short **Start here** summary.
+2. Emails and company routes.
+3. People and LinkedIn profiles.
+4. Related-entity routes.
+5. Former and uncertain findings.
+
+## Each contact entry
+
+- Exact source URL and inspection date.
+- Whether the page was read or only search content was seen.
+- The role, entity or person it is tied to.
+- Published or inferred.
+- Uncertainty.
+- Label related-company, group, former and overseas findings as such.
+- Record each number's source page. A number from a personal profile goes under a **"Read before calling"** line (see the sales plan's Outreach compliance).
+
+Keep these separate, because each answers a different question for a later stage: publication, deliverability, current employment, buyer authority and send approval.
+
+## Sources and history
+
+- Mark sources accurately as searched-not-found, not queried, or access blocked, with coverage and gaps.
+- Date any historical snapshot. Routing notes and handoffs point to contacts.md.
+
+## Example row (illustrative, no real data)
+
+```
+- Mobile +65 9xxx xxxx — tied to: director (named on <source>) — published — source: <company site>/contact, page read 2026-10-22 — uncertainty: also on a sister site; ownership not confirmed beyond page context.
+```
+
+## Readiness
+
+A short section, separate from collateral completion. Record only the checks that apply to the intended route, with actual status and a basis for any not-applicable conclusion. One channel's missing contact is not a blocker for another.
+
+- **Email:** intended mailbox/recipient, and the sender, unsubscribe and platform/legal requirements for the actual send.
+- **Calls/WhatsApp:** a suitable business phone/WhatsApp route, permission and platform requirements, and the sales plan's Outreach compliance.
+- **LinkedIn:** an identified suitable recipient and account/platform requirements.
+- **Booking:** the decision-maker and PHP-attendance terms in the sales plan's Engagement and contractual measures section. There is no blanket audit-client screening step; audit-client boundaries are in business-model.md.
+
+A missing recipient can stay outstanding while the draft is complete; an email or PDF does not need a WhatsApp mobile or LinkedIn recipient. Record send approval separately; preparing or approving collateral is not a send.

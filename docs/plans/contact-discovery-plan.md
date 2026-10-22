@@ -8,7 +8,7 @@ Sub-plan of [engine-implementation-plan.md](engine-implementation-plan.md) (comp
 
 ## Read first
 
-- Operating method and success definition: `rules/sales-plan.md` in the workspace, Business-contact coverage and Contact-discovery method. This plan never restates them.
+- Success definition and limits: `rules/sales-plan.md` in the workspace, Contact research policy and Outreach compliance. Method: `.claude/skills/contact-discovery/SKILL.md`. This plan never restates them.
 - Reusable task: [../../.claude/skills/contact-discovery/SKILL.md](../../.claude/skills/contact-discovery/SKILL.md).
 - Tool research (background only): `evidence/contact-discovery-research.md` in the workspace.
 
@@ -32,9 +32,10 @@ Four prospects worked. The two instrumented rounds (18 Oct) added 0 new routes; 
 
 | # | Work | Output | Status |
 |---|---|---|---|
-| A | Mobile-source research (done 21 Oct): `evidence/mobile-source-research.md` in the workspace. Only BCA contractor open data was measured (~42% show 8/9); websites, Google Maps and Facebook are likeliest but untested; chambers, ACRA aggregators and marketplaces yield ~nothing | Top sources folded into the sales-plan method; next tests listed in the research file | Done; sector sampling, Google Maps and real-Google query tests remain |
+| A | Mobile-source research (done 21 Oct): `evidence/mobile-source-research.md` in the workspace. Only BCA contractor open data was measured (~42% show 8/9); websites, Google Maps and Facebook are likeliest but untested; chambers, ACRA aggregators and marketplaces yield ~nothing | Top sources folded into the contact-discovery skill; next tests listed in the research file | Done; sector sampling, Google Maps and real-Google query tests remain |
 | B | Real-browser access for masked fields: Claude in Chrome (reuses the logged-in Chrome). Headless Playwright tested 21 Oct: blocked by Cloudflare on SGPBusiness, so not adopted | Tooling prerequisites: listed in `docs/setup.md` | Done |
 | C | Test round on one prospect using the updated SKILL.md, then assess | `contact-handoff.md` for that prospect; owner assessment | Next |
+| E | Later, not now: email probe check (self-hosted Reacher on a separate rented server, never the engine machine) to label inferred emails deliverable / unknown. Deferred 22 Oct by the operator; passive checks are used meanwhile | Decision on host and setup by PHP IT | Deferred |
 | D | Later: multi-prospect benchmark and a workflow the operator is satisfied with | Accepted assisted v1 with named limits | After C |
 
 ## Not claimed
