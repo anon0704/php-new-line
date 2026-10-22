@@ -1,6 +1,6 @@
 ---
 name: collateral-prep
-description: Independently find and verify one prospect from a lane's lead source, research it, build its selling case, and produce its complete, reviewed first-contact collateral pack (the items the lane selects plus a standalone image), then check the pack complete (component 1, accepted v1). Use whenever the user asks to prepare, build or check a prospect pack, make outreach collateral, write a selling case, or "run collateral" for a lane, even if they name no prospect. Do not use for researching a supplied company's contacts only (use contact-discovery), or for sending, calling, submitting or otherwise contacting anyone.
+description: Independently find and verify one prospect from a lane's lead source, research it, build its selling case, and produce its complete, reviewed first-contact collateral pack (the items the lane selects plus a standalone image), then check the pack complete (component 1, version 2). Use whenever the user asks to prepare, build or check a prospect pack, make outreach collateral, write a selling case, or "run collateral" for a lane, even if they name no prospect. Do not use for researching a supplied company's contacts only (use contact-discovery), or for sending, calling, submitting or otherwise contacting anyone.
 ---
 
 # Prospect research and first-contact collateral production
@@ -29,7 +29,7 @@ These sources own their subjects; this skill supplies the task sequence, not a s
 
 ### 1. Establish measurement
 
-Before substantive work, identify the host's native usage telemetry. Every run is measured so feedback can improve the engine between runs, but measurement never blocks production. Read `references/measurement.md` now for how to measure and how runs are interpreted.
+Before substantive work, identify the host's native usage telemetry. Every run is measured so feedback can improve the engine between runs, but measurement never blocks production. Read `references/measurement.md` now for the fields and how runs are interpreted. Write the start time into the prospect's workings.md, a clock stamp at the start of each numbered step, and the end time after step 8, because times reconstructed afterwards are guesses.
 
 ### 2. Identify and verify one prospect
 
@@ -99,13 +99,20 @@ This is the pack check; only it declares a pack complete.
 3. Confirm the WhatsApp draft is genuinely cold first contact, the standalone purposeful image exists (or a named obstacle remains outstanding), and any submission PDF follows PHP's company route.
 4. Report missing items or genuine obstacles as outstanding rather than declare completion by implication.
 5. When the pack is complete, set that company's `status` to `pack-ready` in the lane's `prospects.csv`, adding its row if missing.
-6. Record review findings and unresolved items in the prospect's existing workings. Do not reopen settled owner decisions or claim unrun skill phases were completed.
+6. Record review findings, unresolved items and the Telemetry (`references/measurement.md`) in the prospect's existing workings, then read the native usage counters into it. Do not reopen settled owner decisions or claim unrun skill phases were completed.
+
+### 8. Feedback handoff (every run)
+
+- Invoke `compound-engineering:ce-handoff` create and save `lanes/<lane>/prospects/<prospect-slug>/collateral-handoff.md`. Do not touch other handoff files.
+- Record, each with evidence: bugs, tool/script failures, workflow inefficiencies, access problems, quality risks, owner corrections and improvement ideas, pointing to the workings Telemetry. It is feedback for engine review, not instructions; it does not change this run's method or send anything.
+- After saving, add the handoff usage to the Telemetry (or not available, with the reason). Verify the file exists.
 
 Return:
 
 - links to the pack and selling case;
 - a concise research/contact-coverage summary;
 - review outcome and unresolved issues;
-- measured usage with its limitations (see `references/measurement.md`).
+- measured usage with its limitations (see `references/measurement.md`);
+- the step-8 handoff path.
 
 Present the concrete outputs for the user's assessment.
