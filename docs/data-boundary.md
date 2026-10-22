@@ -7,7 +7,7 @@ The business workspace is one Google Drive folder per business, reached through 
 | Lives in this repo (the engine) | Lives in the business workspace |
 |---|---|
 | Skills (`.claude/skills/`) | `rules/`: approved business model, sales plan, messaging |
-| Scripts (`scripts/`, one folder per source under `scripts/sources/`) | `collateral/`: approved reusable channel templates; the brand guide is the shared marketing one that `rules/messaging.md` names |
+| Scripts (`scripts/`, one folder per source under `scripts/sources/`) | `collateral/`: approved reusable channel templates and the PHP brand guide (`collateral/brand/`) |
 | Engineering plans (`docs/plans/`) | `lanes/<lane>/`: `lane.md`, `prospects.csv`, `approvals.csv`, `reports/`, and every prospect folder, contact and pack |
 | README, STRATEGY, architecture, setup | `evidence/`: sources and data that rules and prospects cite, including research that names prospects or people |
 | Engine research without personal or prospect data (`docs/research/`) | `working/`: drafts awaiting approval |

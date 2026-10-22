@@ -21,7 +21,7 @@ Work in the lane's folder, `<WORKSPACE_DIR>/lanes/<lane>/`, resolving every work
 
 ## Work sequence
 
-0. Access pre-check first: Chrome connection and LinkedIn login. Ask Letitia to fix them while public research runs.
+0. Access pre-check first: Chrome connection and LinkedIn login. Ask the user running the lane to fix them while public research runs.
 1. Establish the actual company identity, baseline coverage, missing useful fields and available browser/tool/runtime access. Identify available native usage measures; missing telemetry does not stop research.
 2. Apply the current contact method in sales-plan.md. Invoke `sales:account-research` (company and people), `prospecting` (sources and enrichment) and `deep-research` (material gaps) as skills; preserve the approved task scope. Reuse resolved results, research company and people routes, and follow material source-derived leads.
 3. Derive clearly labelled inferred email candidates per sales-plan.md. No verification step, SMTP probe or paid lookup. Tag every contact published or inferred and to the company or person it relates to.

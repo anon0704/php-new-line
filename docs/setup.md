@@ -6,6 +6,8 @@ How to set up a machine to run the engine. Nothing here sends messages, so a fir
 
 You need access to this repository and to the business's Drive workspace, Google Drive for desktop (so the workspace is a local path), Claude Code, and Python 3.11+.
 
+The workspace is one Drive folder shared with you. Install Google Drive for desktop, then in Google Drive add a shortcut to the shared folder in My Drive so it syncs. Its local path is then `<drive letter>:\My Drive\<folder name>`; the drive letter and folder path differ by machine, and that path is what step 3 records.
+
 1. **Check the workspace's `rules/`.** It must hold approved `business-model.md`, `sales-plan.md` and `messaging.md`. If any is missing or unapproved, stop: the engine does not run for that business until Letitia approves them.
 2. **Clone:** `gh repo clone anon0704/php-new-line`.
 3. **Set `WORKSPACE_DIR`** in `.claude/settings.local.json` in the clone (it is not committed):
