@@ -37,7 +37,7 @@ Build state, order and acceptance are in [plans/engine-implementation-plan.md](p
 
 Skills read the business rules at run time from the workspace's `rules/` documents, and each lane's settings from its `lane.md`, found through `WORKSPACE_DIR` (see [data-boundary.md](data-boundary.md)). Changing what the engine says or does for a lane means editing those documents, not the skills or scripts.
 
-Engine skills run only in a Claude Code session opened in this repository, which is where `.claude/skills/` and `WORKSPACE_DIR` load. A session opened on the workspace reads it, corrects facts and records approvals; it records owner-reported outcomes (sent, replied, meetings, closed) through the prospect engine's write module, and `approvals.csv` keeps its own rule.
+Engine skills run only in a Claude Code session opened in this repository, which is where `.claude/skills/` and `WORKSPACE_DIR` load. A session opened on the workspace reads it, corrects facts and records approvals (`approvals.csv` keeps its own rule). Owner-reported outcomes (sent, replied, meetings, closed) are recorded from an engine session by the prospect-engine skill, through its write module.
 
 ## Workspace and lanes
 
