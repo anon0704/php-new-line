@@ -28,7 +28,7 @@ Keep these separate, because each answers a different question for a later stage
 
 ## Sources and history
 
-- Mark sources accurately as searched-not-found, not queried, or access blocked, with coverage and gaps.
+- Mark every source in the step-2 source order, and each key-person check, as run (found / searched-not-found) or skipped, with the reason for any skip (access blocked, out of policy, not applicable). "Not queried" with no reason is not allowed, because the next run cannot tell a deliberate skip from an oversight.
 - Date any historical snapshot. Routing notes and handoffs point to contacts.md.
 
 ## Example row (illustrative, no real data)
