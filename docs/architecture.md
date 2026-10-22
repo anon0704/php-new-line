@@ -8,13 +8,9 @@
 ## Runtime flow
 
 ```
-job portals ──> [3] collect & rank prospects ──> prospect folder in the lane
-                                                   │
-                         ┌─────────────────────────┤
-                         v                         v
-              [2] contact discovery      [1] collateral preparation
-                  (contacts.md)              (selling case, drafts, PDF, image)
-                         └────────────┬────────────┘
+lane's lead source ──> [3] collect & rank prospects ──> prospect folder in the lane
+                         [2] contact discovery and [1] collateral preparation
+                                work from that folder
                                       v
                          human approval of each send
                                       v
@@ -23,18 +19,18 @@ job portals ──> [3] collect & rank prospects ──> prospect folder in the 
                          human handles replies ([6] later)
 ```
 
-Component 5 is one top-level skill that runs this chain for a prospect or a batch, stopping at the approval point.
+[5] runs this chain for a prospect or a batch, stopping at the approval point. The order of [2] and [1], and the form of [5], are delivery decisions in [plans/engine-implementation-plan.md](plans/engine-implementation-plan.md).
 
 ## Handoffs
 
 | From → to | What is handed over |
 |---|---|
-| 3 → 1, 2 | One prospect folder: exact company identity, domain/UEN where found, the job ad and source evidence |
+| 3 → 1, 2 | One prospect folder: exact company identity, domain/UEN where found, the lead-source evidence (for example the job ad) |
 | 2 → 4 | `contacts.md`: each route with provenance, published/inferred label, role and channel readiness |
-| 1 → 4 | Approved files plus intended recipient and channel |
+| 1 → 4 | Approved files in final sendable form, with no bracket placeholders such as `[Name]`, plus intended recipient and channel |
 | 4 → human | Send record: what went, to whom, when, result or error |
 
-The full priorities, acceptance and limits are in [plans/engine-implementation-plan.md](plans/engine-implementation-plan.md).
+Build state, order and acceptance are in the plan above, not here.
 
 ## Where the rules come from
 

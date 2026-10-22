@@ -27,20 +27,19 @@ Every component is first built as a version 1 and is not optimised. Each compone
 | 5. Integration, wrapper and production release | Deferred until components 1–4 are acceptable, as the operator requested | Choose script/skill/Markdown/controller form and host; connect handoffs, test representative end-to-end cases and failure recovery, review release, then deploy to a named environment | Define minimal inputs/outputs now; defer detailed controller/scheduling choices. Production needs a named host and release target |
 | 6. Responses and second contact onward | Optional later expansion | Scope only when commissioned, based on actual responses and handling needs | Human response ownership before component 4 sending is required operationally; it does not require building component 6 first |
 
-## Minimal component handoffs
+## Flow and handoffs
 
-- Identification → contact/collateral work: exact legal/company identity, domain/UEN where found, prospect folder and actual job/source evidence; avoid ambiguous cross-company records.
-- Contact work → later use: consolidated contacts.md with provenance, role/entity, technical uncertainty, coverage and channel readiness; no automatic selection or sending implied.
-- Collateral work → deployment: existing approved files and current intended recipient/channel/owner approval. The selling case lives in the prospect folder; message rules in `rules/messaging.md`.
-- Collateral packs → send: no bracket placeholders (`[Name]`, `[day]`) remain. Today collateral-prep runs before contact discovery, so packs still carry them. When the components are chained under component 5 in the runtime direction below, the chain must remove all placeholders (fallback if the recipient is unknown: address the role or company; concrete day wording), and older packs need a one-off clean-up.
-- Every component reports completed scope and specific blocked/outstanding fields in the existing prospect workings. No universal register, new schema framework or controller is required merely to express this handoff.
+The runtime flow and the handoffs between components are in [../architecture.md](../architecture.md). Decisions still open, to be settled when the components are chained under component 5:
 
-Runtime direction: identify/select a prospect → research contacts and relevant company/work context → create approved collateral → authorised deployment → human response handoff. Contact/context research can be coordinated; collateral-prep keeps its own prospect-identification step until an approved integration decision in component 5.
+- Whether collateral preparation (1) waits for contact discovery (2), or the two run independently. Until decided, collateral-prep runs first and its packs carry bracket placeholders (`[Name]`, `[day]`); the 1 → 4 handoff in the architecture requires none, so the chain must remove them (fallback if the recipient is unknown: address the role or company; concrete day wording), and older packs need a one-off clean-up.
+- The form of component 5 (script, skill, Markdown or controller) and its host.
+- Collateral-prep keeps its own prospect-identification step until component 5 is approved.
 
 ## Definition of done and evidence
 
 - Telemetry and feedback are a feature of every component build: each run collects timed phases, counts and native usage where available, and ends with a feedback handoff (bugs, inefficiencies, access problems, ideas; feedback, not instructions). Version 1 is accepted once the component works and collects these.
 - A component can be accepted as assisted v1 with named limits. It need not be a script, and it does not become scaled automation by being called an engine.
+- Every component reports completed scope and specific blocked or outstanding fields in the existing prospect workings; no universal register, schema framework or controller is needed to express this.
 - Record actual output quality and errors, useful added routes or assets, available runtime/lookup/token costs, human interventions and preserved upstream/downstream requirements.
 - Retain selected skill methods only where useful; eliminate duplicate context/reports/lookups rather than substantive prospect reasoning. No claimed savings without comparable measurements.
 - For future executable components: test real inputs, authentication expiry, timeouts, partial results, wrong identity, duplicate work, interrupted runs, output preservation and recovery appropriate to the component. Exact tests belong in its implementation work, not a mandatory platform build now.
