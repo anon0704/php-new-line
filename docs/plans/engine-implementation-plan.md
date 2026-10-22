@@ -1,7 +1,7 @@
 # Outreach engine: implementation plan
 
 Created: 17 October 2026
-Status: engineering draft prepared from Letitia’s component priorities and independent systems-architect/solutions-engineer review. The order and deferred scope are owner-directed; detailed design and release are not approved by this draft.
+Status: engineering draft prepared from the operator’s component priorities and independent systems-architect/solutions-engineer review. The order and deferred scope are operator-directed; detailed design and release are not approved by this draft.
 
 ## Purpose and boundaries
 
@@ -22,7 +22,7 @@ These are development priorities, not the order a prospect flows through the eve
 | 2. Phone, email and LinkedIn discovery | In testing. Success measure and decisions: contact-discovery-plan.md | Directory research and browser-access recommendation, then one test round using the updated skill, then owner assessment | One supplied company identity; current contacts.md output. Multi-prospect benchmark comes after the test round |
 | 3. Prospect scraping, identification and list maintenance | Not a built repeatable engine; earlier agent searches are evidence only | Scope portals, entity/ad identities, deduplication, retained job evidence, refresh/expiry and selection/ranking with measurable output | Supplies one stable prospect identity/folder plus job evidence to components 1/2. No full schema/database choice made here |
 | 4. Collateral deployment | Not implemented/tested by preparation runs | Specify authorised actions per channel, sender access, intended recipient/asset, approval, duplicate-send prevention, outcome/error record and a workable manual fallback | Consumes route readiness and approved collateral. No send authorised by this plan; name human owner for replies before sending, without commissioning response automation |
-| 5. Integration, wrapper and production release | Deferred until components 1–4 are acceptable, as Letitia requested | Choose script/skill/Markdown/controller form and host; connect handoffs, test representative end-to-end cases and failure recovery, review release, then deploy to a named environment | Define minimal inputs/outputs now; defer detailed controller/scheduling choices. Production needs a named host and release target |
+| 5. Integration, wrapper and production release | Deferred until components 1–4 are acceptable, as the operator requested | Choose script/skill/Markdown/controller form and host; connect handoffs, test representative end-to-end cases and failure recovery, review release, then deploy to a named environment | Define minimal inputs/outputs now; defer detailed controller/scheduling choices. Production needs a named host and release target |
 | 6. Responses and second contact onward | Optional later expansion | Scope only when commissioned, based on actual responses and handling needs | Human response ownership before component4 sending is required operationally; it does not require building component6 first |
 
 ## Minimal component handoffs

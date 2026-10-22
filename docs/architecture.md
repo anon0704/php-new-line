@@ -62,10 +62,10 @@ These decide any structure question. Sources and evidence: [research/engine-stru
 |---|---|---|---|
 | Single Source of Truth | Each fact lives in one place; everywhere else cites it. | Shared rules in `rules/`, lane rules in `lane.md`, engine method in the skills; never copied. | Data-management practice |
 | Information Hiding | Put each decision likely to change behind one boundary. | A lane's source, target and angle live in its `lane.md`; changing one touches nothing else. | Parnas 1972 |
-| Near-Decomposability | Parts interact strongly inside, weakly across. | The engine and a workspace meet only at `WORKSPACE_DIR`. | Simon 1962 |
+| Near-Decomposability | Parts interact strongly inside, weakly across. | The engine meets a business only at its per-machine settings `WORKSPACE_DIR` and `BRAND_DIR`. | Simon 1962 |
 | Variability as Configuration, not Clone-and-Own | Variants are settings of one shared system, never copies of it. | A lane is settings plus a source; the engine stages are never copied per lane. | Product-line engineering; Dubinsky et al. 2013 |
 | Uses Hierarchy (Acyclic Dependencies) | Dependencies point one way, with no cycles. | Engine skills read `lane.md` and `rules/`; `lane.md` may cite `rules/` and `evidence/`; `rules/` never cites a lane. | Parnas 1979; Acyclic Dependencies Principle: R. C. Martin |
 | Navigation over Search | People find files by browsing, so keep folders shallow and predictable. | Lane folders sit at a fixed shallow path, `lanes/<lane>/`; state is a column, not a folder move. | Bergman et al. 2008, 2010 |
 | Add-only Audit Log | Record decisions as appended events, never edits. | `approvals.csv` rows are never edited or deleted. | Event sourcing practice |
-| Configuration Checked at Setup | Most deployment failures are wrong settings; check them before running. | Setup confirms `rules/` and `WORKSPACE_DIR` before any run. | Yin et al. 2011 |
-| Replace, Don't Stack | A changed rule replaces the old text; no overrides or history in rules. | A changed rule replaces the old text, with no override layers. Dated decision-history rows record past decisions and are not rules. | House rule (Letitia) |
+| Configuration Checked at Setup | Most deployment failures are wrong settings; check them before running. | Setup confirms `rules/`, `WORKSPACE_DIR` and `BRAND_DIR` before any run. | Yin et al. 2011 |
+| Replace, Don't Stack | A changed rule replaces the old text; no overrides or history in rules. | A changed rule replaces the old text, with no override layers. Dated decision-history rows record past decisions and are not rules. | House rule (the operator) |
