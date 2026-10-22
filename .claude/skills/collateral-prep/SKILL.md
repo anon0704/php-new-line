@@ -18,7 +18,8 @@ Check that this session runs in the engine repository and `WORKSPACE_DIR` is set
 - `rules/business-model.md`: audience, service, strategy, accounting/automation capability and service boundaries.
 - `rules/sales-plan.md`: prospecting priorities, required company/contact research, operational responsibilities and measures.
 - `rules/messaging.md`: persuasion method, complete selling case, per-item input/brief requirements, channel/output scope and media requirements.
-- The approved PHP brand guidance named in `rules/messaging.md`: visual production inputs.
+- The business's brand guide, found at `BRAND_DIR`: visual production inputs. If `BRAND_DIR` is not set, stop and say to set it (see `docs/setup.md`).
+- The sender settings `SENDER_NAME`, `SENDER_TITLE`, `SENDER_EMAIL` and `SENDER_MOBILE`: the signature on materials, in the format in `rules/messaging.md` (Sender details on materials). If any is not set, stop and say to set it (see `docs/setup.md`).
 - Existing records in `lanes/<lane>/prospects/` and `lanes/<lane>/prospects.csv`: deduplication, actual company and lead-source evidence, interaction history and any prior work on the selected company.
 
 These linked sources own their subjects. This skill supplies the task sequence, not a second copy of their policies. Select research/evidence for the actual claim or creative question; do not blanket-load old drafts or handoffs as instructions.

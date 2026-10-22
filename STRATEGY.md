@@ -17,7 +17,7 @@ An agent-assisted pipeline that does the per-prospect research and writing well,
 
 ## Users
 
-**Primary:** Letitia (Marleti, business development) - she is hiring the engine to turn a job ad into a researched, ready-to-approve outreach pack fast enough to hit PHP's meeting targets.
+**Primary:** The user (business development) is hiring the engine to turn a job ad into a researched, ready-to-approve outreach pack fast enough to hit PHP's meeting targets.
 
 **Secondary:** PHP's IT team - they are hiring it to understand, host, maintain and eventually run PHP's outreach themselves.
 

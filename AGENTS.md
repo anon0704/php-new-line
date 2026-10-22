@@ -4,11 +4,11 @@ Shared rules for every agent come from the user-level AGENTS.md deployed from `a
 
 - **Purpose:** the PHP Outreach Engine: skills and scripts that prepare researched, reviewed outreach for PHP's accounting service for local owner-led businesses. Shared with PHP's IT team.
 - **Repository kind:** project (see "Repository kinds" in the shared rules).
-- **Owning organisation:** PHP (Paul Hype Page), using PHP's own brand. Built and run by Letitia (Marleti) for PHP.
+- **Owning organisation:** PHP (Paul Hype Page), using PHP's own brand. Built and run for PHP by its sales and marketing provider.
 - **Canonical remote:** https://github.com/anon0704/php-new-line (private)
 - **Test command:** none yet; scripts gain tests as components are built. Run the local gate (`Invoke-LocalCI.ps1`) before every push.
 - **Repository-specific constraints:**
-  - Two homes. The engine (skills, scripts, plans, docs) lives in this repo. Each business has one Drive workspace holding its `rules/`, `collateral/`, `lanes/`, `evidence/` and `working/`. Every workspace path resolves from `WORKSPACE_DIR`, set per user machine in the uncommitted `.claude/settings.local.json`; no skill or doc hard-codes a Drive path. Cite the workspace's documents; never copy their substance here.
+  - Two homes. The engine (skills, scripts, plans, docs) lives in this repo. Each business has one project folder (any folder the user chooses) holding its `rules/`, `collateral/`, `lanes/`, `evidence/` and `working/`. Every workspace path resolves from `WORKSPACE_DIR` and the business's brand guide is found at `BRAND_DIR`, both set per user machine in the uncommitted `.claude/settings.local.json`; no skill or doc hard-codes a folder path. Cite the workspace's documents; never copy their substance here.
   - Besides its sales-session `CLAUDE.md`, the workspace holds no agent-instruction files; engine instructions live only in this repo.
   - Before any outreach, pitch or collateral work, read `rules/messaging.md` sections: Internal persuasion definitions, Mandatory persuasion method for targeted outreach, One prospect selling case before channel drafts, Inputs and creative development for each collateral, Compressed accounting-and-AI solution language, Immediate scope: first-contact outputs per prospect, and Sales posture and unnecessary qualifiers; and the running lane's `lane.md`. Pass them to downstream skills and agents.
   - Collateral is made, and a prospect pack is checked complete, only by the production method and pack check in `.claude/skills/collateral-prep/SKILL.md`.

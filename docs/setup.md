@@ -1,25 +1,34 @@
 # Setup
 
-How to set up a machine to run the engine. Nothing here sends messages, so a first run cannot contact anyone.
+How to set up a machine to run the engine. Nothing in setup sends messages.
 
-## Setting up a machine
+Before you start, you have this repository cloned, a copy of the business's project folder (kept wherever you like), Claude Code, and Python 3.11+.
 
-You need access to this repository and to the business's Drive workspace, Google Drive for desktop (so the workspace is a local path), Claude Code, and Python 3.11+.
-
-The workspace is one Drive folder shared with you. Install Google Drive for desktop, then in Google Drive add a shortcut to the shared folder in My Drive so it syncs. Its local path is then `<drive letter>:\My Drive\<folder name>`; the drive letter and folder path differ by machine, and that path is what step 3 records.
-
-1. **Check the workspace's `rules/`.** It must hold approved `business-model.md`, `sales-plan.md` and `messaging.md`. If any is missing or unapproved, stop: the engine does not run for that business until Letitia approves them.
-2. **Clone:** `gh repo clone anon0704/php-new-line`.
-3. **Set `WORKSPACE_DIR`** in `.claude/settings.local.json` in the clone (it is not committed):
+0. **Check the project folder's `rules/`.** It must hold approved `business-model.md`, `sales-plan.md` and `messaging.md`. A business without them first completes the business-planning stages in the "Workflow for future sessions" table of its `rules/business-model.md`.
+1. **Create `.claude/settings.local.json`** in the clone (it is not committed):
 
    ```json
    {
-     "env": { "WORKSPACE_DIR": "<local path to the business workspace>" },
-     "permissions": { "additionalDirectories": ["<local path to the business workspace>"] }
+     "env": {
+       "WORKSPACE_DIR": "<path to the project folder>",
+       "BRAND_DIR": "<path to the folder holding the brand guide>",
+       "SENDER_NAME": "<full name>",
+       "SENDER_TITLE": "<title and business>",
+       "SENDER_EMAIL": "<email address>",
+       "SENDER_MOBILE": "<mobile number>"
+     },
+     "permissions": {
+       "additionalDirectories": ["<WORKSPACE_DIR path>", "<BRAND_DIR path>"]
+     }
    }
    ```
 
-4. **Install the external skills** the engine invokes, following each publisher's own instructions.
+   - `WORKSPACE_DIR`: the business's project folder.
+   - `BRAND_DIR`: the folder holding the business's brand guide.
+   - `SENDER_*`: the person who signs outreach from this machine.
+   - `additionalDirectories`: lets Claude Code read both folders.
+
+2. **Install the external skills** the engine invokes, following each publisher's instructions.
 
    | Skill | Where to find it |
    |---|---|
@@ -28,10 +37,6 @@ The workspace is one Drive folder shared with you. Install Google Drive for desk
    | `anthropic-skills:deep-research` | built into Claude Code; confirm it appears in the skill list |
    | `prospecting` | a marketing skill pack; its original publisher is not yet known |
 
-5. **Test run, sends nothing.** Open Claude Code in the clone and ask it to run the `collateral-prep` skill on a test prospect. Compare with a finished pack in the workspace's `lanes/job-portals/prospects/`. Every engine run starts here, in the clone; a session opened on the workspace cannot load the engine skills or `WORKSPACE_DIR`.
+## Using the engine
 
-Optional: `python -I scripts/sources/job-portals/pull_mcf.py <data_dir>` then `analyse.py <data_dir>` reproduces the job-ad counts in the workspace's `evidence/job-ad-data/`.
-
-## Reviewing and approving from the workspace
-
-Anyone with access to the workspace can open Claude Code on it to read prospect files, correct facts and record approvals; its `CLAUDE.md` says how. Engine runs start in the repo (step 5).
+Start every engine session by opening Claude Code in the repository clone; it reads the project folder through the settings above. Anyone may also open Claude Code on the project folder to read files, correct facts and record approvals; the folder's `CLAUDE.md` says how.
