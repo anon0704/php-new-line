@@ -2,7 +2,7 @@
 
 An agent-assisted outreach system for Paul Hype Page's accounting service for local Singapore owner-led businesses. It turns a lead from a lane's lead source into a researched prospect, its contact routes and a reviewed first-contact pack, ready for a human to approve and send.
 
-**Status: work in progress.** Component 1 is at version 2 and component 2 at version 1. Nothing here sends anything automatically.
+**Status: work in progress.** Nothing here sends anything automatically.
 
 | # | Component | Form | Status |
 |---|---|---|---|

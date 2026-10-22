@@ -9,6 +9,7 @@
 
 ```
 lane's lead source ──> [3] collect & rank prospects ──> prospect folder in the lane
+                                      v
                          [2] contact discovery and [1] collateral preparation
                                 work from that folder
                                       v
