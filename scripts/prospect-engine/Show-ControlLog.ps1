@@ -18,7 +18,7 @@ $reg = @(Read-Register $LaneDir)
 $log = @(Get-StatusLog $LaneDir)
 
 function Get-Ever([string]$Status) { @($log | Where-Object to -EQ $Status | ForEach-Object key | Select-Object -Unique).Count }
-$stages = 'found', 'qualified', 'selected', 'pack-ready', 'approved', 'sent', 'replied', 'meeting-booked', 'meeting-held'
+$stages = Get-MainPath
 $ever = [ordered]@{}; foreach ($s in $stages) { $ever[$s] = Get-Ever $s }
 $positive = @($log | Where-Object { $_.to -eq 'replied' -and $_.positive -eq 'yes' } | ForEach-Object key | Select-Object -Unique)
 $negative = @($log | Where-Object { $_.to -eq 'replied' -and $_.positive -eq 'no' } | ForEach-Object key | Select-Object -Unique)
@@ -53,9 +53,9 @@ $lines += @('', '| Measure | Value |', '|---|---|',
     "| Meetings held | $held |",
     "| Open pool (not yet sent) | $open |",
     "| Send pace per day | $([Math]::Round($pace, 2)) ($paceNote) |",
-    "| Open pool contacted by | $poolDone |",
+    "| Open pool contacted by | $poolDone (from $paceNote pace) |",
     "| Sent-to-held rate | $(if ($null -ne $rate) { [Math]::Round($rate, 3) } else { '-' }) ($rateNote) |",
-    "| Projected meetings held by $($Deadline.ToString('yyyy-MM-dd')) | $(if ($null -ne $projected) { $projected } else { '-' }) |",
+    "| Projected meetings held by $($Deadline.ToString('yyyy-MM-dd')) | $(if ($null -ne $projected) { "$projected (pace $paceNote; rate $rateNote)" } else { '-' }) |",
     "| Lane meeting target | $($settings.meeting_target) |")
 Set-Content (Join-Path $LaneDir 'control-log.md') -Encoding utf8 -Value $lines
 [pscustomobject]@{ Ever = $ever; Positive = $positive.Count; Booked = $booked; Held = $held; Open = $open; Pace = $pace; PaceNote = $paceNote; Rate = $rate; RateNote = $rateNote; Projected = $projected; PoolDone = $poolDone; Target = $settings.meeting_target }

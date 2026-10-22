@@ -52,5 +52,21 @@ Save-MycareersfutureRaw -LaneDir $lane -Settings $settings -Caller $caller -Paus
 Assert-Equal 2 @(Get-Evidence $lane).Count 'a new ad ID for a known company is a new signal'
 Assert-Equal 1 @(Read-Register $lane).Count 'reposting does not add a second row'
 
+# A recruiter ad that names its employer belongs to the employer.
+$agencyAd = New-Ad 'ad-4' 'EXAMPLE RECRUITERS PTE. LTD.' 'T00TEST6F' $true '2026-10-21'
+$agencyAd.hiringCompany = [pscustomobject]@{ name = 'EXAMPLE TRADING PTE. LTD.'; uen = 'T00TEST5E' }
+$ads = @($agencyAd)
+Remove-Item (Join-Path $lane 'raw/mcf/*') -Force
+$caller = { param($u) [pscustomobject]@{ results = $ads } }
+Save-MycareersfutureRaw -LaneDir $lane -Settings $settings -Caller $caller -PauseSeconds 0 | Out-Null
+& $refresh -LaneDir $lane -AcraCache $cache -NoDownload | Out-Null
+Assert-Equal 1 @(Read-Register $lane).Count 'recruiter with a named employer adds no recruiter row'
+Assert-Equal 3 @(Get-Evidence $lane 'UEN:T00TEST5E').Count 'the ad counts for the hiring employer'
+
+# The runner names the employer of the earlier agency-only ad; the next refresh picks it up.
+Resolve-UnresolvedAd $lane 'mcf|ad-2' 'UEN:T00TEST5E'
+& $refresh -LaneDir $lane -AcraCache $cache -NoDownload | Out-Null
+Assert-Equal 4 @(Get-Evidence $lane 'UEN:T00TEST5E').Count 'a named ad becomes evidence for that employer'
+
 Remove-Item -Recurse -Force $lane
 Complete-Test

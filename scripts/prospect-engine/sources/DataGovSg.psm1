@@ -12,7 +12,7 @@ function Invoke-DataGovCall {
         try { return & $Caller $Uri }
         catch {
             $code = $_.Exception.Response.StatusCode.value__
-            if ($code -ne 429 -or $i -eq $Tries) { throw }
+            if (-not ($code -eq 429 -or $code -ge 500) -or $i -eq $Tries) { throw }
             Start-Sleep -Seconds ($PauseSeconds * $i)
         }
     }

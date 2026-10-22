@@ -24,21 +24,20 @@ $collector = Get-ChildItem (Join-Path $here 'sources') -Filter '*.psm1' | Where-
 if (-not $collector) { throw "No collector '$($settings.collector)' in $here/sources." }
 Import-Module $collector.FullName -Force
 
-if (-not $NoDownload) {
-    Import-Module (Join-Path $here 'sources/DataGovSg.psm1') -Force
-    $collectorDownload = Get-Command "Save-$($settings.collector)Raw" -ErrorAction SilentlyContinue
-    if ($collectorDownload) { & $collectorDownload -LaneDir $LaneDir -Settings $settings }
-    else {
-        foreach ($entry in $settings.sources) {
-            $name, $id = $entry -split '=', 2
-            Save-DataGovDataset -DatasetId $id.Trim() -DatasetName $name.Trim() -OutDir (Join-Path $LaneDir "raw/$($name.Trim())") | Out-Null
-        }
-    }
-}
+if (-not $NoDownload) { & (Get-Command "Save-$($settings.collector)Raw") -LaneDir $LaneDir -Settings $settings }
 
 $acra = Import-AcraIndex $AcraCache
 $evidence = @(& (Get-Command "Get-$($settings.collector)Evidence") -LaneDir $LaneDir -Settings $settings)
 $seenIds = @{}; foreach ($e in Get-Evidence $LaneDir) { $seenIds[$e.record_id] = $true }
+$merged = Get-MergedInto $LaneDir
+# Ads whose employer the runner has named come back in as evidence for that company.
+foreach ($ad in Get-Content -ErrorAction SilentlyContinue -LiteralPath (Get-LaneFiles $LaneDir).Unresolved | ConvertFrom-Csv | Where-Object resolved_key) {
+    if ($seenIds.ContainsKey($ad.record_id)) { continue }
+    $isUen = $ad.resolved_key -like 'UEN:*'
+    $uenPart = if ($isUen) { $ad.resolved_key.Substring(4) } else { '' }
+    $namePart = if ($isUen) { $acra.ByUen[$uenPart] } else { $ad.resolved_key.Substring(5) }
+    $evidence += [pscustomobject]@{ uen = $uenPart; name = $namePart; source = 'named-by-runner'; record_id = $ad.record_id; phone = ''; website = ''; grade = ''; detail = $ad.title; posted_by = $ad.posted_by; captured = $ad.captured; licence = '' }
+}
 $counts = @{ records = $evidence.Count; added = 0; new_signals = 0; unresolved = 0 }
 $newSignalKeys = @{}
 
@@ -51,15 +50,22 @@ foreach ($e in $evidence) {
     }
     $uen = $e.uen
     if (-not $uen) { $found = @(Find-AcraUen $acra $e.name); if ($found.Count -eq 1) { $uen = $found[0] } }
-    $key = if ($uen) { "UEN:$uen" } else { 'NAME:' + (ConvertTo-CleanName $e.name) }
+    $nameKey = 'NAME:' + (ConvertTo-CleanName $e.name)
+    $key = if ($uen) { "UEN:$uen" } else { $nameKey }
+    if ($merged.ContainsKey($key)) { $key = $merged[$key] }
     $row = Get-Company $LaneDir $key
     if (-not $row) {
         Add-Company $LaneDir @{ key = $key; uen = $uen; name = $e.name; phone = $e.phone; website = $e.website; grade = $e.grade; sources = $e.source }
         $counts.added++
     }
-    $isNew = -not $seenIds.ContainsKey($e.record_id)
+    # A company first found by name and now matched to its UEN becomes one row under the UEN.
+    if ($uen -and $nameKey -ne $key -and (Get-Company $LaneDir $nameKey)) {
+        Merge-Company $LaneDir $key $nameKey
+        $merged[$nameKey] = $key
+    }
+    $isNew = -not $seenIds.ContainsKey($e.record_id)   # a changed grade is a new record id
     $fields = @{ last_seen = (Get-Date).ToString('yyyy-MM-dd') }
-    if ($row -and $e.grade -and $e.grade -ne $row.grade) { $fields.grade = $e.grade; $isNew = $true }
+    if ($isNew -and $e.grade) { $fields.grade = $e.grade }
     if ($e.phone -and -not ($row -and $row.phone)) { $fields.phone = $e.phone }
     if ($e.website -and -not ($row -and $row.website)) { $fields.website = $e.website }
     if ($isNew) {

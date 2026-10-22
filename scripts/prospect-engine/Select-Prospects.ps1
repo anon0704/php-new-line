@@ -25,7 +25,10 @@ if ($Confirm) {
     foreach ($k in $Skip) { Set-ProspectStatus $LaneDir $k 'qualified' -Actor runner -Reason 'skipped' }
     $made = @()
     foreach ($r in Read-Register $LaneDir | Where-Object status -EQ 'selected') {
-        $slug = ($r.name.ToLowerInvariant() -replace '\b(pte|ltd|private|limited)\b', '' -replace '[^a-z0-9]+', '-').Trim('-')
+        # The key makes the folder name unique even when two companies share a name.
+        $namePart = ("$($r.name)".ToLowerInvariant() -replace '\b(pte|ltd|private|limited)\b', '' -replace '[^a-z0-9]+', '-').Trim('-')
+        $keyPart = ($r.key.Substring($r.key.IndexOf(':') + 1).ToLowerInvariant() -replace '[^a-z0-9]+', '-').Trim('-')
+        $slug = if ($r.uen) { "$namePart-$keyPart".Trim('-') } elseif ($namePart) { $namePart } else { $keyPart }
         $dir = Join-Path $LaneDir "prospects/$slug"
         if (Test-Path $dir) { continue }
         New-Item -ItemType Directory -Force $dir | Out-Null
@@ -54,7 +57,7 @@ function Get-Points($r) {
             'datasets' { @($r.sources -split ';' | Where-Object { $_ }).Count }
             'grade' { $i = $grades.IndexOf($r.grade); if ($i -ge 0) { $grades.Count - $i } else { 0 } }
             'repeat' { $ev.Count }
-            'open_days' { $first = $ev | Sort-Object captured | Select-Object -First 1; if ($first) { ((Get-Date) - [datetime]$first.captured).Days } else { 0 } }
+            'open_days' { $d = [datetime]::MinValue; $first = $ev | Where-Object { [datetime]::TryParse($_.captured, [ref]$d) } | Sort-Object captured | Select-Object -First 1; if ($first) { ((Get-Date) - [datetime]$first.captured).Days } else { 0 } }
             default { 0 }
         }
     }

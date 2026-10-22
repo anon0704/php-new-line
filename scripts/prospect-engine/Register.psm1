@@ -40,8 +40,9 @@ function Complete-RegisterBatch {
     $b = $script:Batch
     if (-not $b) { return }
     $script:Batch = $null
-    if ($b.Dirty) { Write-RegisterFile $b.Lane $b.Rows }
+    # Add-only files first (safe to replay), then the register swap last.
     foreach ($p in $b.Appends.Keys) { $b.Appends[$p] | Export-Csv -LiteralPath $p -Append -NoTypeInformation -Encoding utf8 }
+    if ($b.Dirty) { Write-RegisterFile $b.Lane $b.Rows }
 }
 
 function Stop-RegisterBatch {
@@ -74,9 +75,12 @@ function Add-Row([string]$Path, [pscustomobject]$Row) {
 }
 
 function Write-RegisterFile([string]$LaneDir, $Rows) {
+    # Written to a temporary file and swapped in, so an interrupted run never leaves half a register.
     $path = (Get-LaneFiles $LaneDir).Register
-    if (-not $Rows -or $Rows.Count -eq 0) { Set-Content -LiteralPath $path -Value ('"' + ($script:RegisterColumns -join '","') + '"') -Encoding utf8; return }
-    $Rows | Select-Object $script:RegisterColumns | Export-Csv -LiteralPath $path -NoTypeInformation -Encoding utf8
+    $tmp = "$path.tmp"
+    if (-not $Rows -or $Rows.Count -eq 0) { Set-Content -LiteralPath $tmp -Value ('"' + ($script:RegisterColumns -join '","') + '"') -Encoding utf8 }
+    else { $Rows | Select-Object $script:RegisterColumns | Export-Csv -LiteralPath $tmp -NoTypeInformation -Encoding utf8 }
+    Move-Item -LiteralPath $tmp -Destination $path -Force
 }
 
 function Read-Register {
@@ -176,6 +180,8 @@ function Merge-Company {
         $keep.sources = (@($keep.sources -split ';') + @($drop.sources -split ';') | Where-Object { $_ } | Select-Object -Unique) -join ';'
         foreach ($f in 'uen', 'phone', 'website', 'grade') { if (-not $keep.$f) { $keep.$f = $drop.$f } }
         [void]$script:Batch.Rows.Remove($drop); $script:Batch.Index.Remove($DropKey); $script:Batch.Dirty = $true
+        # The dropped key now points at the kept one, so its evidence follows and a refresh never re-adds it.
+        Add-Row (Get-LaneFiles $LaneDir).Matches ([pscustomobject]@{ time = (Get-Date).ToString('s'); key_a = $DropKey; key_b = $KeepKey; answer = 'merged' })
         Add-Row (Get-LaneFiles $LaneDir).Log ([pscustomobject]@{ time = (Get-Date).ToString('s'); key = $KeepKey; from = "merged:$DropKey"; to = $keep.status; actor = $Actor; reason = 'merge'; positive = '' })
     }
 }
@@ -185,10 +191,22 @@ function Add-Evidence {
     Add-Row (Get-LaneFiles $LaneDir).Evidence $Evidence
 }
 
+function Get-MergedInto {
+    # Map of merged-away key -> surviving key, following chains of merges.
+    param([Parameter(Mandatory)][string]$LaneDir)
+    $map = @{}
+    foreach ($m in Read-Rows (Get-LaneFiles $LaneDir).Matches | Where-Object answer -EQ 'merged') { $map[$m.key_a] = $m.key_b }
+    foreach ($k in @($map.Keys)) { $seen = @{}; $t = $map[$k]; while ($map.ContainsKey($t) -and -not $seen[$t]) { $seen[$t] = $true; $t = $map[$t] }; $map[$k] = $t }
+    $map
+}
+
 function Get-Evidence {
+    # Evidence is stored under the key it was found with; merged keys count for the surviving company.
     param([Parameter(Mandatory)][string]$LaneDir, [string]$Key)
     $rows = Read-Rows (Get-LaneFiles $LaneDir).Evidence
-    if ($Key) { @($rows | Where-Object key -EQ $Key) } else { $rows }
+    if (-not $Key) { return $rows }
+    $merged = Get-MergedInto $LaneDir
+    @($rows | Where-Object { $_.key -eq $Key -or $merged[$_.key] -eq $Key })
 }
 
 function Get-StatusLog {
@@ -229,4 +247,4 @@ function Resolve-UnresolvedAd {
     Add-Row (Get-LaneFiles $LaneDir).Unresolved $copy
 }
 
-Export-ModuleMember -Function Get-LaneFiles, Start-RegisterBatch, Complete-RegisterBatch, Stop-RegisterBatch, Read-Register, Get-Company, Get-MainPath, Test-StatusMove, Set-ProspectStatus, Add-Company, Update-Company, Merge-Company, Add-Evidence, Get-Evidence, Get-StatusLog, Add-MatchAnswer, Get-MatchAnswer, Add-UnresolvedAd, Get-UnresolvedAd, Resolve-UnresolvedAd
+Export-ModuleMember -Function Get-MergedInto, Get-LaneFiles, Start-RegisterBatch, Complete-RegisterBatch, Stop-RegisterBatch, Read-Register, Get-Company, Get-MainPath, Test-StatusMove, Set-ProspectStatus, Add-Company, Update-Company, Merge-Company, Add-Evidence, Get-Evidence, Get-StatusLog, Add-MatchAnswer, Get-MatchAnswer, Add-UnresolvedAd, Get-UnresolvedAd, Resolve-UnresolvedAd

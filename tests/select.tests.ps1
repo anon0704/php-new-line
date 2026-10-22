@@ -27,12 +27,23 @@ Assert-True ((Read-Register $lane | Where-Object key -EQ 'T2').rank_reason -like
 & $select -LaneDir $lane -Confirm -Skip 'T3' | Out-Null
 $reg = Read-Register $lane
 Assert-Equal 'qualified' ($reg | Where-Object key -EQ 'T3').status 'skipped pick returns to qualified'
-Assert-True (Test-Path (Join-Path $lane 'prospects/t2/identity.md')) 'folder created for a kept pick'
-Assert-True (-not (Test-Path (Join-Path $lane 'prospects/t3'))) 'no folder for a skipped pick'
+Assert-True (Test-Path (Join-Path $lane 'prospects/t2-t2/identity.md')) 'folder created for a kept pick'
+Assert-True (-not (Test-Path (Join-Path $lane 'prospects/t3-t3'))) 'no folder for a skipped pick'
 
 $r = & $select -LaneDir $lane -NoWebsiteKeys 'T4'
 Assert-Equal 'no website' (Read-Register $lane | Where-Object key -EQ 'T4').reasons 'no website found is recorded'
 Assert-Equal 'T1' ($r.Picked -join ',') 'skipped company sorts behind the rest'
 
-Remove-Item -Recurse -Force $lane
+# Two companies with the same name each get their own folder.
+$twin = New-TestLane
+Set-Content (Join-Path $twin 'lane.md') -Encoding utf8 -Value (Get-Content (Join-Path $lane 'lane.md'))
+foreach ($u in 'T8', 'T9') {
+    Add-Company $twin @{ key = "UEN:$u"; uen = $u; name = 'SAME NAME PTE. LTD.'; sources = 'bca'; website = 'same.invalid' }
+    Set-ProspectStatus $twin "UEN:$u" 'qualified' -Actor engine
+}
+& $select -LaneDir $twin | Out-Null
+$made = (& $select -LaneDir $twin -Confirm).Folders
+Assert-Equal 2 @($made).Count 'companies sharing a name get separate folders'
+
+Remove-Item -Recurse -Force $lane, $twin
 Complete-Test

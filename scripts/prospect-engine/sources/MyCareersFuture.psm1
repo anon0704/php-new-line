@@ -3,6 +3,7 @@
 # an evidence row. The company is the hiring employer; an ad posted by an
 # agency without a named employer has no company and becomes unresolved.
 
+Import-Module (Join-Path $PSScriptRoot 'DataGovSg.psm1') -Force   # for Invoke-DataGovCall
 $script:Api = 'https://api.mycareersfuture.gov.sg/v2/jobs'
 $script:Headers = @{ 'User-Agent' = 'php-prospect-engine' }
 
@@ -10,7 +11,7 @@ function Save-MycareersfutureRaw {
     param(
         [Parameter(Mandatory)][string]$LaneDir,
         [Parameter(Mandatory)]$Settings,
-        [scriptblock]$Caller = { param($u) Invoke-RestMethod -Uri $u -Headers $script:Headers -TimeoutSec 60 },
+        [scriptblock]$Caller = { param($u) Invoke-DataGovCall $u { param($x) Invoke-RestMethod -Uri $x -Headers $script:Headers -TimeoutSec 60 } 5 }, # retries 429 and server errors
         [int]$PauseSeconds = 2,
         [int]$MaxPages = 5
     )
@@ -29,7 +30,9 @@ function Save-MycareersfutureRaw {
             if ($res.Count -lt 100) { break }
         }
     }
-    ConvertTo-Json -InputObject @($jobs.Values) -Depth 12 | Set-Content -LiteralPath $path -Encoding utf8
+    # Written whole and then renamed, so a failed run leaves no file and can be retried the same day.
+    ConvertTo-Json -InputObject @($jobs.Values) -Depth 12 | Set-Content -LiteralPath "$path.tmp" -Encoding utf8
+    Move-Item -LiteralPath "$path.tmp" -Destination $path -Force
     $path
 }
 

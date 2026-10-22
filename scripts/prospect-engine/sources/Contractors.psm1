@@ -26,6 +26,16 @@ function Get-Field($Row, [string[]]$Columns) {
     ''
 }
 
+function Save-ContractorsRaw {
+    # Downloads each data.gov.sg dataset named in the lane's sources (name=dataset id).
+    param([Parameter(Mandatory)][string]$LaneDir, [Parameter(Mandatory)]$Settings)
+    Import-Module (Join-Path $PSScriptRoot 'DataGovSg.psm1') -Force
+    foreach ($entry in $Settings.sources) {
+        $name, $id = $entry -split '=', 2
+        Save-DataGovDataset -DatasetId $id.Trim() -DatasetName $name.Trim() -OutDir (Join-Path $LaneDir "raw/$($name.Trim())") | Out-Null
+    }
+}
+
 function Get-ContractorsEvidence {
     # One evidence row per dataset record, from the newest raw file of each source.
     param([Parameter(Mandatory)][string]$LaneDir, [Parameter(Mandatory)]$Settings)
@@ -45,7 +55,7 @@ function Get-ContractorsEvidence {
                 uen       = $f.uen.ToUpperInvariant()
                 name      = $f.name
                 source    = $source
-                record_id = "$source|$($f.uen)|$($f.name)|$($f.detail)"
+                record_id = "$source|$($f.uen)|$($f.name)|$($f.detail)|$($f.grade)"
                 phone     = ($f.phone -replace '\s', '')
                 website   = if ($f.website) { $f.website } elseif ($f.email -match '@([\w.-]+)$' -and $Matches[1] -notmatch '^(gmail|yahoo|hotmail|outlook|live|singnet|icloud)\.') { $Matches[1] } else { '' }
                 grade     = $f.grade
@@ -57,4 +67,4 @@ function Get-ContractorsEvidence {
     }
 }
 
-Export-ModuleMember -Function Get-ContractorsEvidence
+Export-ModuleMember -Function Save-ContractorsRaw, Get-ContractorsEvidence
