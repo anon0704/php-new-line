@@ -19,7 +19,7 @@ lane's lead source ──> [3] collect & rank prospects ──> prospect folder 
                          human handles replies ([6] later)
 ```
 
-[5] runs this chain for a prospect or a batch, stopping at the approval point. The order of [2] and [1], and the form of [5], are delivery decisions in [plans/engine-implementation-plan.md](plans/engine-implementation-plan.md).
+[5] runs this chain for a prospect or a batch, stopping at the approval point. The order of [2] and [1], whether [1] keeps its own prospect identification, and the form of [5] are delivery decisions in [plans/engine-implementation-plan.md](plans/engine-implementation-plan.md).
 
 ## Handoffs
 
