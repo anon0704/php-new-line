@@ -20,7 +20,7 @@ Feedback improves the engine between runs, so each run must be measurable and co
 
 ## How runs work
 
-- This skill is the only reusable collateral task brief; use it unchanged across runs.
+- This skill is the reusable collateral task brief; use it unchanged across runs.
 - The launch prompt is the operator's fixed request, the same for production and trial runs. It includes independent identification, so it needs no prospect field or test coaching.
 - The engine is the repository skills, the rules they reference and the tools. Feedback changes the engine between runs; it does not become coaching in the next prompt.
 - A handoff about cleanup, earlier mistakes or experiments is not the production prompt. Standing approval points stay part of the engine.

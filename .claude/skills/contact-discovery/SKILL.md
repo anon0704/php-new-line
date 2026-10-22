@@ -20,7 +20,7 @@ Work in the lane's folder, `<WORKSPACE_DIR>/lanes/<lane>/`, resolving every work
 
 1. Check that this session runs in the engine repository and `WORKSPACE_DIR` is set. If not, stop and say to reopen Claude Code in the repo clone. Then read `AGENTS.md` in this repository.
 2. Read `rules/sales-plan.md` in the workspace: Contact research policy, Outreach compliance, and Review and records. They set the success measure, spending and tool limits, compliance rules and sending authority; follow them rather than any limit you assume.
-3. Read the lane's `lane.md`: its contact source and the open datasets it lists.
+3. Read the lane's `lane.md`: its contact source and any open datasets it names. If it names none, skip the open-dataset steps.
 4. Use `rules/business-model.md` for relevant buyer/service context without reopening strategy.
 5. Identify the prospect from the supplied company name, domain, UEN or existing folder in `lanes/<lane>/prospects/`.
    - Otherwise ask only if the company cannot be identified. If no prospect is supplied, request its identity once. Independent prospect selection is a separate component.
@@ -54,7 +54,7 @@ Alongside the company brief, run an actual reachability search in this order:
 5. Instagram and other business social pages.
 6. `tel:`/`wa.me` links and JSON-LD in site code.
 7. Own-site PDFs.
-8. The open datasets in the lane's `lane.md`.
+8. Any open datasets the lane's `lane.md` names.
 9. Company/people LinkedIn results and accessible profile Contact info.
 
 If extraction masks or omits contacts, inspect the normal visible page. Follow productive names, aliases and sources the search reveals.
@@ -90,7 +90,7 @@ If extraction masks or omits contacts, inspect the normal visible page. Follow p
 - Search each Singapore mobile found in quotes in the browser (Claude in Chrome), never through a search tool or an AI summary, in three formats: `9xxx xxxx`, `9xxxxxxx` and `+65 9xxx xxxx`.
 - Accept a hit only when the result page names a company or person and shows the number in context (catalogue and part numbers cause false hits).
 - Label it published when it is on the company's own page or a directory; inferred when it appears only on a sister site, social post or video description. Note sister sites that share the number.
-- Within the Contact research policy's spending limits, use company sites, directories and the open datasets in the lane's `lane.md` (join on UEN, company or telephone).
+- Within the Contact research policy's spending limits, use company sites, directories and any open datasets the lane's `lane.md` names (join on UEN, company or telephone).
 - RecordOwl phone pages are not an owner lookup. A number nobody publishes returns nothing; say so.
 
 ### 4. Merge into contacts.md

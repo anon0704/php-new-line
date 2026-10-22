@@ -57,7 +57,7 @@ The sales plan absorbed the full contact-discovery method, test-measurement rule
 
 ### Outstanding Questions
 
-- Deferred to Planning: whether the skill exceeds about 120 lines and needs `contact-discovery/reference/contacts-record.md`.
+- Resolved: the skill passed ~120 lines; the contacts record and readiness checklist moved to `references/contacts-record.md` and the telemetry fields to `references/telemetry.md`.
 
 ## Planning Contract
 
@@ -67,24 +67,29 @@ execution: knowledge-work
 
 - KTD1. Inventory before editing: number every sentence/bullet of `rules/sales-plan.md` from "Business-contact coverage" to the end and tag it keep / policy / compliance / skill / collateral / lane / log / delete. Governs R9.
 - KTD2. Edit destinations first, then delete from the sales plan in the same task, so no double copy survives the run. Governs R4, R5.
-- KTD3. Keep `SKILL.md` as one file unless it passes ~120 lines of method; then move the `contacts.md` record and readiness checklist to `.claude/skills/contact-discovery/reference/contacts-record.md`. Resolves the deferred question.
+- KTD3. Keep `SKILL.md` as one file unless it passes ~120 lines of method; then move the `contacts.md` record and readiness checklist to `.claude/skills/contact-discovery/references/contacts-record.md`. Resolves the deferred question.
 - KTD4. Backups of `sales-plan.md`, `lane.md` and the decision log go to `%TEMP%` before edits (Drive has no git).
 
 ### Implementation Units
 
 #### U1. Clause inventory
+- **Status:** done (inventory kept outside git, in `%TEMP%`).
 - **Goal:** tagged inventory of the moved range in `%TEMP%\sales-plan-inventory.md`. **Covers:** R9.
 
 #### U2. Rewrite destinations
+- **Status:** done; both skills later rewritten per skill-creator guidance with `references/` files.
 - **Files:** contact-discovery `SKILL.md` (+ optional reference file), collateral-prep `SKILL.md` (only missing method), `lanes/bca-contractors/lane.md`, `evidence/decision-log.md`. **Covers:** R4, R5, R6, R7.
 - **Approach:** skill Inputs read sales-plan "Contact research policy" and "Outreach compliance" plus lane.md; merge measurement into Telemetry/step 8; replace hard-coded datasets with "lane.md open datasets".
 
 #### U3. Rewrite the sales plan
+- **Status:** done (workspace, outside git).
 - **Files:** `rules/sales-plan.md`. **Covers:** R1, R2, R3, R7.
 - **Approach:** delete moved text; add the two short sections; remove Stage 7 status/closeout and dated attributions.
 
 #### U4. Repoint references
+- **Status:** done (repo here; workspace edits outside git).
 - **Files:** repo `docs/plans/*.md`, `docs/setup.md`, `docs/architecture.md`, `STRATEGY.md` (if present), collateral-prep `SKILL.md`; workspace `CLAUDE.md`, `rules/business-model.md`, `rules/messaging.md`, `evidence/dnc-b2b/README.md`. **Covers:** R8.
 
 #### U5. Verify and review loop
+- **Status:** split reviewed in three rounds, all green on 22 Oct 2026; PR review loop on anon0704/php-new-line#10 in progress.
 - **Verification:** every inventory row has a landed destination or deletion reason; grep old headings across both homes; independent reviewer(s) re-run after each fix round until no findings. **Covers:** R9, Success Criteria.

@@ -44,6 +44,6 @@ A short section, separate from collateral completion. Record only the checks tha
 - **Email:** intended mailbox/recipient, and the sender, unsubscribe and platform/legal requirements for the actual send.
 - **Calls/WhatsApp:** a suitable business phone/WhatsApp route, permission and platform requirements, and the sales plan's Outreach compliance.
 - **LinkedIn:** an identified suitable recipient and account/platform requirements.
-- **Booking:** the decision-maker and PHP-attendance terms in the sales plan's Engagement and contractual measures section. There is no blanket Marleti audit-client screening step; audit-client boundaries are in business-model.md.
+- **Booking:** the decision-maker and PHP-attendance terms in the sales plan's Engagement and contractual measures section. There is no blanket audit-client screening step; audit-client boundaries are in business-model.md.
 
 A missing recipient can stay outstanding while the draft is complete; an email or PDF does not need a WhatsApp mobile or LinkedIn recipient. Record send approval separately; preparing or approving collateral is not a send.
