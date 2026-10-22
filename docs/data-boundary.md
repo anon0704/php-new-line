@@ -7,7 +7,7 @@ The business workspace is one project folder per business, which can be any fold
 | Lives in this repo (the engine) | Lives in the business workspace |
 |---|---|
 | Skills (`.claude/skills/`) | `rules/`: approved business model, sales plan, messaging |
-| Scripts (`scripts/`, one folder per source under `scripts/sources/`) | `collateral/`: approved reusable channel templates (the brand guide is found at `BRAND_DIR`) |
+| Scripts (`scripts/`) | `collateral/`: approved reusable channel templates (the brand guide is found at `BRAND_DIR`) |
 | Engineering plans (`docs/plans/`) | `lanes/<lane>/`: `lane.md`, `prospects.csv`, `approvals.csv`, `reports/`, and every prospect folder, contact and pack |
 | README, STRATEGY, architecture, setup | `evidence/`: sources and data that rules and prospects cite, including research that names prospects or people |
 | Engine research without personal or prospect data (`docs/research/`) | `working/`: drafts awaiting approval |
