@@ -7,7 +7,7 @@ description: Keep a lane supplied with checked prospect companies and show its p
 
 One engine for every lane. Scripts in `scripts/prospect-engine/` do all collecting, matching, data entry and counting; this skill only decides which script to run and handles the two leftovers a script cannot settle. It never sends, buys or replies.
 
-Work in the lane folder, `<WORKSPACE_DIR>/lanes/<lane>/`, resolving every workspace path from `WORKSPACE_DIR`. The lane's settings are the `prospect-collection` block in its `lane.md`; if the block is missing, stop and tell the user which settings the lane needs.
+Work in the lane folder, `<WORKSPACE_DIR>/lanes/<lane>/`, resolving every workspace path from `WORKSPACE_DIR`. The lane's settings are the `prospect-collection` block in its `lane.md` (keys in the plan's "Configuring a lane" section). If the block is missing or has no `approved:` line, stop and tell the user which settings the lane needs and that the owner approves them.
 
 ## Setup (each session)
 
@@ -46,7 +46,7 @@ Import-Module ./scripts/prospect-engine/Register.psm1, ./scripts/prospect-engine
 
 **Answer a "same company?" question:** show both rows; on yes run `Merge-Company -LaneDir <lane> -KeepKey <UEN key> -DropKey <other key>` (it records the merge, so the company is never re-added); on no run `Add-MatchAnswer -LaneDir <lane> -KeyA <key> -KeyB <key> -Answer no`.
 
-**Show the control log:** read the meeting-target deadline from `rules/sales-plan.md`, then run `Show-ControlLog.ps1 -LaneDir <lane> -Deadline <date>` and show the table. Estimates are labelled; say so.
+**Show the control log:** run `Show-ControlLog.ps1 -LaneDir <lane>` (it reads the lane's `deadline`) and show the table. Estimates are labelled; say so.
 
 ## Leftover jobs (cheapest model)
 

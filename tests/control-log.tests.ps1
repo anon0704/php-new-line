@@ -8,7 +8,7 @@ $lane = New-TestLane
 $fence = '```'
 Set-Content (Join-Path $lane 'lane.md') -Encoding utf8 -Value @(
     "${fence}prospect-collection", 'collector: contractors', 'sources: bca=d_x', 'refresh_days: 30',
-    'daily_target: 5', 'meeting_target: 4', 'sent_to_held_rate: 0.05', $fence)
+    'daily_target: 5', 'meeting_target: 4', 'approved: 2026-10-23 test', 'sent_to_held_rate: 0.05', $fence)
 foreach ($k in 'A', 'B', 'C', 'D') { Add-Company $lane @{ key = $k; name = $k }; Set-ProspectStatus $lane $k 'qualified' -Actor engine }
 
 $r = & $show -LaneDir $lane -Deadline '2026-12-31' -Today '2026-10-22'

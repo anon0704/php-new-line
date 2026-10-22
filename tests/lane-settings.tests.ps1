@@ -15,7 +15,7 @@ Set-Content -LiteralPath $md -Encoding utf8 -Value @(
     'points: datasets, grade',
     'grade_order: A1, A2, B1',
     'daily_target: 5',
-    'meeting_target: 4',
+    'meeting_target: 4', 'approved: 2026-10-23 test',
     'sent_to_held_rate: 0.02',
     'colour: blue',
     $fence)

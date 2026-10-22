@@ -10,7 +10,7 @@ $lane = New-TestLane
 $fence = '```'
 Set-Content (Join-Path $lane 'lane.md') -Encoding utf8 -Value @(
     "${fence}prospect-collection", 'collector: mycareersfuture', 'sources: mcf=api', 'search_terms: accounts assistant',
-    'refresh_days: 1', 'points: repeat, open_days', 'daily_target: 5', 'meeting_target: 4', $fence)
+    'refresh_days: 1', 'points: repeat, open_days', 'daily_target: 5', 'meeting_target: 4', 'approved: 2026-10-23 test', $fence)
 $settings = Read-LaneSettings (Join-Path $lane 'lane.md')
 
 function New-Ad($id, $company, $uen, $onBehalf, $date) {

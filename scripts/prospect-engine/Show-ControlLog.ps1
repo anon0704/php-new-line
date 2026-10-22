@@ -3,17 +3,22 @@
     Counts a lane's progress from its status log and projects it against the
     lane's meeting target. Writes control-log.md in the lane folder.
 .PARAMETER Deadline
-    The meeting-target deadline from rules/sales-plan.md, passed in by the skill.
+    The meeting-target deadline. Defaults to the lane's `deadline` setting.
 #>
 param(
     [Parameter(Mandatory)][string]$LaneDir,
-    [Parameter(Mandatory)][datetime]$Deadline,
+    [Nullable[datetime]]$Deadline,
     [datetime]$Today = (Get-Date).Date
 )
 $ErrorActionPreference = 'Stop'
 Import-Module (Join-Path $PSScriptRoot 'Register.psm1') -Force
 Import-Module (Join-Path $PSScriptRoot 'LaneSettings.psm1') -Force
 $settings = Read-LaneSettings (Join-Path $LaneDir 'lane.md')
+if (-not $Deadline) {
+    if (-not $settings.deadline) { throw "No deadline: add 'deadline: <yyyy-mm-dd>' to the lane's prospect-collection block." }
+    $Deadline = [datetime]$settings.deadline
+}
+$Deadline = [datetime]$Deadline
 $reg = @(Read-Register $LaneDir)
 $log = @(Get-StatusLog $LaneDir)
 

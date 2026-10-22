@@ -8,7 +8,7 @@ $lane = New-TestLane
 $fence = '```'
 Set-Content (Join-Path $lane 'lane.md') -Encoding utf8 -Value @(
     "${fence}prospect-collection", 'collector: contractors', 'sources: bca=d_x, hdb=d_y',
-    'refresh_days: 30', 'require: phone, website', 'points: datasets, grade', 'daily_target: 2', 'meeting_target: 4', $fence)
+    'refresh_days: 30', 'require: phone, website', 'points: datasets, grade', 'daily_target: 2', 'meeting_target: 4', 'approved: 2026-10-23 test', $fence)
 
 function Write-Raw($source, $lines) {
     $d = Join-Path $lane "raw/$source"; New-Item -ItemType Directory -Force $d | Out-Null

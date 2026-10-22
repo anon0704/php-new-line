@@ -50,6 +50,7 @@ One engine, used the same way by every lane. Each lane's `lane.md` holds its set
 
 **What each `lane.md` must hold**
 - R18. A "Prospect collection" section: source and query, refresh cadence, minimum requirements, points rule, the lane's meeting target and daily target with their reasoning (estimates labelled). Changing a setting needs no engine change.
+- R19. Configuring a lane is part of rolling out the engine. A lane is ready to run when its `prospect-collection` block is filled in, every figure in it carries its source or is marked as an estimate, and the owner has approved it. Until then the engine refuses to run that lane.
 
 ## Key Decisions
 
@@ -57,6 +58,26 @@ One engine, used the same way by every lane. Each lane's `lane.md` holds its set
 - A lapsed signal never removes a company; a repeat signal ranks higher. (session-settled: user-directed — chosen over expiring a company with its ad.)
 - Scripts do the data work; models only for leftovers, cheapest first. (session-settled: user-directed — chosen over agent-driven scraping: cost efficiency is a must. Basis: `docs/research/prospect-collection/sources/cursor-composer-cost-efficiency.md`.)
 - The register and its history log are the single record; any working database is disposable and never a second record.
+
+## Configuring a lane
+
+Every lane, now and later, is configured the same way: one fenced block in its `lane.md`, under a "Prospect collection" heading, read by the engine as plain `key: value` lines (lists comma-separated).
+
+| Key | Meaning |
+|---|---|
+| `collector` | Which collector reads the source (`contractors`, `mycareersfuture`) |
+| `sources` | `name=id` per source (a data.gov.sg dataset id, or `api`) |
+| `search_terms` | Job-ad lanes only: the searches to run |
+| `refresh_days` | How often to refresh, from the nature of the source |
+| `require` | Minimum requirements: `phone` (checked at collection when the source gives one), `website` (checked at selection) |
+| `points` | Ranking factors in order: `datasets`, `grade`, `repeat`, `open_days` |
+| `grade_order` | Contractor lanes only: grades from highest to lowest |
+| `meeting_target` | This lane's share of the business meeting target |
+| `daily_target` | Prospects picked per day |
+| `sent_to_held_rate` | Estimated share of sends that become held meetings, replaced by actuals |
+| `deadline` | The meeting-target deadline, from `rules/sales-plan.md` |
+
+Beside the block, a short "Why these numbers" paragraph gives the source or the estimate behind `meeting_target`, `daily_target`, `sent_to_held_rate` and `deadline`.
 
 ## First lane settings (to write into each `lane.md`, not engine rules)
 
@@ -123,6 +144,7 @@ Product Contract preservation: Product Contract unchanged.
 - U7. **Control log.** Goal: counts and projection per lane. Requirements: R14, R15. Files: `scripts/prospect-engine/Show-ControlLog.ps1`, `tests/control-log.tests.ps1`. Approach: count from the log; project from actual `sent` pace when it exists, else the lane's daily target and labelled estimate rates from `lane.md`; print a short table and write `control-log.md` in the lane folder. Test scenarios: counts from a fixture log; projection with and without history. Verification: suite passes.
 - U8. **MyCareersFuture collector.** Goal: the job-portals lane on the same engine. Requirements: R2, R3, R5, R9, R16. Files: `scripts/prospect-engine/sources/MyCareersFuture.psm1`, `tests/mcf.tests.ps1`; remove `scripts/sources/job-portals/`. Approach: query the lane's search terms; one evidence row per ad ID; employer from the ad's hiring-company field when present (to be confirmed on the first live call), else the ad goes to unresolved ads for the skill's model step; a new ad ID for a known company is a new signal. Test scenarios: same ad ID twice adds nothing; new ad ID adds evidence; recruiter ad with no employer goes to unresolved. Verification: suite passes on a recorded fixture response.
 - U9. **Docs.** Goal: the repo documents match the engine. Files: `docs/architecture.md`, `docs/plans/engine-implementation-plan.md`, `docs/plans/contact-discovery-plan.md`, `docs/data-boundary.md`, `docs/setup.md`, `README.md`, `STRATEGY.md`, `.claude/skills/collateral-prep/SKILL.md`, `.claude/skills/contact-discovery/SKILL.md`. Approach: only the blast-radius rows. Verification: each changed sentence traces to a blast-radius row.
+- U11. **Configure both lanes.** Goal: both lanes ready to run (R19). Files (workspace, owner approval): both `lane.md` files, the `rules/` amendments in the blast radius, the shared `prospects.csv` template, archive of the test prospect folders, workspace `README.md` and `CLAUDE.md`. Approach: write each lane's block and "Why these numbers" from the first lane settings and `rules/sales-plan.md`; the engine reads `deadline` from the block. Verification: `Read-LaneSettings` reads both blocks; review of every changed workspace document until clean.
 - U10. **Skill.** Goal: one entry point for the runner. Requirements: R12, R16, R17. Files: `.claude/skills/prospect-engine/SKILL.md`. Approach: jobs (refresh, pick, record an outcome on the owner's word, show the control log); the two model leftover jobs on the cheapest tier; per-run telemetry and feedback handoff like the other skills. Verification: read-through against R1-R18.
 
 ## Verification Contract
