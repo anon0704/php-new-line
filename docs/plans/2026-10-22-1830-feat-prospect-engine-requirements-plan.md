@@ -127,12 +127,12 @@ Product Contract preservation: Product Contract unchanged.
 - KTD2. One skill, `.claude/skills/prospect-engine/SKILL.md`, tells the agent which script to run for each job (refresh, pick today's prospects, record an outcome, show the control log). The skill decides nothing a script can decide.
 - KTD3. Lane settings are read from one fenced `prospect-collection` block of `key: value` lines inside the "Prospect collection" section of the lane's `lane.md`, so the owner edits plain text and the script reads it without guessing.
 - KTD4. No database. The register (`prospects.csv`), the add-only log (`prospect-log.csv`), evidence (`evidence.csv`), match answers (`match-answers.csv`), unresolved ads (`unresolved-ads.csv`) and run telemetry (`run-telemetry.csv`) are CSV files in `lanes/<lane>/`; raw downloads go to `lanes/<lane>/raw/<source>/<date>.csv` with a content hash. ACRA is filtered to live entities into a local cache outside git. This meets the single-record decision with the fewest moving parts.
-- KTD5. One write module, `scripts/prospect-engine/Register.psm1`, is the only code that writes the four lane files; every status change goes through one function that checks the allowed move and appends the log row in the same call.
+- KTD5. One write module, `scripts/prospect-engine/Register.psm1`, is the only code that writes the five lane files (the register, the log, evidence, match answers and unresolved ads); every status change goes through one function that checks the allowed move and appends the log row in the same call.
 - KTD6. One collector per source under `scripts/prospect-engine/sources/`, each emitting the same evidence row (company key, UEN, name, source, date, record ID, phone, website, grade, licence line). The engine knows a lane only through its `lane.md`.
 - KTD7. Model use is limited to two leftover jobs, run by the skill on the cheapest subagent tier and only for the day's picks or unresolved items: reading an employer from free ad text, and finding a website when the source has none. Scripts never call a model.
 - KTD8. data.gov.sg and MyCareersFuture calls send a User-Agent, pause between calls and back off on HTTP 429; MyCareersFuture is queried by the lane's search terms only, at most once a day.
 
-**Sequencing:** U1 to U7 make the contractor lane complete on fixtures; then U8 (job-portals), U9 (docs), U10 (skill).
+**Sequencing:** U1 to U7 make the contractor lane complete on fixtures; then U8 (job-portals), U9 (docs), U10 (skill); then U11 (configure both lanes, in the workspace, with the owner's approval). U11 was done on 2026-10-23 except for the owner's `approved:` line in each lane.
 
 ## Implementation Units
 
