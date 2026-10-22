@@ -8,13 +8,13 @@ The business workspace is one project folder per business, which can be any fold
 |---|---|
 | Skills (`.claude/skills/`) | `rules/`: approved business model, sales plan, messaging |
 | Scripts (`scripts/`) | `collateral/`: approved reusable channel templates (the brand guide is found at `BRAND_DIR`) |
-| Engineering plans (`docs/plans/`) | `lanes/<lane>/`: `lane.md`, `prospects.csv`, `approvals.csv`, `reports/`, and every prospect folder, contact and pack |
+| Engineering plans (`docs/plans/`) | `lanes/<lane>/`: `lane.md`, `prospects.csv`, `approvals.csv`, `reports/`, the prospect engine's log, evidence, match answers, unresolved ads, control log and `raw/` downloads, and every prospect folder, contact and pack |
 | README, STRATEGY, architecture, setup | `evidence/`: sources and data that rules and prospects cite, including research that names prospects or people |
 | Engine research without personal or prospect data (`docs/research/`) | `working/`: drafts awaiting approval |
 | Stamped firm-facts copy (`docs/firm/`) | `README.md`: how to work a lane |
 
 ## Never in git
 
-- Prospect, contact or other personal data (PDPA). Scripts take the lane or prospect folder as a path argument, resolved from `WORKSPACE_DIR`; output is written to the workspace.
+- Prospect, contact or other personal data (PDPA). The prospect engine's ACRA cache sits on the local machine (`%LOCALAPPDATA%/prospect-engine/`), outside git and the workspace. Test fixtures are invented. Scripts take the lane or prospect folder as a path argument, resolved from `WORKSPACE_DIR`; output is written to the workspace.
 - Contracts, fees, payment or bank details.
 - API keys, passwords, tokens; use a local `.env` (ignored) based on `config/example.env` once scripts need it.

@@ -32,7 +32,7 @@ _Resist a change when:_ it trades the quality of one prospect's pitch for volume
 
 ## Key metrics
 
-- **Held qualifying meetings** - meetings with PHP and a buyer who can decide; target and counting rule in `rules/sales-plan.md`.
+- **Held qualifying meetings** - meetings with PHP and a buyer who can decide; target and counting rule in `rules/sales-plan.md`; counted per lane, with a projection against target, in each lane's `control-log.md` (prospect engine).
 - **Prospects made send-ready per week** - packs passing the pre-send check; recorded in each prospect's `workings.md` in the workspace.
 - **Human time per pack** - minutes of human intervention per finished pack; recorded in component test reports.
 - **Reachable-contact rate** - share of prospects with at least one Singapore mobile number (8xxx/9xxx) tied to the company or a related person; from `contacts.md` per prospect.

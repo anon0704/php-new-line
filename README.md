@@ -2,13 +2,13 @@
 
 An agent-assisted outreach system for Paul Hype Page's accounting service for local Singapore owner-led businesses. It turns a job ad into a researched prospect, its contact routes and a reviewed first-contact pack, ready for a human to approve and send.
 
-**Status: work in progress.** Component 1 is at version 2 and component 2 at version 1. Nothing here sends anything automatically.
+**Status: work in progress.** Component 1 is at version 2; components 2 and 3 are at version 1. Nothing here sends anything automatically.
 
 | # | Component | Form | Status |
 |---|---|---|---|
 | 1 | Collateral preparation | skill: [collateral-prep](.claude/skills/collateral-prep/SKILL.md) | Version 2 |
 | 2 | Contact discovery (email, phone, LinkedIn) | skill: [contact-discovery](.claude/skills/contact-discovery/SKILL.md) | Version 1 |
-| 3 | Prospect collection and ranking | skill + scripts ([scripts/sources/job-portals](scripts/sources/job-portals) is an early research script) | Not built |
+| 3 | Prospect collection, ranking and control log | skill: [prospect-engine](.claude/skills/prospect-engine/SKILL.md) + [scripts/prospect-engine](scripts/prospect-engine) | Version 1 built; first real run awaits owner approvals |
 | 4 | Sending (with human approval) | script + skill | Not built |
 | 5 | Run-everything wrapper and release | skill chaining 1–4 | Deferred until 1–4 are v1 |
 | 6 | Responses and follow-up | later | Not scoped |

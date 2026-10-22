@@ -11,6 +11,7 @@ Sub-plan of [engine-implementation-plan.md](engine-implementation-plan.md) (comp
 - Success definition and limits: `rules/sales-plan.md` in the workspace, Contact research policy and Outreach compliance. Method: `.claude/skills/contact-discovery/SKILL.md`. This plan never restates them.
 - Reusable task: [../../.claude/skills/contact-discovery/SKILL.md](../../.claude/skills/contact-discovery/SKILL.md).
 - Tool research (background only): `evidence/contact-discovery-research.md` in the workspace.
+- Input: the prospect folder the prospect engine (component 3) creates for each kept pick. Contact discovery records its result in `contacts.md` and does not change the prospect's status.
 
 ## Goal
 
