@@ -14,6 +14,13 @@ Assert-True ((Get-Content "$($r1.Path).licence.txt" -Raw) -like '*Singapore Open
 $r2 = Save-DataGovDataset -DatasetId 'd_test' -DatasetName 'Example Dataset' -OutDir $dir -JsonCaller $json -FileCaller $file -PauseSeconds 0
 Assert-True (-not $r2.Changed) 'unchanged content is skipped'
 
+# A binary response body must be saved as the CSV text, not as a list of byte numbers.
+$bytesFile = { param($u) [Text.Encoding]::UTF8.GetBytes("uen,name`nT00TEST2B,BYTE BUILDERS PTE. LTD.`n") }
+$dir2 = New-TestLane
+$r3 = Save-DataGovDataset -DatasetId 'd_test' -DatasetName 'Example Dataset' -OutDir $dir2 -JsonCaller $json -FileCaller $bytesFile -PauseSeconds 0
+Assert-Equal 'uen,name' (Get-Content $r3.Path -TotalCount 1) 'a byte[] body is saved as text'
+Remove-Item -Recurse -Force $dir2
+
 $script:calls = 0
 $flaky = {
     param($u)

@@ -37,6 +37,8 @@ function Save-DataGovDataset {
     }
     if (-not $url) { throw "data.gov.sg did not return a download link for $DatasetId." }
     $content = Invoke-DataGovCall $url $FileCaller $PauseSeconds
+    # The call helper unrolls a byte[] body into object[] of bytes; put it back together.
+    if ($content -is [array] -and $content.Count -gt 0 -and $content[0] -is [byte]) { $content = [byte[]]$content }
     if ($content -is [byte[]]) { $content = [Text.Encoding]::UTF8.GetString($content) }
     $hash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($content))).ToLowerInvariant()
 
