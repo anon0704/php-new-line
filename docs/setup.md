@@ -2,11 +2,10 @@
 
 How to set up a machine to run the engine. Nothing in setup sends messages.
 
-You need Claude Code, Python 3.11+, access to this repository, and a copy of the business's project folder, kept wherever you like.
+Before you start, you have this repository cloned, a copy of the business's project folder (kept wherever you like), Claude Code, and Python 3.11+.
 
 0. **Check the project folder's `rules/`.** It must hold approved `business-model.md`, `sales-plan.md` and `messaging.md`. A business without them first completes the business-planning stages in the "Workflow for future sessions" table of its `rules/business-model.md`.
-1. **Clone the repository:** `gh repo clone anon0704/php-new-line`.
-2. **Create `.claude/settings.local.json`** in the clone (it is not committed):
+1. **Create `.claude/settings.local.json`** in the clone (it is not committed):
 
    ```json
    {
@@ -29,7 +28,7 @@ You need Claude Code, Python 3.11+, access to this repository, and a copy of the
    - `SENDER_*`: the person who signs outreach from this machine.
    - `additionalDirectories`: lets Claude Code read both folders.
 
-3. **Install the external skills** the engine invokes, following each publisher's instructions.
+2. **Install the external skills** the engine invokes, following each publisher's instructions.
 
    | Skill | Where to find it |
    |---|---|
