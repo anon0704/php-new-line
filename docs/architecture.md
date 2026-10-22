@@ -26,11 +26,11 @@ lane's lead source ──> [3] collect & rank prospects ──> prospect folder 
 | From → to | What is handed over |
 |---|---|
 | 3 → 1, 2 | One prospect folder: exact company identity, domain/UEN where found, the lead-source evidence (for example the job ad) |
-| 2 → 4 | `contacts.md`: each route with provenance, published/inferred label, role and channel readiness |
+| 2 → 4 | `contacts.md`: each route with provenance, published/inferred label, role, coverage and uncertainty, and channel readiness |
 | 1 → 4 | Approved files in final sendable form, with no bracket placeholders such as `[Name]`, plus intended recipient and channel |
 | 4 → human | Send record: what went, to whom, when, result or error |
 
-Build state, order and acceptance are in the plan above, not here.
+Build state, order and acceptance are in [plans/engine-implementation-plan.md](plans/engine-implementation-plan.md), not here.
 
 ## Where the rules come from
 
