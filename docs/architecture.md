@@ -44,13 +44,21 @@ Engine skills run only in a Claude Code session opened in this repository, which
 
 ## Workspace and lanes
 
-Each business has one workspace, shared by its teams: `README.md`, `rules/`, `collateral/`, `lanes/`, `evidence/`, `working/`. A lane is one lead source and segment, in `lanes/<lane>/` (a lowercase hyphenated slug) holding `lane.md`, `prospects.csv`, `approvals.csv`, `reports/` and `prospects/<company>/`. Lanes share every workflow stage and differ only by `lane.md` and their source under `scripts/sources/<source>/`. `lane.md` holds the lane's settings (lead source, daily target, segment) and the rules that apply only to that lane: need and angle, the collateral items its first-contact pack uses, research signals, segment hypothesis and any open datasets for contact research. Rules shared by every lane, including each collateral item's definition, live in `rules/`. A new lane is added by creating its folder and filling in `lane.md`. A business's `rules/` must hold approved business-model, sales-plan and messaging documents before the engine runs for it.
+Each business has one workspace, shared by its teams: `README.md`, `rules/`, `collateral/`, `lanes/`, `evidence/`, `working/`. A lane is one lead source and segment, in `lanes/<lane>/` (a lowercase hyphenated slug) holding `lane.md`, `prospects.csv`, `approvals.csv`, `reports/` and `prospects/<company>/`. Lanes share every workflow stage and differ only by `lane.md` and their lead source. `lane.md` holds the lane's settings (lead source, daily target, segment) and the rules that apply only to that lane: need and angle, the collateral items its first-contact pack uses, research signals, segment hypothesis and any open datasets for contact research. Rules shared by every lane, including each collateral item's definition, live in `rules/`. A business's `rules/` must hold approved business-model, sales-plan and messaging documents before the engine runs for it.
 
 **One runner per lane.** Each lane is run by one user at a time. Only the agent writes the lane's CSVs, only for the lane it is running; people read them and ask the agent for changes.
 
 **Status.** `prospects.csv` has one row per company with a `status` column, and workflow state is shown only there, never by moving files. Allowed values: `candidate`, `researching`, `pack-ready`, `approved`, `sent`, `replied`, `closed`.
 
 **Approvals.** `approvals.csv` is add-only. Each row records time, item, version, decision and an optional note; rows are never edited or deleted. An item's version is its file name plus a short hash of its contents. When a user approves, the agent first reads back the exact item and version, then adds one row. There is no bulk approval.
+
+**Adding a lane.** A lane is a new source and a new `lane.md`, never a new engine.
+
+1. Check demand: search the job portals for that segment's accounting or admin ads and save what you find in `evidence/`.
+2. Don't open the lane if demand is weak, most companies are already in another lane, the source lists named individuals, or few entries have a phone or email.
+3. Write the segment's selling case: its need, angles and evidence.
+4. Create `lanes/<lane>/` and fill in `lane.md`, using an existing lane's `lane.md` as the pattern.
+5. Run one prospect through the engine and check its pack (collateral-prep's pack check) before setting a daily target.
 
 **Overlap.** When a lane run meets a company already in another lane (matched by UEN first, then by normalised company name: lowercase, without "Pte Ltd" and punctuation), the agent tells the user running the lane and notes it in that lane's `prospects.csv`. Each lane that finds a company works it, so a company can be contacted by more than one lane.
 
