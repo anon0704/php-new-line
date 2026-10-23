@@ -1,7 +1,6 @@
 <#
 .SYNOPSIS
-    Picks the lane's daily target from qualified companies, or confirms the
-    picks after the runner has looked at them.
+    Picks the lane's daily target from qualified companies, or confirms the picks (creates their folders).
 .DESCRIPTION
     Pick (default): ranks qualified companies by the lane's points rule and
     marks the top ones selected with a one-line reason. A company with no known
