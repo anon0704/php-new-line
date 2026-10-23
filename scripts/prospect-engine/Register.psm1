@@ -4,7 +4,7 @@
 
 $script:MainPath = @('found', 'qualified', 'selected', 'pack-ready', 'approved', 'sent', 'replied', 'meeting-booked', 'meeting-held')
 $script:OffPath = @('not-qualified', 'closed')
-$script:RegisterColumns = @('key', 'uen', 'name', 'status', 'reasons', 'first_seen', 'last_seen', 'phone', 'website', 'grade', 'sources', 'other_lanes', 'rank_reason', 'skipped', 'digital')
+$script:RegisterColumns = @('key', 'uen', 'name', 'status', 'reasons', 'first_seen', 'last_seen', 'phone', 'website', 'grade', 'sources', 'other_lanes', 'rank_reason', 'skipped', 'digital', 'agency')
 
 function Get-LaneFiles {
     param([Parameter(Mandatory)][string]$LaneDir)

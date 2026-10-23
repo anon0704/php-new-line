@@ -18,9 +18,10 @@ New-Q 'T1' 'bca' 'B1' 't1.invalid'
 New-Q 'T2' 'bca;hdb' 'B1' 't2.invalid'
 New-Q 'T3' 'bca' 'A1' 't3.invalid'
 New-Q 'T4' 'bca;hdb' 'A1' ''
+New-Q 'T5' 'bca;hdb' 'A1' 't5.invalid'; Update-Company $lane 'T5' @{ agency = 'yes' }
 
 $r = & $select -LaneDir $lane
-Assert-Equal 'T2,T3' ($r.Picked -join ',') 'more datasets first, then grade'
+Assert-Equal 'T2,T3' ($r.Picked -join ',') 'more datasets first, then grade; an agency comes after every direct employer'
 Assert-Equal 'T4' ($r.NeedsWebsite -join ',') 'company without website listed for lookup, not picked'
 Assert-True ((Read-Register $lane | Where-Object key -EQ 'T2').rank_reason -like '*datasets 2*') 'reason stored on the row'
 

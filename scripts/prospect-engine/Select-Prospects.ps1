@@ -65,14 +65,14 @@ function Get-Points($r) {
 }
 function Get-Reason($r, $points) {
     $parts = for ($i = 0; $i -lt $settings.points.Count; $i++) { "$($settings.points[$i]) $($points[$i])" }
-    (@($parts) + @(if ($r.grade) { "grade $($r.grade)" })) -join ', '
+    (@($parts) + @(if ($r.grade) { "grade $($r.grade)" }) + @(if ($r.agency) { 'recruitment agency' })) -join ', '
 }
 
 $ranked = foreach ($r in Read-Register $LaneDir | Where-Object status -EQ 'qualified') {
     $p = @(Get-Points $r)
-    [pscustomobject]@{ Row = $r; Points = $p; Sort = (($p | ForEach-Object { '{0:D6}' -f [int]$_ }) -join '.'); Skipped = [bool]$r.skipped }
+    [pscustomobject]@{ Row = $r; Points = $p; Sort = (($p | ForEach-Object { '{0:D6}' -f [int]$_ }) -join '.'); Skipped = [bool]$r.skipped; Agency = [bool]$r.agency }
 }
-$ranked = @($ranked | Sort-Object @{ Expression = 'Skipped' }, @{ Expression = 'Sort'; Descending = $true })
+$ranked = @($ranked | Sort-Object @{ Expression = 'Agency' }, @{ Expression = 'Skipped' }, @{ Expression = 'Sort'; Descending = $true })
 
 $needWebsite = 'website' -in $settings.require
 $waiting = @(Read-Register $LaneDir | Where-Object status -EQ 'selected' | ForEach-Object key)

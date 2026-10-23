@@ -96,6 +96,7 @@ foreach ($e in $evidence) {
     if ($isNew -and $e.grade) { $fields.grade = $e.grade }
     if ($e.phone -and -not ($row -and $row.phone)) { $fields.phone = $e.phone }
     if ($e.website -and -not ($row -and $row.website)) { $fields.website = $e.website }
+    if ($e.PSObject.Properties['agency'] -and $e.agency) { $fields.agency = $e.agency }
     if ($isNew) {
         Add-Evidence $LaneDir ([pscustomobject]@{ key = $key; record_id = $e.record_id; source = $e.source; captured = $e.captured; grade = $e.grade; detail = $e.detail; licence = $e.licence })
         $seenIds[$e.record_id] = $true

@@ -32,7 +32,7 @@ One engine, used the same way by every lane. Each lane's `lane.md` holds its set
 - R4. Every company keeps its evidence: source, date, link or record, and the open-data licence line where one applies.
 - R5. A refresh never duplicates a company. A new signal (for example a new ad) is added to its evidence and can raise its rank; a lapsed signal never removes it.
 - R6. A company must pass the lane's minimum requirements before it is offered; a failure is recorded with its reason and can clear on a later refresh.
-- R7. Each day the engine picks the lane's daily target from the top of the ranked list, with a one-line reason each. The runner may skip one.
+- R7. Each day the engine picks the lane's daily target from the top of the ranked list, direct employers before recruitment agencies, with a one-line reason each. The runner may skip one.
 - R8. For each kept pick, the engine creates the prospect folder with identity and evidence, so components 1 and 2 do not identify the company again.
 - R9. A company already in another lane is still worked; the overlap is recorded and the runner told.
 
