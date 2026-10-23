@@ -4,22 +4,32 @@ Import-Module (Join-Path $PSScriptRoot '..\scripts\prospect-engine\sources\DataG
 
 $dir = New-TestLane
 $json = { param($u) if ($u -like '*poll-download') { [pscustomobject]@{ data = [pscustomobject]@{ url = 'https://example.invalid/file.csv' } } } else { [pscustomobject]@{} } }
-$file = { param($u) "uen,name`nT00TEST1A,EXAMPLE BUILDERS PTE. LTD.`n" }
+$file = { param($u, $out) Set-Content -LiteralPath $out -Value "uen,name`nT00TEST1A,EXAMPLE BUILDERS PTE. LTD.`n" -NoNewline }
 
 $r1 = Save-DataGovDataset -DatasetId 'd_test' -DatasetName 'Example Dataset' -OutDir $dir -JsonCaller $json -FileCaller $file -PauseSeconds 0
 Assert-True $r1.Changed 'first download is saved'
 Assert-True (Test-Path "$($r1.Path).licence.txt") 'licence line saved beside the file'
 Assert-True ((Get-Content "$($r1.Path).licence.txt" -Raw) -like '*Singapore Open Data Licence*') 'licence line names the licence'
 
+$marker = Join-Path $dir ((Split-Path $r1.Path -LeafBase) + '.sha256')
+(Get-Item $marker).LastWriteTime = (Get-Date).AddDays(-40)
 $r2 = Save-DataGovDataset -DatasetId 'd_test' -DatasetName 'Example Dataset' -OutDir $dir -JsonCaller $json -FileCaller $file -PauseSeconds 0
 Assert-True (-not $r2.Changed) 'unchanged content is skipped'
+Assert-True ((Get-Item $marker).LastWriteTime -gt (Get-Date).AddDays(-1)) 'an unchanged download still moves the last-run date'
+Assert-Equal 1 @(Get-ChildItem $dir -Filter '*.csv').Count 'an unchanged download leaves no extra file'
 
-# A binary response body must be saved as the CSV text, not as a list of byte numbers.
-$bytesFile = { param($u) [Text.Encoding]::UTF8.GetBytes("uen,name`nT00TEST2B,BYTE BUILDERS PTE. LTD.`n") }
+# The body is saved as the server's bytes, straight to disk.
+$bytesFile = { param($u, $out) [IO.File]::WriteAllBytes($out, [Text.Encoding]::UTF8.GetBytes("uen,name`nT00TEST2B,BYTE BUILDERS PTE. LTD.`n")) }
 $dir2 = New-TestLane
 $r3 = Save-DataGovDataset -DatasetId 'd_test' -DatasetName 'Example Dataset' -OutDir $dir2 -JsonCaller $json -FileCaller $bytesFile -PauseSeconds 0
-Assert-Equal 'uen,name' (Get-Content $r3.Path -TotalCount 1) 'a byte[] body is saved as text'
-Remove-Item -Recurse -Force $dir2
+Assert-Equal 'uen,name' (Get-Content $r3.Path -TotalCount 1) 'a download is saved as its CSV text'
+
+# A body that is not a CSV (for example digits, one per line) is refused at once and leaves no file.
+$badFile = { param($u, $out) Set-Content -LiteralPath $out -Value @('117', '101', '110') }
+$dir3 = New-TestLane
+Assert-Throws { Save-DataGovDataset -DatasetId 'd_test' -DatasetName 'Example Dataset' -OutDir $dir3 -JsonCaller $json -FileCaller $badFile -PauseSeconds 0 } 'a non-CSV download is refused'
+Assert-Equal 0 @(Get-ChildItem $dir3 -File).Count 'a refused download leaves no file'
+Remove-Item -Recurse -Force $dir2, $dir3
 
 $script:calls = 0
 $flaky = {

@@ -49,12 +49,13 @@ Read the settings (input 3). If they stop the run, record why and go straight to
 
 Do only the job the user asked for. A request may name several (for example refresh then pick); do them in that order, each as its own phase in the run record.
 
-**Refresh the lane** (on the lane's cadence, or when asked):
-1. Refresh the ACRA cache when it is missing or older than a month:
+**Refresh the lane** (only when due; round 1 is the setup collection and later rounds top up):
+1. Check whether a refresh is due: `pwsh -NoProfile -File scripts/prospect-engine/Invoke-Refresh.ps1 -LaneDir <lane> -CheckDue`. It returns `Due`, `LastDownload` and `NextDue` without touching the network. If it is not due, tell the user when the lane was last refreshed and when it is next due, skip the rest of this job and go on to the next one (usually the pick). Refresh anyway only if the user asks after hearing that; then add `-Force` in step 3.
+2. Refresh the ACRA cache only when `<cache>` is missing or at least a month old, whatever the lane's cadence:
    `$f = Save-DataGovDataset -DatasetId d_3f960c10fed6145404ca7b821f263b87 -DatasetName 'Entities Registered with ACRA' -OutDir "$env:LOCALAPPDATA/prospect-engine/acra"`, then
-   `Update-AcraCache -SourceCsv $f.Path -CachePath <cache>`. The dataset id is from the research; if data.gov.sg rejects it, search the catalogue for "Entities Registered with ACRA" and tell the user the id you used.
-2. Run `pwsh -NoProfile -File scripts/prospect-engine/Invoke-Refresh.ps1 -LaneDir <lane> -AcraCache <cache> -OtherLaneDirs <the other lane folders>`. Add `-NoDownload` only when the user asks to rerun on the downloads already in `raw/`.
-3. Record the counts it returns. If it reports unresolved ads, do the employer leftover job.
+   `Update-AcraCache -SourceCsv $f.Path -CachePath <cache>`. The download goes straight to disk and is refused at once if it is not a CSV. The dataset id is from the research; if data.gov.sg rejects it, search the catalogue for "Entities Registered with ACRA" and tell the user the id you used.
+3. Run `pwsh -NoProfile -File scripts/prospect-engine/Invoke-Refresh.ps1 -LaneDir <lane> -AcraCache <cache> -OtherLaneDirs <the other lane folders>`. Add `-NoDownload` only when the user asks to rerun on the downloads already in `raw/`.
+4. Record the counts it returns. If it reports unresolved ads, do the employer leftover job.
 
 **Pick today's prospects:**
 1. Run `Select-Prospects.ps1 -LaneDir <lane>`.

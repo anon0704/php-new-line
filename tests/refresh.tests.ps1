@@ -70,5 +70,20 @@ Assert-Equal 2 @(Get-Evidence $lane 'UEN:T00TEST7G').Count 'its earlier evidence
 & $refresh -LaneDir $lane -AcraCache $cache -NoDownload | Out-Null
 Assert-True (-not (Read-Register $lane | Where-Object key -EQ 'NAME:SOLO WORKS')) 'merged row is not re-added on the next refresh'
 
+# A refresh runs only when due: the newest download marker under raw/ decides.
+$marker = Join-Path $lane 'raw/bca/2026-10-01.sha256'
+Set-Content $marker -Value 'abc'
+$before = (Get-Content (Join-Path $lane 'prospects.csv') -Raw)
+$c = & $refresh -LaneDir $lane -CheckDue
+Assert-True (-not $c.Due) 'a fresh download is not due, and the check needs no ACRA cache'
+Assert-Equal ((Get-Date).AddDays(30).ToString('yyyy-MM-dd')) $c.NextDue 'next due date follows refresh_days'
+$r = & $refresh -LaneDir $lane -AcraCache (Join-Path $lane 'missing.csv')
+Assert-True (-not $r.Due) 'a refresh inside the cadence returns not due'
+Assert-Equal $before (Get-Content (Join-Path $lane 'prospects.csv') -Raw) 'a refresh that is not due changes nothing'
+(Get-Item $marker).LastWriteTime = (Get-Date).AddDays(-31)
+Assert-True (& $refresh -LaneDir $lane -CheckDue).Due 'an old download is due'
+(Get-Item $marker).LastWriteTime = Get-Date
+Assert-True (& $refresh -LaneDir $lane -AcraCache $cache -NoDownload -Force).Due 'Force refreshes anyway'
+
 Remove-Item -Recurse -Force $lane, $other
 Complete-Test
