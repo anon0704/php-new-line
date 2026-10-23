@@ -57,6 +57,7 @@ function Get-Points($r) {
         switch ($f) {
             'datasets' { @($r.sources -split ';' | Where-Object { $_ }).Count }
             'grade' { $i = $grades.IndexOf($r.grade); if ($i -ge 0) { $grades.Count - $i } else { 0 } }
+            'direct' { if ($r.agency) { 0 } else { 1 } }
             'repeat' { $ev.Count }
             'open_days' { $d = [datetime]::MinValue; $first = $ev | Where-Object { [datetime]::TryParse($_.captured, [ref]$d) } | Sort-Object captured | Select-Object -First 1; if ($first) { ((Get-Date) - [datetime]$first.captured).Days } else { 0 } }
             default { 0 }
@@ -70,9 +71,9 @@ function Get-Reason($r, $points) {
 
 $ranked = foreach ($r in Read-Register $LaneDir | Where-Object status -EQ 'qualified') {
     $p = @(Get-Points $r)
-    [pscustomobject]@{ Row = $r; Points = $p; Sort = (($p | ForEach-Object { '{0:D6}' -f [int]$_ }) -join '.'); Skipped = [bool]$r.skipped; Agency = [bool]$r.agency }
+    [pscustomobject]@{ Row = $r; Points = $p; Sort = (($p | ForEach-Object { '{0:D6}' -f [int]$_ }) -join '.'); Skipped = [bool]$r.skipped }
 }
-$ranked = @($ranked | Sort-Object @{ Expression = 'Agency' }, @{ Expression = 'Skipped' }, @{ Expression = 'Sort'; Descending = $true })
+$ranked = @($ranked | Sort-Object @{ Expression = 'Skipped' }, @{ Expression = 'Sort'; Descending = $true })
 
 $needWebsite = 'website' -in $settings.require
 $waiting = @(Read-Register $LaneDir | Where-Object status -EQ 'selected' | ForEach-Object key)
