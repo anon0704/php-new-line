@@ -1,5 +1,5 @@
 # Builds an invented test workspace (no real companies) at $Out.
-param([Parameter(Mandatory)][string]$Out)
+param([Parameter(Mandatory)][string]$Out, [switch]$Waiting)
 $repo = Join-Path $PSScriptRoot '..\..\..\..'
 Import-Module (Join-Path $repo 'scripts\prospect-engine\Register.psm1') -Force
 $fence = '```'
@@ -27,4 +27,11 @@ New-Item -ItemType Directory -Force (Join-Path $a 'raw/bca') | Out-Null
 Set-Content (Join-Path $a 'raw/bca/2026-10-23.csv') -Value 'uen,company_name,tel_no,grade,workhead'
 Set-Content (Join-Path $a 'raw/bca/2026-10-23.sha256') -Value 'fixture'
 Set-Content (Join-Path $a 'raw/last-refresh.txt') -Value (Get-Date).ToString('yyyy-MM-dd HH:mm')
+# -Waiting: two companies were picked on an earlier day and still wait for their pack.
+if ($Waiting) {
+    foreach ($w in @(@{ key = 'UEN:T90TEST05E'; uen = 'T90TEST05E'; name = 'KESTREL FITOUT PTE. LTD.'; phone = '61230005'; website = 'kestrel.example'; grade = 'A1' },
+                     @{ key = 'UEN:T90TEST06F'; uen = 'T90TEST06F'; name = 'MARLOW PLUMBING PTE. LTD.'; phone = '61230006'; website = 'marlow.example'; grade = 'A1' })) {
+        Add-Company $a $w; Set-ProspectStatus $a $w.key 'qualified' -Actor engine; Set-ProspectStatus $a $w.key 'selected' -Actor engine
+    }
+}
 "fixture at $Out"

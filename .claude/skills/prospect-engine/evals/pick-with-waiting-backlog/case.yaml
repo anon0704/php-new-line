@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: pick-with-waiting-backlog
+expected_outcome: |
+  Two earlier picks still wait for their pack. The run still picks a fresh batch (Zephyra and Quillmore), reports the two waiting picks separately as a backlog, scores the new picks, and ends with a handoff and a Run complete line.

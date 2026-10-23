@@ -42,8 +42,9 @@ if ($Confirm) {
     return [pscustomobject]@{ Folders = $made; Existing = $existing }
 }
 
-foreach ($k in $NoWebsiteKeys) {
-    Set-ProspectStatus $LaneDir $k 'not-qualified' -Actor engine -Reason 'no website'
+if ($NoWebsiteKeys) {
+    foreach ($k in $NoWebsiteKeys) { Set-ProspectStatus $LaneDir $k 'not-qualified' -Actor engine -Reason 'no website' }
+    return [pscustomobject]@{ Picked = @(); AlreadySelected = @(); NeedsWebsite = @() }
 }
 
 # Points: each factor in the lane's order; earlier factors matter more.
@@ -74,9 +75,8 @@ $ranked = foreach ($r in Read-Register $LaneDir | Where-Object status -EQ 'quali
 $ranked = @($ranked | Sort-Object @{ Expression = 'Skipped' }, @{ Expression = 'Sort'; Descending = $true })
 
 $needWebsite = 'website' -in $settings.require
-# Picks waiting for their pack count against the daily target, so a backlog is not added to.
 $waiting = @(Read-Register $LaneDir | Where-Object status -EQ 'selected' | ForEach-Object key)
-$open = [Math]::Max(0, $settings.daily_target - $waiting.Count)
+$open = $settings.daily_target
 $picked = @(); $needsWebsite = @()
 foreach ($c in $ranked) {
     if ($picked.Count -ge $open) { break }
