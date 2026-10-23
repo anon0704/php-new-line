@@ -83,6 +83,8 @@ Assert-True (-not $r.Due) 'a refresh inside the cadence returns not due'
 Assert-Equal $before (Get-Content (Join-Path $lane 'prospects.csv') -Raw) 'a refresh that is not due changes nothing'
 (Get-Item $done).LastWriteTime = (Get-Date).Date.AddDays(-30).AddHours(23)
 Assert-True (& $refresh -LaneDir $lane -CheckDue).Due 'due by calendar day, not by hours'
+(Get-Item $done).LastWriteTime = (Get-Date).AddDays(2)
+Assert-True (& $refresh -LaneDir $lane -CheckDue).Due 'a date in the future counts as due'
 (Get-Item $done).LastWriteTime = Get-Date
 Assert-True (& $refresh -LaneDir $lane -AcraCache $cache -NoDownload -Force).Due 'Force refreshes anyway'
 (Get-Item $done).LastWriteTime = (Get-Date).AddDays(-40)

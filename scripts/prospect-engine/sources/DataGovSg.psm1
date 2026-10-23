@@ -37,11 +37,11 @@ function Save-DataGovDataset {
         $url = $poll.data.url
     }
     if (-not $url) { throw "data.gov.sg did not return a download link for $DatasetId." }
-    $tmp = Join-Path $OutDir 'download.tmp'
+    $tmp = Join-Path $OutDir "download-$([guid]::NewGuid().ToString('N')).tmp"
     try {
         $null = Invoke-DataGovCall $url { param($u) & $FileCaller $u $tmp } $PauseSeconds
         $header = Get-Content -LiteralPath $tmp -TotalCount 1 -Encoding utf8
-        if ($header -notmatch ',') { throw "The download for $DatasetId is not a CSV (first line: '$header')." }
+        if ($header -notmatch ',' -or $header -match '^\W*[<{]') { throw "The download for $DatasetId is not a CSV (first line: '$header')." }
         $hash = (Get-FileHash -LiteralPath $tmp -Algorithm SHA256).Hash.ToLowerInvariant()
 
         $latest = Get-ChildItem -LiteralPath $OutDir -Filter '*.sha256' -ErrorAction SilentlyContinue | Sort-Object Name | Select-Object -Last 1

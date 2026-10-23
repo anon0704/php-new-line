@@ -31,7 +31,8 @@ $last = if (Test-Path -LiteralPath $doneFile) { (Get-Item -LiteralPath $doneFile
     Get-ChildItem -LiteralPath (Join-Path $LaneDir 'raw') -Recurse -File -Include '*.sha256', '*.json' -ErrorAction SilentlyContinue |
         Sort-Object LastWriteTime | Select-Object -Last 1 | ForEach-Object LastWriteTime
 }
-$due = -not $last -or ((Get-Date).Date - $last.Date).Days -ge $settings.refresh_days
+# A date in the future (clock or restore error) counts as due.
+$due = -not $last -or $last -gt (Get-Date) -or ((Get-Date).Date - $last.Date).Days -ge $settings.refresh_days
 $status = [pscustomobject]@{
     Due = $due
     LastDownload = if ($last) { $last.ToString('yyyy-MM-dd') } else { '' }

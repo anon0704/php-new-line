@@ -26,6 +26,8 @@ $badFile = { param($u, $out) Set-Content -LiteralPath $out -Value @('117', '101'
 $dir3 = New-TestLane
 Assert-Throws { Save-DataGovDataset -DatasetId 'd_test' -DatasetName 'Example Dataset' -OutDir $dir3 -JsonCaller $json -FileCaller $badFile -PauseSeconds 0 } 'a non-CSV download is refused'
 Assert-Equal 0 @(Get-ChildItem $dir3 -File).Count 'a refused download leaves no file'
+$htmlFile = { param($u, $out) Set-Content -LiteralPath $out -Value @('<!DOCTYPE html><html lang="en", dir="ltr">', '</html>') }
+Assert-Throws { Save-DataGovDataset -DatasetId 'd_test' -DatasetName 'Example Dataset' -OutDir $dir3 -JsonCaller $json -FileCaller $htmlFile -PauseSeconds 0 } 'an HTML error page is refused even with a comma'
 Remove-Item -Recurse -Force $dir2, $dir3
 
 $script:calls = 0
