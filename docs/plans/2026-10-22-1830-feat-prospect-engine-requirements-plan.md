@@ -47,6 +47,8 @@ One engine, used the same way by every lane. Each lane's `lane.md` holds its set
 **Cost**
 - R16. Scripts do the collecting, matching, data entry and counting. A model is used only for what a script cannot settle, on the cheapest capable model within the existing subscriptions; a stronger model only for summaries. No pay-per-use key.
 - R17. Each run records its time, counts and model cost, and ends with a feedback note, as every component does.
+- R20. A refresh runs only when it is due: the lane's newest download is older than its refresh cadence, or the runner asks for one anyway. When it is not due, the runner is told when it last ran and when it is next due, and the run goes on to the next job (usually the pick). Round 1 is the setup collection; later rounds top up.
+- R21. A large download is saved straight to disk and checked as soon as it lands, so a bad file fails in seconds rather than after hours. The ACRA register is reused while it is under a month old.
 
 **What each `lane.md` must hold**
 - R18. A "Prospect collection" section: source and query, refresh cadence, minimum requirements, points rule, the lane's meeting target and daily target with their reasoning (estimates labelled). Changing a setting needs no engine change.
@@ -110,7 +112,7 @@ Beside the block, a short "Why these numbers" paragraph gives the source or the 
 
 ## Deferred to planning
 
-How, not what: register columns and file names; merge and skip mechanics; the exact projection formula; how a repost is recognised; employer names matching several ACRA records; how the website check finds a site; how approvals map to `approved`; ACRA refresh timing; where telemetry is written.
+How, not what: register columns and file names; merge and skip mechanics; the exact projection formula; how a repost is recognised; employer names matching several ACRA records; how the website check finds a site; how approvals map to `approved`; where telemetry is written.
 
 ## Success Criteria
 
@@ -118,7 +120,7 @@ How, not what: register columns and file names; merge and skip mechanics; the ex
 - The owner reads per lane how many were contacted, the pool left, positive replies, meetings, and the projection against target, without counting by hand.
 - A new lane on an existing source needs only a `lane.md`.
 
-Product Contract preservation: Product Contract unchanged.
+Product Contract preservation: unchanged except R20 and R21, added on 2026-10-23 after round 2 testing with the owner's go-ahead.
 
 ## Planning Contract
 
@@ -132,7 +134,7 @@ Product Contract preservation: Product Contract unchanged.
 - KTD7. Model use is limited to two leftover jobs, run by the skill on the cheapest subagent tier and only for the day's picks or unresolved items: reading an employer from free ad text, and finding a website when the source has none. Scripts never call a model.
 - KTD8. data.gov.sg and MyCareersFuture calls send a User-Agent, pause between calls and back off on HTTP 429; MyCareersFuture is queried by the lane's search terms only, at most once a day.
 
-**Sequencing:** U1 to U7 make the contractor lane complete on fixtures; then U8 (job-portals), U9 (docs), U10 (skill); then U11 (configure both lanes, in the workspace, with the owner's approval). U11 was done on 2026-10-23 except for the owner's `approved:` line in each lane.
+**Sequencing:** U1 to U7 make the contractor lane complete on fixtures; then U8 (job-portals), U9 (docs), U10 (skill); then U11 (configure both lanes, in the workspace, with the owner's approval). Then U12 (refresh only when due; downloads to disk), after U10 and U11, because it fixes behaviour found in round 2 testing. U11 was done on 2026-10-23 except for the owner's `approved:` line in each lane.
 
 ## Implementation Units
 
@@ -147,6 +149,7 @@ Product Contract preservation: Product Contract unchanged.
 - U9. **Docs.** Goal: the repo documents match the engine. Files: `docs/architecture.md`, `docs/plans/engine-implementation-plan.md`, `docs/plans/contact-discovery-plan.md`, `docs/data-boundary.md`, `docs/setup.md`, `README.md`, `STRATEGY.md`, `.claude/skills/collateral-prep/SKILL.md`, `.claude/skills/contact-discovery/SKILL.md`. Approach: only the blast-radius rows. Verification: each changed sentence traces to a blast-radius row.
 - U11. **Configure both lanes.** Goal: both lanes ready to run (R19). Files (workspace, owner approval): both `lane.md` files, the `rules/` amendments in the blast radius, the shared `prospects.csv` template, archive of the test prospect folders, workspace `README.md` and `CLAUDE.md`. Approach: write each lane's block and "Why these numbers" from the first lane settings and `rules/sales-plan.md`; the engine reads `deadline` from the block. Verification: `Read-LaneSettings` reads both blocks; review of every changed workspace document until clean.
 - U10. **Skill.** Goal: one entry point for the runner. Requirements: R12, R16, R17. Files: `.claude/skills/prospect-engine/SKILL.md`, `references/telemetry.md`, `evals/`. Approach: jobs (refresh, pick, record an outcome on the owner's word, show the control log); the two model leftover jobs on the cheapest tier; per-run telemetry and feedback handoff like the other skills. Verification: read-through against R1-R18.
+- U12. **Refresh only when due; save downloads to disk.** Goal: R20, R21 (found in round 2 testing on 2026-10-23: a refresh an hour after setup re-collected everything, and the 525 MB ACRA download took 1 h 48 min and was saved as numbers). Files: `scripts/prospect-engine/sources/DataGovSg.psm1`, `scripts/prospect-engine/Invoke-Refresh.ps1`, `.claude/skills/prospect-engine/SKILL.md`, `tests/datagovsg.tests.ps1`, `tests/refresh.tests.ps1`. Approach: `FileCaller` becomes `param($uri, $outFile)` and writes the body to a temporary file (default: the web request's own file output, long timeout); the file is hashed from disk, refused if its first line is not a CSV header, then renamed into place, and the old in-memory string and byte handling goes. A completed refresh writes `raw/last-refresh.txt`, so a refresh that fails after its downloads is still due. `Invoke-Refresh.ps1` gets `-CheckDue`, which returns `Due`, the last and the next due date (by calendar day) from that file, falling back to the newest download marker for a lane refreshed before it existed, without touching the ACRA cache or the network; a normal run that is not due returns the same and changes nothing; `-Force` refreshes anyway; `-AcraCache` is needed only for a run that refreshes. The skill calls `-CheckDue` first; when due, it refreshes the ACRA cache only if missing or at least a month old (whatever the lane's cadence), then runs the refresh. Test scenarios: a download is saved as the server's bytes; a non-CSV body is refused and leaves no file; unchanged content is skipped; a completed refresh records its date; due is counted in calendar days; a refresh inside the cadence returns not due and changes nothing; `-CheckDue` needs no cache; `-Force` refreshes; an old download is due. Verification: suites pass.
 
 ## Verification Contract
 

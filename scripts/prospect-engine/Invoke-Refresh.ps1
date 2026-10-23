@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    Refreshes one lane: downloads its sources (unless -NoDownload), turns them
+    Refreshes one lane when it is due: downloads its sources (unless -NoDownload), turns them
     into evidence, adds new companies, records new signals and runs the
     collection checks. Writes only through Register.psm1.
 .EXAMPLE
@@ -8,9 +8,11 @@
 #>
 param(
     [Parameter(Mandatory)][string]$LaneDir,
-    [Parameter(Mandatory)][string]$AcraCache,
+    [string]$AcraCache,
     [string[]]$OtherLaneDirs = @(),
-    [switch]$NoDownload
+    [switch]$NoDownload,
+    [switch]$CheckDue,
+    [switch]$Force
 )
 $ErrorActionPreference = 'Stop'
 $here = $PSScriptRoot
@@ -20,6 +22,30 @@ Import-Module (Join-Path $here 'Acra.psm1') -Force
 $started = Get-Date
 
 $settings = Read-LaneSettings (Join-Path $LaneDir 'lane.md')
+
+# Due when the last completed refresh (raw/last-refresh.txt, written at the end of a run) is
+# refresh_days or more calendar days old. A lane refreshed before that file existed falls back
+# to its newest download marker.
+$doneFile = Join-Path $LaneDir 'raw/last-refresh.txt'
+$last = if (Test-Path -LiteralPath $doneFile) { (Get-Item -LiteralPath $doneFile).LastWriteTime } else {
+    Get-ChildItem -LiteralPath (Join-Path $LaneDir 'raw') -Recurse -File -Include '*.sha256', '*.json' -ErrorAction SilentlyContinue |
+        Sort-Object LastWriteTime | Select-Object -Last 1 | ForEach-Object LastWriteTime
+}
+# A date in the future (clock or restore error) counts as due.
+$due = -not $last -or $last -gt (Get-Date) -or ((Get-Date).Date - $last.Date).Days -ge $settings.refresh_days
+$status = [pscustomobject]@{
+    Due = $due
+    LastDownload = if ($last) { $last.ToString('yyyy-MM-dd') } else { '' }
+    NextDue = if ($last) { $last.AddDays($settings.refresh_days).ToString('yyyy-MM-dd') } else { (Get-Date).ToString('yyyy-MM-dd') }
+}
+if ($CheckDue -or (-not $due -and -not $Force -and -not $NoDownload)) { return $status }
+if (-not $AcraCache) { throw 'A refresh needs -AcraCache.' }
+# Pin the fallback date before downloading, so a run that fails after its downloads stays due.
+if (-not (Test-Path -LiteralPath $doneFile)) {
+    New-Item -ItemType Directory -Force (Split-Path $doneFile) | Out-Null
+    Set-Content -LiteralPath $doneFile -Value 'pre-record'
+    (Get-Item -LiteralPath $doneFile).LastWriteTime = if ($last) { $last } else { [datetime]'2000-01-01' }
+}
 $collector = Get-ChildItem (Join-Path $here 'sources') -Filter '*.psm1' | Where-Object { $_.BaseName -ieq $settings.collector } | Select-Object -First 1
 if (-not $collector) { throw "No collector '$($settings.collector)' in $here/sources." }
 Import-Module $collector.FullName -Force
@@ -118,4 +144,7 @@ Complete-RegisterBatch
 $counts.seconds = [int]((Get-Date) - $started).TotalSeconds
 $counts.model_items = 0
 [pscustomobject]$counts | Export-Csv -LiteralPath (Join-Path $LaneDir 'run-telemetry.csv') -Append -NoTypeInformation -Encoding utf8
+# A rerun on old downloads (-NoDownload) collects nothing new, so it does not reset the cadence.
+if (-not $NoDownload) { Set-Content -LiteralPath $doneFile -Value (Get-Date).ToString('yyyy-MM-dd HH:mm') }
+$counts.Due = $true
 [pscustomobject]$counts

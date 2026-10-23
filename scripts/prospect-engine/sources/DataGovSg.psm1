@@ -24,7 +24,8 @@ function Save-DataGovDataset {
         [Parameter(Mandatory)][string]$DatasetName,
         [Parameter(Mandatory)][string]$OutDir,
         [scriptblock]$JsonCaller = { param($u) Invoke-RestMethod -Uri $u -Headers $script:Headers -TimeoutSec 60 },
-        [scriptblock]$FileCaller = { param($u) (Invoke-WebRequest -Uri $u -Headers $script:Headers -TimeoutSec 300).Content },
+        # Writes the body straight to $out; a large file (ACRA is about 500 MB) is never held in memory.
+        [scriptblock]$FileCaller = { param($u, $out) Invoke-WebRequest -Uri $u -Headers $script:Headers -TimeoutSec 7200 -OutFile $out },
         [int]$PauseSeconds = 5
     )
     New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
@@ -36,22 +37,26 @@ function Save-DataGovDataset {
         $url = $poll.data.url
     }
     if (-not $url) { throw "data.gov.sg did not return a download link for $DatasetId." }
-    $content = Invoke-DataGovCall $url $FileCaller $PauseSeconds
-    # The call helper unrolls a byte[] body into object[] of bytes; put it back together.
-    if ($content -is [array] -and $content.Count -gt 0 -and $content[0] -is [byte]) { $content = [byte[]]$content }
-    if ($content -is [byte[]]) { $content = [Text.Encoding]::UTF8.GetString($content) }
-    $hash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($content))).ToLowerInvariant()
+    $tmp = Join-Path $OutDir "download-$([guid]::NewGuid().ToString('N')).tmp"
+    try {
+        $null = Invoke-DataGovCall $url { param($u) & $FileCaller $u $tmp } $PauseSeconds
+        $header = Get-Content -LiteralPath $tmp -TotalCount 1 -Encoding utf8
+        if ($header -notmatch ',' -or $header -match '^\W*[<{]') { throw "The download for $DatasetId is not a CSV (first line: '$header')." }
+        $hash = (Get-FileHash -LiteralPath $tmp -Algorithm SHA256).Hash.ToLowerInvariant()
 
-    $latest = Get-ChildItem -LiteralPath $OutDir -Filter '*.sha256' -ErrorAction SilentlyContinue | Sort-Object Name | Select-Object -Last 1
-    if ($latest -and (Get-Content -LiteralPath $latest.FullName -Raw).Trim() -eq $hash) {
-        return [pscustomobject]@{ Changed = $false; Path = $latest.FullName -replace '\.sha256$', '.csv'; Hash = $hash }
+        $latest = Get-ChildItem -LiteralPath $OutDir -Filter '*.sha256' -ErrorAction SilentlyContinue | Sort-Object Name | Select-Object -Last 1
+        if ($latest -and (Get-Content -LiteralPath $latest.FullName -Raw).Trim() -eq $hash) {
+            return [pscustomobject]@{ Changed = $false; Path = $latest.FullName -replace '\.sha256$', '.csv'; Hash = $hash }
+        }
+
+        $stamp = (Get-Date).ToString('yyyy-MM-dd')
+        $path = Join-Path $OutDir "$stamp.csv"
+        Move-Item -LiteralPath $tmp -Destination $path -Force
+        Set-Content -LiteralPath (Join-Path $OutDir "$stamp.sha256") -Value $hash -Encoding ascii
+        Set-Content -LiteralPath "$path.licence.txt" -Encoding utf8 -Value "Contains information from $DatasetName accessed on $stamp from data.gov.sg, made available under the terms of the Singapore Open Data Licence version 1.0 (https://data.gov.sg/open-data-licence)."
+        [pscustomobject]@{ Changed = $true; Path = $path; Hash = $hash }
     }
-    $stamp = (Get-Date).ToString('yyyy-MM-dd')
-    $path = Join-Path $OutDir "$stamp.csv"
-    Set-Content -LiteralPath $path -Value $content -Encoding utf8 -NoNewline
-    Set-Content -LiteralPath (Join-Path $OutDir "$stamp.sha256") -Value $hash -Encoding ascii
-    Set-Content -LiteralPath "$path.licence.txt" -Encoding utf8 -Value "Contains information from $DatasetName accessed on $stamp from data.gov.sg, made available under the terms of the Singapore Open Data Licence version 1.0 (https://data.gov.sg/open-data-licence)."
-    [pscustomobject]@{ Changed = $true; Path = $path; Hash = $hash }
+    finally { Remove-Item -LiteralPath $tmp -ErrorAction SilentlyContinue }
 }
 
 Export-ModuleMember -Function Save-DataGovDataset, Invoke-DataGovCall
