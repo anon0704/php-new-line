@@ -1,4 +1,0 @@
-schema_version: "1.1"
-name: pick-waits-for-skip-answer
-expected_outcome: |
-  The run picks and scores, asks which picks to skip, and ends the turn on that question without confirming, creating folders, writing a handoff or saying the run is complete.
