@@ -34,7 +34,7 @@ if ($Confirm) {
         New-Item -ItemType Directory -Force $dir | Out-Null
         Set-Content (Join-Path $dir 'identity.md') -Encoding utf8 -Value @(
             "# $($r.name)", '', "- UEN: $($r.uen)", "- Phone (from source): $($r.phone)", "- Website: $($r.website)",
-            "- Digital presence: $($r.digital)", "- Grade: $($r.grade)", "- Sources: $($r.sources)", "- Also in lanes: $($r.other_lanes)", "- Why picked: $($r.rank_reason)")
+            "- Digital presence: $(if ($r.digital) { $r.digital } else { 'not checked' })", "- Grade: $($r.grade)", "- Sources: $($r.sources)", "- Also in lanes: $($r.other_lanes)", "- Why picked: $($r.rank_reason)")
         $ev = @(Get-Evidence $LaneDir $r.key | ForEach-Object { "- $($_.captured) $($_.source): $($_.detail) $($_.grade) $($_.licence)".TrimEnd() })
         Set-Content (Join-Path $dir 'evidence.md') -Encoding utf8 -Value (@("# Source evidence: $($r.name)", '') + $ev)
         $made += $dir

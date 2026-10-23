@@ -26,13 +26,14 @@ Assert-Equal 12 @($log).Count 'every change is logged'
 Set-ProspectStatus $lane 'UEN:T00TEST1A' 'closed' -Actor agent
 Assert-Throws { Set-ProspectStatus $lane 'UEN:T00TEST1A' 'qualified' -Actor engine } 'closed is final'
 
-Add-Company $lane @{ key = 'NAME:EXAMPLE TRADING'; name = 'EXAMPLE TRADING' }
+Add-Company $lane @{ key = 'NAME:EXAMPLE TRADING'; name = 'EXAMPLE TRADING'; digital = '2/5: website, Facebook' }
 Add-Company $lane @{ key = 'UEN:T00TEST2B'; uen = 'T00TEST2B'; name = 'EXAMPLE TRADING PTE. LTD.'; phone = '61234567' }
 Add-Evidence $lane ([pscustomobject]@{ key = 'NAME:EXAMPLE TRADING'; record_id = 'r-1'; source = 'mcf'; captured = '2026-10-01'; grade = ''; detail = 'ad'; licence = '' })
 Merge-Company $lane 'UEN:T00TEST2B' 'NAME:EXAMPLE TRADING'
 Assert-Equal 2 @(Read-Register $lane).Count 'merge keeps one row'
 Assert-Equal 1 @(Get-Evidence $lane 'UEN:T00TEST2B').Count 'evidence of the merged-away key follows the kept company'
 Assert-Equal 'UEN:T00TEST2B' (Get-MergedInto $lane)['NAME:EXAMPLE TRADING'] 'merge recorded so a refresh does not re-add it'
+Assert-Equal '2/5: website, Facebook' (Get-Company $lane 'UEN:T00TEST2B').digital 'a merge keeps the digital presence score'
 Assert-Throws { Add-Company $lane @{ key = 'UEN:T00TEST2B' } } 'duplicate key refused'
 
 Add-MatchAnswer $lane 'A' 'B' 'no'

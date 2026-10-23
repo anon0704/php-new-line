@@ -37,7 +37,7 @@ Assert-Equal 'no website' (Read-Register $lane | Where-Object key -EQ 'T4').reas
 Assert-Equal 'T1' ($r.Picked -join ',') 'skipped company sorts behind the rest'
 Assert-Equal 'T2' ($r.AlreadySelected -join ',') 'picks still waiting for their pack are reported, not re-picked'
 $again = & $select -LaneDir $lane -Confirm
-Assert-True (@($again.Existing).Count -ge 1) 'a confirm lists folders that already exist'
+Assert-True (@($again.Existing | Where-Object { $_ -like '*t2-t2' }).Count -eq 1) 'a confirm lists folders that already exist'
 
 # Two companies with the same name each get their own folder.
 $twin = New-TestLane

@@ -193,7 +193,10 @@ function Merge-Company {
         $rankOf = { param($s) if ($s -eq 'closed') { 100 } elseif ($s -eq 'not-qualified') { -1 } else { $script:MainPath.IndexOf($s) } }
         if ((& $rankOf $drop.status) -gt (& $rankOf $keep.status)) { $keep.status = $drop.status; $keep.reasons = $drop.reasons }
         $keep.sources = (@($keep.sources -split ';') + @($drop.sources -split ';') | Where-Object { $_ } | Select-Object -Unique) -join ';'
-        foreach ($f in 'uen', 'phone', 'website', 'grade') { if (-not $keep.$f) { $keep.$f = $drop.$f } }
+        foreach ($f in 'uen', 'phone', 'website', 'grade', 'digital') {
+            if ($keep.PSObject.Properties.Name -notcontains $f) { $keep | Add-Member -NotePropertyName $f -NotePropertyValue '' }
+            if (-not $keep.$f) { $keep.$f = $drop.$f }
+        }
         [void]$script:Batch.Rows.Remove($drop); $script:Batch.Index.Remove($DropKey); $script:Batch.Dirty = $true
         # The dropped key now points at the kept one, so its evidence follows and a refresh never re-adds it.
         Add-Row (Get-LaneFiles $LaneDir).Matches ([pscustomobject]@{ time = (Get-Date).ToString('s'); key_a = $DropKey; key_b = $KeepKey; answer = 'merged' })
