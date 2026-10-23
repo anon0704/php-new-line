@@ -42,7 +42,6 @@ if ($Confirm) {
     return [pscustomobject]@{ Folders = $made; Existing = $existing }
 }
 
-# Marking companies with no website is its own call: it picks nothing, so it never adds a second batch.
 if ($NoWebsiteKeys) {
     foreach ($k in $NoWebsiteKeys) { Set-ProspectStatus $LaneDir $k 'not-qualified' -Actor engine -Reason 'no website' }
     return [pscustomobject]@{ Picked = @(); AlreadySelected = @(); NeedsWebsite = @() }
@@ -76,8 +75,6 @@ $ranked = foreach ($r in Read-Register $LaneDir | Where-Object status -EQ 'quali
 $ranked = @($ranked | Sort-Object @{ Expression = 'Skipped' }, @{ Expression = 'Sort'; Descending = $true })
 
 $needWebsite = 'website' -in $settings.require
-# Every run picks the lane's daily target afresh. Earlier picks still waiting for their pack are
-# reported, not counted against it: the owner decides how fast to run, not the engine.
 $waiting = @(Read-Register $LaneDir | Where-Object status -EQ 'selected' | ForEach-Object key)
 $open = $settings.daily_target
 $picked = @(); $needsWebsite = @()
