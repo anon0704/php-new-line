@@ -34,7 +34,9 @@ Assert-True (-not (Test-Path (Join-Path $lane 'prospects/t3-t3'))) 'no folder fo
 
 $r = & $select -LaneDir $lane -NoWebsiteKeys 'T4'
 Assert-Equal 'no website' (Read-Register $lane | Where-Object key -EQ 'T4').reasons 'no website found is recorded'
-Assert-Equal 'T1' ($r.Picked -join ',') 'skipped company sorts behind the rest'
+Assert-Equal 0 @($r.Picked).Count 'marking no-website companies picks nothing'
+$r = & $select -LaneDir $lane
+Assert-Equal 'T1,T3' ($r.Picked -join ',') 'a waiting pick never blocks a new batch; the skipped company sorts last'
 Assert-Equal 'T2' ($r.AlreadySelected -join ',') 'picks still waiting for their pack are reported, not re-picked'
 $again = & $select -LaneDir $lane -Confirm
 Assert-True (@($again.Existing | Where-Object { $_ -like '*t2-t2' }).Count -eq 1) 'a confirm lists folders that already exist'
