@@ -81,7 +81,7 @@ Count the items sent to a model and what came back, for the run record.
 
 - Check that every change went through a script (no hand edits to the files in input 4) and that each owner-reported status was read back before it was written.
 - Check the script output for errors, and for refresh counts that look wrong against the last run in `run-telemetry.csv` (for example zero rows from a source that had thousands). Say what looks wrong; do not repair the record by hand. An empty `prospect-engine.lock` in the lane folder is normal: the scripts hold it open only while they run, and a second run is refused with a clear message while one is going.
-- State what is left unresolved: ads still without an employer, companies without a website, "same company?" questions not answered, picks not yet confirmed.
+- State what is left unresolved: ads still without an employer, companies without a website, "same company?" questions not answered.
 - At the end, read the host's native usage counters into the run record (`references/telemetry.md`).
 
 ### 4. Return
