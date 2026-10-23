@@ -53,5 +53,11 @@ foreach ($u in 'T8', 'T9') {
 $made = (& $select -LaneDir $twin -Confirm).Folders
 Assert-Equal 2 @($made).Count 'companies sharing a name get separate folders'
 
-Remove-Item -Recurse -Force $lane, $twin
+# A lane where no company has a website lists only as many for lookup as there are places.
+$bare = New-TestLane
+Set-Content (Join-Path $bare 'lane.md') -Encoding utf8 -Value (Get-Content (Join-Path $lane 'lane.md'))
+foreach ($u in 'B1', 'B2', 'B3', 'B4') { Add-Company $bare @{ key = $u; uen = $u; name = "$u PTE. LTD."; sources = 'bca' }; Set-ProspectStatus $bare $u 'qualified' -Actor engine }
+Assert-Equal 2 @((& $select -LaneDir $bare).NeedsWebsite).Count 'website lookups are capped at the daily target'
+
+Remove-Item -Recurse -Force $lane, $twin, $bare
 Complete-Test

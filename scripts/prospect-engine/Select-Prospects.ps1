@@ -81,7 +81,7 @@ $open = $settings.daily_target
 $picked = @(); $needsWebsite = @()
 foreach ($c in $ranked) {
     if ($picked.Count -ge $open) { break }
-    if ($needWebsite -and -not $c.Row.website) { $needsWebsite += $c.Row.key; continue }
+    if ($needWebsite -and -not $c.Row.website) { if ($needsWebsite.Count -lt $open) { $needsWebsite += $c.Row.key }; continue }
     Update-Company $LaneDir $c.Row.key @{ rank_reason = (Get-Reason $c.Row $c.Points) }
     Set-ProspectStatus $LaneDir $c.Row.key 'selected' -Actor engine
     $picked += $c.Row.key
