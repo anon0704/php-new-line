@@ -46,8 +46,6 @@ function Save-DataGovDataset {
 
         $latest = Get-ChildItem -LiteralPath $OutDir -Filter '*.sha256' -ErrorAction SilentlyContinue | Sort-Object Name | Select-Object -Last 1
         if ($latest -and (Get-Content -LiteralPath $latest.FullName -Raw).Trim() -eq $hash) {
-            # Unchanged: keep the old file, but re-stamp its marker so the last refresh date moves.
-            $latest.LastWriteTime = Get-Date
             return [pscustomobject]@{ Changed = $false; Path = $latest.FullName -replace '\.sha256$', '.csv'; Hash = $hash }
         }
 

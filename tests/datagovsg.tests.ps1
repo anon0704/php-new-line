@@ -11,11 +11,8 @@ Assert-True $r1.Changed 'first download is saved'
 Assert-True (Test-Path "$($r1.Path).licence.txt") 'licence line saved beside the file'
 Assert-True ((Get-Content "$($r1.Path).licence.txt" -Raw) -like '*Singapore Open Data Licence*') 'licence line names the licence'
 
-$marker = Join-Path $dir ((Split-Path $r1.Path -LeafBase) + '.sha256')
-(Get-Item $marker).LastWriteTime = (Get-Date).AddDays(-40)
 $r2 = Save-DataGovDataset -DatasetId 'd_test' -DatasetName 'Example Dataset' -OutDir $dir -JsonCaller $json -FileCaller $file -PauseSeconds 0
 Assert-True (-not $r2.Changed) 'unchanged content is skipped'
-Assert-True ((Get-Item $marker).LastWriteTime -gt (Get-Date).AddDays(-1)) 'an unchanged download still moves the last-run date'
 Assert-Equal 1 @(Get-ChildItem $dir -Filter '*.csv').Count 'an unchanged download leaves no extra file'
 
 # The body is saved as the server's bytes, straight to disk.

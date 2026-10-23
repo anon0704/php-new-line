@@ -23,10 +23,15 @@ $started = Get-Date
 
 $settings = Read-LaneSettings (Join-Path $LaneDir 'lane.md')
 
-# Due when the newest download marker (.sha256 or .json) under raw/ is older than refresh_days.
-$last = Get-ChildItem -LiteralPath (Join-Path $LaneDir 'raw') -Recurse -File -Include '*.sha256', '*.json' -ErrorAction SilentlyContinue |
-    Sort-Object LastWriteTime | Select-Object -Last 1 | ForEach-Object LastWriteTime
-$due = -not $last -or ((Get-Date) - $last).TotalDays -ge $settings.refresh_days
+# Due when the last completed refresh (raw/last-refresh.txt, written at the end of a run) is
+# refresh_days or more calendar days old. A lane refreshed before that file existed falls back
+# to its newest download marker.
+$doneFile = Join-Path $LaneDir 'raw/last-refresh.txt'
+$last = if (Test-Path -LiteralPath $doneFile) { (Get-Item -LiteralPath $doneFile).LastWriteTime } else {
+    Get-ChildItem -LiteralPath (Join-Path $LaneDir 'raw') -Recurse -File -Include '*.sha256', '*.json' -ErrorAction SilentlyContinue |
+        Sort-Object LastWriteTime | Select-Object -Last 1 | ForEach-Object LastWriteTime
+}
+$due = -not $last -or ((Get-Date).Date - $last.Date).Days -ge $settings.refresh_days
 $status = [pscustomobject]@{
     Due = $due
     LastDownload = if ($last) { $last.ToString('yyyy-MM-dd') } else { '' }
@@ -132,5 +137,6 @@ Complete-RegisterBatch
 $counts.seconds = [int]((Get-Date) - $started).TotalSeconds
 $counts.model_items = 0
 [pscustomobject]$counts | Export-Csv -LiteralPath (Join-Path $LaneDir 'run-telemetry.csv') -Append -NoTypeInformation -Encoding utf8
+Set-Content -LiteralPath $doneFile -Value (Get-Date).ToString('yyyy-MM-dd HH:mm')
 $counts.Due = $true
 [pscustomobject]$counts
