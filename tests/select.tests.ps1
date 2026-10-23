@@ -25,9 +25,9 @@ Assert-Equal 'T2,T3' ($r.Picked -join ',') 'more datasets first, then grade; an 
 Assert-Equal 'T4' ($r.NeedsWebsite -join ',') 'company without website listed for lookup, not picked'
 Assert-True ((Read-Register $lane | Where-Object key -EQ 'T2').rank_reason -like '*datasets 2*') 'reason stored on the row'
 
-Update-Company $lane 'T2' @{ digital = '3/5: website, LinkedIn, Facebook' }
+Update-Company $lane 'T2' @{ digital = '3/4: website, LinkedIn, Facebook' }
 & $select -LaneDir $lane -Confirm -Skip 'T3' | Out-Null
-Assert-True ((Get-Content (Join-Path $lane 'prospects/t2-t2/identity.md') -Raw) -like '*Digital presence: 3/5*') 'digital presence shown in the prospect folder'
+Assert-True ((Get-Content (Join-Path $lane 'prospects/t2-t2/identity.md') -Raw) -like '*Digital presence: 3/4*') 'digital presence shown in the prospect folder'
 $reg = Read-Register $lane
 Assert-Equal 'qualified' ($reg | Where-Object key -EQ 'T3').status 'skipped pick returns to qualified'
 Assert-True (Test-Path (Join-Path $lane 'prospects/t2-t2/identity.md')) 'folder created for a kept pick'
