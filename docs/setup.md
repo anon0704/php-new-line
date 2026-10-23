@@ -5,7 +5,7 @@ How to set up a machine to run the engine. Nothing in setup sends messages.
 Before you start, you have this repository cloned, a copy of the business's project folder (kept wherever you like), Claude Code, and Python 3.11+.
 
 0. **Check the project folder's `rules/`.** It must hold approved `business-model.md`, `sales-plan.md` and `messaging.md`. A business without them first completes the business-planning stages in the "Workflow for future sessions" table of its `rules/business-model.md`.
-1. **Create `.claude/settings.local.json`** in the clone (it is not committed):
+1. **Add these settings to your user settings file, `~/.claude/settings.json`** (merge them into what is already there). Every Claude Code session on the machine reads that file. Do not use the clone's `.claude/settings.local.json`: it is not committed, so each session's own working copy (worktree) starts without it, and it is lost when that copy is cleaned up.
 
    ```json
    {
