@@ -24,7 +24,9 @@ Assert-Equal 'T2,T3' ($r.Picked -join ',') 'more datasets first, then grade'
 Assert-Equal 'T4' ($r.NeedsWebsite -join ',') 'company without website listed for lookup, not picked'
 Assert-True ((Read-Register $lane | Where-Object key -EQ 'T2').rank_reason -like '*datasets 2*') 'reason stored on the row'
 
+Update-Company $lane 'T2' @{ digital = '3/5: website, LinkedIn, Facebook' }
 & $select -LaneDir $lane -Confirm -Skip 'T3' | Out-Null
+Assert-True ((Get-Content (Join-Path $lane 'prospects/t2-t2/identity.md') -Raw) -like '*Digital presence: 3/5*') 'digital presence shown in the prospect folder'
 $reg = Read-Register $lane
 Assert-Equal 'qualified' ($reg | Where-Object key -EQ 'T3').status 'skipped pick returns to qualified'
 Assert-True (Test-Path (Join-Path $lane 'prospects/t2-t2/identity.md')) 'folder created for a kept pick'
@@ -33,6 +35,9 @@ Assert-True (-not (Test-Path (Join-Path $lane 'prospects/t3-t3'))) 'no folder fo
 $r = & $select -LaneDir $lane -NoWebsiteKeys 'T4'
 Assert-Equal 'no website' (Read-Register $lane | Where-Object key -EQ 'T4').reasons 'no website found is recorded'
 Assert-Equal 'T1' ($r.Picked -join ',') 'skipped company sorts behind the rest'
+Assert-Equal 'T2' ($r.AlreadySelected -join ',') 'picks still waiting for their pack are reported, not re-picked'
+$again = & $select -LaneDir $lane -Confirm
+Assert-True (@($again.Existing).Count -ge 1) 'a confirm lists folders that already exist'
 
 # Two companies with the same name each get their own folder.
 $twin = New-TestLane

@@ -52,5 +52,12 @@ Complete-RegisterBatch
 $again = Start-Job -ScriptBlock { param($m, $l) Import-Module $m; Start-RegisterBatch $l; Complete-RegisterBatch; 'opened' } -ArgumentList (Join-Path $PSScriptRoot '..\scripts\prospect-engine\Register.psm1'), $lane
 Assert-Equal 'opened' ($again | Wait-Job | Receive-Job) 'the lane is free again once the run ends'
 
+# A register written before the digital column existed gains it on first use.
+$old = New-TestLane
+Set-Content (Join-Path $old 'prospects.csv') -Encoding utf8 -Value @('"key","uen","name","status"', '"UEN:T1","T1","OLD CO","qualified"')
+Update-Company $old 'UEN:T1' @{ digital = '2/5: website, LinkedIn' }
+Assert-Equal '2/5: website, LinkedIn' (Get-Company $old 'UEN:T1').digital 'an old register gains the digital column'
+Remove-Item -Recurse -Force $old
+
 Remove-Item -Recurse -Force $lane
 Complete-Test

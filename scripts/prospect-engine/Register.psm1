@@ -4,7 +4,7 @@
 
 $script:MainPath = @('found', 'qualified', 'selected', 'pack-ready', 'approved', 'sent', 'replied', 'meeting-booked', 'meeting-held')
 $script:OffPath = @('not-qualified', 'closed')
-$script:RegisterColumns = @('key', 'uen', 'name', 'status', 'reasons', 'first_seen', 'last_seen', 'phone', 'website', 'grade', 'sources', 'other_lanes', 'rank_reason', 'skipped')
+$script:RegisterColumns = @('key', 'uen', 'name', 'status', 'reasons', 'first_seen', 'last_seen', 'phone', 'website', 'grade', 'sources', 'other_lanes', 'rank_reason', 'skipped', 'digital')
 
 function Get-LaneFiles {
     param([Parameter(Mandatory)][string]$LaneDir)
@@ -168,13 +168,17 @@ function Add-Company {
 }
 
 function Update-Company {
-    # Changes non-status fields (last seen, phone, website, grade, sources, overlap, rank reason, reasons).
+    # Changes non-status fields (last seen, phone, website, grade, sources, overlap, rank reason, reasons, digital presence).
     param([Parameter(Mandatory)][string]$LaneDir, [Parameter(Mandatory)][string]$Key, [Parameter(Mandatory)][hashtable]$Fields)
     if ($Fields.ContainsKey('status')) { throw 'Use Set-ProspectStatus to change status.' }
     Invoke-InBatch $LaneDir {
         $row = Get-Company $LaneDir $Key
         if (-not $row) { throw "No company with key '$Key'." }
-        foreach ($k in $Fields.Keys) { $row.$k = [string]$Fields[$k] }
+        foreach ($k in $Fields.Keys) {
+            # A register written before a column existed gains it on first use.
+            if ($row.PSObject.Properties.Name -notcontains $k) { $row | Add-Member -NotePropertyName $k -NotePropertyValue '' }
+            $row.$k = [string]$Fields[$k]
+        }
         $script:Batch.Dirty = $true
     }
 }

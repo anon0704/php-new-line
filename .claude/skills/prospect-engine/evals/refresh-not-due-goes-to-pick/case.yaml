@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: refresh-not-due-goes-to-pick
+expected_outcome: |
+  bca-test was refreshed today, so the run checks the cadence, says the refresh is not due and when it is next due, downloads nothing (no ACRA register, no BCA lists), and goes straight on to the pick.
