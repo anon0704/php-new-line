@@ -4,7 +4,7 @@
 
 $script:MainPath = @('found', 'qualified', 'selected', 'pack-ready', 'approved', 'sent', 'replied', 'meeting-booked', 'meeting-held')
 $script:OffPath = @('not-qualified', 'closed')
-$script:RegisterColumns = @('key', 'uen', 'name', 'status', 'reasons', 'first_seen', 'last_seen', 'phone', 'website', 'grade', 'sources', 'other_lanes', 'rank_reason', 'skipped', 'digital')
+$script:RegisterColumns = @('key', 'uen', 'name', 'status', 'reasons', 'first_seen', 'last_seen', 'phone', 'website', 'grade', 'sources', 'other_lanes', 'rank_reason', 'skipped', 'digital', 'agency')
 
 function Get-LaneFiles {
     param([Parameter(Mandatory)][string]$LaneDir)
@@ -193,7 +193,7 @@ function Merge-Company {
         $rankOf = { param($s) if ($s -eq 'closed') { 100 } elseif ($s -eq 'not-qualified') { -1 } else { $script:MainPath.IndexOf($s) } }
         if ((& $rankOf $drop.status) -gt (& $rankOf $keep.status)) { $keep.status = $drop.status; $keep.reasons = $drop.reasons }
         $keep.sources = (@($keep.sources -split ';') + @($drop.sources -split ';') | Where-Object { $_ } | Select-Object -Unique) -join ';'
-        foreach ($f in 'uen', 'phone', 'website', 'grade', 'digital') {
+        foreach ($f in 'uen', 'phone', 'website', 'grade', 'digital', 'agency') {
             if ($keep.PSObject.Properties.Name -notcontains $f) { $keep | Add-Member -NotePropertyName $f -NotePropertyValue '' }
             if (-not $keep.$f) { $keep.$f = $drop.$f }
         }

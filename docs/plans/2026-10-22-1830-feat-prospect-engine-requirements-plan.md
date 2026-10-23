@@ -73,7 +73,7 @@ Every lane, now and later, is configured the same way: one fenced block in its `
 | `search_terms` | Job-ad lanes only: the searches to run |
 | `refresh_days` | How often to refresh, from the nature of the source |
 | `require` | Minimum requirements: `phone` (checked at collection when the source gives one), `website` (checked at selection) |
-| `points` | Ranking factors in order: `datasets`, `grade`, `repeat`, `open_days` |
+| `points` | Ranking factors in order: `datasets`, `grade`, `direct` (not a recruitment agency), `repeat`, `open_days` |
 | `grade_order` | Contractor lanes only: grades from highest to lowest |
 | `meeting_target` | This lane's share of the business meeting target |
 | `daily_target` | Prospects picked per day |

@@ -63,6 +63,19 @@ Save-MycareersfutureRaw -LaneDir $lane -Settings $settings -Caller $caller -Paus
 Assert-Equal 1 @(Read-Register $lane).Count 'recruiter with a named employer adds no recruiter row'
 Assert-Equal 3 @(Get-Evidence $lane 'UEN:T00TEST5E').Count 'the ad counts for the hiring employer'
 
+# An agency posting under its own name (industry code 78) is a company, marked as an agency; an employer's site comes from the ad.
+$own = New-Ad 'ad-5' 'EXAMPLE STAFFING PTE. LTD.' 'T00TEST7G' $false '2026-10-21'
+$own.postedCompany | Add-Member ssicCode2020 '78104'
+$ads[0].hiringCompany | Add-Member companyUrl 'www.exampletrading.invalid'
+$ads = @($own, $ads[0])
+Remove-Item (Join-Path $lane 'raw/mcf/*') -Force
+$caller = { param($u) [pscustomobject]@{ results = $ads } }
+Save-MycareersfutureRaw -LaneDir $lane -Settings $settings -Caller $caller -PauseSeconds 0 | Out-Null
+& $refresh -LaneDir $lane -AcraCache $cache -NoDownload -Force | Out-Null
+Assert-Equal 'yes' (Get-Company $lane 'UEN:T00TEST7G').agency 'an agency posting its own ad is marked as an agency'
+Assert-Equal '' "$((Get-Company $lane 'UEN:T00TEST5E').agency)" 'a direct employer is not marked'
+Assert-Equal 'www.exampletrading.invalid' (Get-Company $lane 'UEN:T00TEST5E').website 'the employer website comes from the ad'
+
 # The runner names the employer of the earlier agency-only ad; the next refresh picks it up.
 Resolve-UnresolvedAd $lane 'mcf|ad-2' 'UEN:T00TEST5E'
 & $refresh -LaneDir $lane -AcraCache $cache -NoDownload | Out-Null

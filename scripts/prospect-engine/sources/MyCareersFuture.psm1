@@ -52,7 +52,8 @@ function Get-MycareersfutureEvidence {
             source    = $source
             record_id = "$source|$($j.uuid)"
             phone     = ''
-            website   = ''
+            website   = if ($employer) { "$($employer.companyUrl)".Trim() } else { '' }
+            agency    = if ($employer -eq $poster -and "$($poster.ssicCode2020)" -like '78*') { 'yes' } else { '' }
             grade     = ''
             detail    = "$($j.title)"
             posted_by = "$($poster.name)"

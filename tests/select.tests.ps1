@@ -8,7 +8,7 @@ $lane = New-TestLane
 $fence = '```'
 Set-Content (Join-Path $lane 'lane.md') -Encoding utf8 -Value @(
     "${fence}prospect-collection", 'collector: contractors', 'sources: bca=d_x', 'refresh_days: 30',
-    'require: website', 'points: datasets, grade', 'grade_order: A1, A2, B1', 'daily_target: 2', 'meeting_target: 4', 'approved: 2026-10-23 test', $fence)
+    'require: website', 'points: direct, datasets, grade', 'grade_order: A1, A2, B1', 'daily_target: 2', 'meeting_target: 4', 'approved: 2026-10-23 test', $fence)
 
 function New-Q($key, $sources, $grade, $website) {
     Add-Company $lane @{ key = $key; uen = $key; name = "$key PTE. LTD."; sources = $sources; grade = $grade; website = $website }
@@ -18,9 +18,10 @@ New-Q 'T1' 'bca' 'B1' 't1.invalid'
 New-Q 'T2' 'bca;hdb' 'B1' 't2.invalid'
 New-Q 'T3' 'bca' 'A1' 't3.invalid'
 New-Q 'T4' 'bca;hdb' 'A1' ''
+New-Q 'T5' 'bca;hdb' 'A1' 't5.invalid'; Update-Company $lane 'T5' @{ agency = 'yes' }
 
 $r = & $select -LaneDir $lane
-Assert-Equal 'T2,T3' ($r.Picked -join ',') 'more datasets first, then grade'
+Assert-Equal 'T2,T3' ($r.Picked -join ',') 'more datasets first, then grade; an agency comes after every direct employer'
 Assert-Equal 'T4' ($r.NeedsWebsite -join ',') 'company without website listed for lookup, not picked'
 Assert-True ((Read-Register $lane | Where-Object key -EQ 'T2').rank_reason -like '*datasets 2*') 'reason stored on the row'
 
@@ -36,7 +37,7 @@ $r = & $select -LaneDir $lane -NoWebsiteKeys 'T4'
 Assert-Equal 'no website' (Read-Register $lane | Where-Object key -EQ 'T4').reasons 'no website found is recorded'
 Assert-Equal 0 @($r.Picked).Count 'marking no-website companies picks nothing'
 $r = & $select -LaneDir $lane
-Assert-Equal 'T1,T3' ($r.Picked -join ',') 'a waiting pick never blocks a new batch; the skipped company sorts last'
+Assert-Equal 'T1,T5' ($r.Picked -join ',') 'a waiting pick never blocks a new batch; a skipped company sorts behind even an agency'
 Assert-Equal 'T2' ($r.AlreadySelected -join ',') 'picks still waiting for their pack are reported, not re-picked'
 $again = & $select -LaneDir $lane -Confirm
 Assert-True (@($again.Existing | Where-Object { $_ -like '*t2-t2' }).Count -eq 1) 'a confirm lists folders that already exist'

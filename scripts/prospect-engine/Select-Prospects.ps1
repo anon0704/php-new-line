@@ -57,6 +57,7 @@ function Get-Points($r) {
         switch ($f) {
             'datasets' { @($r.sources -split ';' | Where-Object { $_ }).Count }
             'grade' { $i = $grades.IndexOf($r.grade); if ($i -ge 0) { $grades.Count - $i } else { 0 } }
+            'direct' { if ($r.agency) { 0 } else { 1 } }
             'repeat' { $ev.Count }
             'open_days' { $d = [datetime]::MinValue; $first = $ev | Where-Object { [datetime]::TryParse($_.captured, [ref]$d) } | Sort-Object captured | Select-Object -First 1; if ($first) { ((Get-Date) - [datetime]$first.captured).Days } else { 0 } }
             default { 0 }
@@ -65,7 +66,7 @@ function Get-Points($r) {
 }
 function Get-Reason($r, $points) {
     $parts = for ($i = 0; $i -lt $settings.points.Count; $i++) { "$($settings.points[$i]) $($points[$i])" }
-    (@($parts) + @(if ($r.grade) { "grade $($r.grade)" })) -join ', '
+    (@($parts) + @(if ($r.grade) { "grade $($r.grade)" }) + @(if ($r.agency) { 'recruitment agency' })) -join ', '
 }
 
 $ranked = foreach ($r in Read-Register $LaneDir | Where-Object status -EQ 'qualified') {
