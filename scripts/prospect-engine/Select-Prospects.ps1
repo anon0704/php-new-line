@@ -23,23 +23,23 @@ $settings = Read-LaneSettings (Join-Path $LaneDir 'lane.md')
 
 if ($Confirm) {
     foreach ($k in $Skip) { Set-ProspectStatus $LaneDir $k 'qualified' -Actor runner -Reason 'skipped' }
-    $made = @()
+    $made = @(); $existing = @()
     foreach ($r in Read-Register $LaneDir | Where-Object status -EQ 'selected') {
         # The key makes the folder name unique even when two companies share a name.
         $namePart = ("$($r.name)".ToLowerInvariant() -replace '\b(pte|ltd|private|limited)\b', '' -replace '[^a-z0-9]+', '-').Trim('-')
         $keyPart = ($r.key.Substring($r.key.IndexOf(':') + 1).ToLowerInvariant() -replace '[^a-z0-9]+', '-').Trim('-')
         $slug = if ($r.uen) { "$namePart-$keyPart".Trim('-') } elseif ($namePart) { $namePart } else { $keyPart }
         $dir = Join-Path $LaneDir "prospects/$slug"
-        if (Test-Path $dir) { continue }
+        if (Test-Path $dir) { $existing += $dir; continue }
         New-Item -ItemType Directory -Force $dir | Out-Null
         Set-Content (Join-Path $dir 'identity.md') -Encoding utf8 -Value @(
             "# $($r.name)", '', "- UEN: $($r.uen)", "- Phone (from source): $($r.phone)", "- Website: $($r.website)",
-            "- Grade: $($r.grade)", "- Sources: $($r.sources)", "- Also in lanes: $($r.other_lanes)", "- Why picked: $($r.rank_reason)")
+            "- Digital presence: $(if ($r.digital) { $r.digital } else { 'not checked' })", "- Grade: $($r.grade)", "- Sources: $($r.sources)", "- Also in lanes: $($r.other_lanes)", "- Why picked: $($r.rank_reason)")
         $ev = @(Get-Evidence $LaneDir $r.key | ForEach-Object { "- $($_.captured) $($_.source): $($_.detail) $($_.grade) $($_.licence)".TrimEnd() })
         Set-Content (Join-Path $dir 'evidence.md') -Encoding utf8 -Value (@("# Source evidence: $($r.name)", '') + $ev)
         $made += $dir
     }
-    return [pscustomobject]@{ Folders = $made }
+    return [pscustomobject]@{ Folders = $made; Existing = $existing }
 }
 
 foreach ($k in $NoWebsiteKeys) {
@@ -74,7 +74,9 @@ $ranked = foreach ($r in Read-Register $LaneDir | Where-Object status -EQ 'quali
 $ranked = @($ranked | Sort-Object @{ Expression = 'Skipped' }, @{ Expression = 'Sort'; Descending = $true })
 
 $needWebsite = 'website' -in $settings.require
-$open = [Math]::Max(0, $settings.daily_target - @(Read-Register $LaneDir | Where-Object status -EQ 'selected').Count)
+# Picks waiting for their pack count against the daily target, so a backlog is not added to.
+$waiting = @(Read-Register $LaneDir | Where-Object status -EQ 'selected' | ForEach-Object key)
+$open = [Math]::Max(0, $settings.daily_target - $waiting.Count)
 $picked = @(); $needsWebsite = @()
 foreach ($c in $ranked) {
     if ($picked.Count -ge $open) { break }
@@ -83,4 +85,4 @@ foreach ($c in $ranked) {
     Set-ProspectStatus $LaneDir $c.Row.key 'selected' -Actor engine
     $picked += $c.Row.key
 }
-[pscustomobject]@{ Picked = $picked; NeedsWebsite = $needsWebsite }
+[pscustomobject]@{ Picked = $picked; AlreadySelected = $waiting; NeedsWebsite = $needsWebsite }

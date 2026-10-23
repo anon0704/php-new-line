@@ -26,13 +26,14 @@ Assert-Equal 12 @($log).Count 'every change is logged'
 Set-ProspectStatus $lane 'UEN:T00TEST1A' 'closed' -Actor agent
 Assert-Throws { Set-ProspectStatus $lane 'UEN:T00TEST1A' 'qualified' -Actor engine } 'closed is final'
 
-Add-Company $lane @{ key = 'NAME:EXAMPLE TRADING'; name = 'EXAMPLE TRADING' }
+Add-Company $lane @{ key = 'NAME:EXAMPLE TRADING'; name = 'EXAMPLE TRADING'; digital = '2/5: website, Facebook' }
 Add-Company $lane @{ key = 'UEN:T00TEST2B'; uen = 'T00TEST2B'; name = 'EXAMPLE TRADING PTE. LTD.'; phone = '61234567' }
 Add-Evidence $lane ([pscustomobject]@{ key = 'NAME:EXAMPLE TRADING'; record_id = 'r-1'; source = 'mcf'; captured = '2026-10-01'; grade = ''; detail = 'ad'; licence = '' })
 Merge-Company $lane 'UEN:T00TEST2B' 'NAME:EXAMPLE TRADING'
 Assert-Equal 2 @(Read-Register $lane).Count 'merge keeps one row'
 Assert-Equal 1 @(Get-Evidence $lane 'UEN:T00TEST2B').Count 'evidence of the merged-away key follows the kept company'
 Assert-Equal 'UEN:T00TEST2B' (Get-MergedInto $lane)['NAME:EXAMPLE TRADING'] 'merge recorded so a refresh does not re-add it'
+Assert-Equal '2/5: website, Facebook' (Get-Company $lane 'UEN:T00TEST2B').digital 'a merge keeps the digital presence score'
 Assert-Throws { Add-Company $lane @{ key = 'UEN:T00TEST2B' } } 'duplicate key refused'
 
 Add-MatchAnswer $lane 'A' 'B' 'no'
@@ -51,6 +52,13 @@ Assert-Equal 'refused' ($other | Wait-Job | Receive-Job) 'a second run on the sa
 Complete-RegisterBatch
 $again = Start-Job -ScriptBlock { param($m, $l) Import-Module $m; Start-RegisterBatch $l; Complete-RegisterBatch; 'opened' } -ArgumentList (Join-Path $PSScriptRoot '..\scripts\prospect-engine\Register.psm1'), $lane
 Assert-Equal 'opened' ($again | Wait-Job | Receive-Job) 'the lane is free again once the run ends'
+
+# A register written before the digital column existed gains it on first use.
+$old = New-TestLane
+Set-Content (Join-Path $old 'prospects.csv') -Encoding utf8 -Value @('"key","uen","name","status"', '"UEN:T1","T1","OLD CO","qualified"')
+Update-Company $old 'UEN:T1' @{ digital = '2/5: website, LinkedIn' }
+Assert-Equal '2/5: website, LinkedIn' (Get-Company $old 'UEN:T1').digital 'an old register gains the digital column'
+Remove-Item -Recurse -Force $old
 
 Remove-Item -Recurse -Force $lane
 Complete-Test

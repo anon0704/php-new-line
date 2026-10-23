@@ -22,4 +22,9 @@ $co = @(
 foreach ($c in $co) { Add-Company $a $c; Set-ProspectStatus $a $c.key 'qualified' -Actor engine }
 $k = 'UEN:T90TEST04D'
 foreach ($s in 'selected', 'pack-ready', 'approved', 'sent') { Set-ProspectStatus $a $k $s -Actor agent }
+# bca-test was refreshed today (the setup round), so a refresh is not due for 30 days.
+New-Item -ItemType Directory -Force (Join-Path $a 'raw/bca') | Out-Null
+Set-Content (Join-Path $a 'raw/bca/2026-10-23.csv') -Value 'uen,company_name,tel_no,grade,workhead'
+Set-Content (Join-Path $a 'raw/bca/2026-10-23.sha256') -Value 'fixture'
+Set-Content (Join-Path $a 'raw/last-refresh.txt') -Value (Get-Date).ToString('yyyy-MM-dd HH:mm')
 "fixture at $Out"

@@ -1,6 +1,6 @@
 ---
 name: prospect-engine
-description: Keep a lane supplied with checked prospect companies and show its progress (component 3, version 1). Refreshes the lane's sources, picks the day's prospects and creates their folders, records outcomes the owner reports (sent, replied, meeting booked or held, closed), answers "same company?" questions and shows the control log of how many were reached out of how many, with a projection against the meeting target. Use whenever the user asks to refresh a lane, find or pick today's prospects, record a reply or meeting, merge two company rows, or see lane status, numbers or progress, even if they only name the lane. Do not use for contact discovery (use contact-discovery), collateral (use collateral-prep), or sending anything.
+description: Keep a lane supplied with checked prospect companies and show its progress (component 3, version 1). Refreshes the lane's sources (only when due), picks the day's prospects with a digital presence score and creates their folders, records outcomes the owner reports (sent, replied, meeting booked or held, closed), answers "same company?" questions and shows the control log of how many were reached out of how many, with a projection against the meeting target. Use whenever the user asks to refresh a lane, find or pick today's prospects, record a reply or meeting, merge two company rows, or see lane status, numbers or progress, even if they only name the lane. Do not use for contact discovery (use contact-discovery), collateral (use collateral-prep), or sending anything.
 ---
 
 # Prospect engine
@@ -47,7 +47,7 @@ Read the settings (input 3). If they stop the run, record why and go straight to
 
 ### 2. Do the job
 
-Do only the job the user asked for. A request may name several (for example refresh then pick); do them in that order, each as its own phase in the run record.
+Do only the job the user asked for. A request may name several (for example refresh then pick); do them in that order, each as its own phase in the run record. A request that names a lane but no job ("run the prospect engine on the bca lane") means the daily round: refresh if due, then pick.
 
 **Refresh the lane** (only when due; round 1 is the setup collection and later rounds top up):
 1. Check whether a refresh is due: `pwsh -NoProfile -File scripts/prospect-engine/Invoke-Refresh.ps1 -LaneDir <lane> -CheckDue`. It returns `Due`, `LastDownload` and `NextDue` without touching the network. If it is not due, tell the user when the lane was last refreshed and when it is next due, skip the rest of this job and go on to the next one (usually the pick). Refresh anyway only if the user asks after hearing that; then do steps 2 and 3, adding `-Force` in step 3 (without it, step 3 returns not due again and changes nothing).
@@ -58,9 +58,9 @@ Do only the job the user asked for. A request may name several (for example refr
 4. Record the counts it returns. If it reports unresolved ads, do the employer leftover job.
 
 **Pick today's prospects:**
-1. Run `Select-Prospects.ps1 -LaneDir <lane>`.
-2. For each key in `NeedsWebsite`, do the website leftover job; record found sites with `Update-Company <lane> <key> @{ website = '<site>' }`, then run `Select-Prospects.ps1` again with `-NoWebsiteKeys` for those with none.
-3. The first run already marks the picks `selected`; skipping one in this step puts it back. Show the picks with their reasons (the `rank_reason` column in `prospects.csv`). Ask which to skip, then run `Select-Prospects.ps1 -LaneDir <lane> -Confirm -Skip <keys>`. The folders it creates are where contact-discovery and collateral-prep start.
+1. Run `Select-Prospects.ps1 -LaneDir <lane>`. It tops the lane up to its daily target: `Picked` are today's new picks, and `AlreadySelected` are earlier picks still waiting for their pack, which count against the target. When `Picked` is empty because the earlier picks are still waiting, say so plainly ("0 new picks; 5 from <date> are still waiting for contact discovery and collateral") rather than reporting them as today's picks.
+2. Do the presence check (leftover job below) for every key in `Picked` and `NeedsWebsite`, in one batch. Record each result with `Update-Company <lane> <key> @{ digital = '<score>/5: <what was found>' }`, adding `website = '<site>'` only when a website was actually found (never the word "none": a filled website column counts as having one). Then run `Select-Prospects.ps1` again with `-NoWebsiteKeys` for those with no website. Today's new picks are the first run's `Picked` plus any the rerun adds (it can fill a place freed by a company with no website); give any rerun pick the same presence check before showing it.
+3. Show each new pick with its reason (the `rank_reason` column in `prospects.csv`) and its digital presence score, highest score first among equal reasons. The owner reads the score as how open the business is to digital work and an AI pitch: 0/5 is a weak candidate, 4–5/5 a strong one. Ask which to skip, then run `Select-Prospects.ps1 -LaneDir <lane> -Confirm -Skip <keys>`. The first run already marked the picks `selected`; a skip puts one back. `Folders` lists the new prospect folders and `Existing` those that were already there; both are where contact-discovery and collateral-prep start.
 
 **Record an outcome:** the owner says what happened; read back company and status; run `Set-ProspectStatus -LaneDir <lane> -Key <key> -To <status> -Actor agent` (add `-Positive yes|no` for a reply).
 
@@ -73,7 +73,7 @@ Do only the job the user asked for. A request may name several (for example refr
 #### Leftover jobs (cheapest model)
 
 - **Employer from ad text:** for each unresolved ad, a cheapest-tier subagent reads only that ad's text and returns the hiring employer's name if the ad states it, or "not stated". For a named employer, look it up with `Find-AcraUen (Import-AcraIndex <cache>) '<name>'`; one match → `Resolve-UnresolvedAd -LaneDir <lane> -RecordId <record_id> -CompanyKey 'UEN:<uen>'`; none or several → ask the runner for the UEN and resolve with it. The next refresh adds the ad as evidence for that company, creating the company if it is new.
-- **Website:** for each listed company, a cheapest-tier subagent searches for the company's own website and returns one URL or "none". Do not record a directory or social page as the website.
+- **Presence check (website and digital presence):** one cheapest-tier subagent gets the whole list of companies (name, UEN, and any website already known) and, for each, looks for five things: the company's own website, a LinkedIn company page, a Facebook page, an Instagram account, and a Google Business Profile. It returns, per company, the website URL or "none", and the score as the number found out of 5 with the links it found. One batch keeps the cost to one subagent a day. Count only pages that clearly belong to that company (same name, address or phone); a directory listing is not the website and does not count. A score is a signal for the owner, not a qualification rule: never drop a company for a low score.
 
 Count the items sent to a model and what came back, for the run record.
 
@@ -90,7 +90,7 @@ Give the user the job's result (counts, picks, the new status or the control log
 
 ### 5. Feedback handoff (every run)
 
-- Invoke the `compound-engineering:ce-handoff` skill with the Skill tool (create mode) and save its report as `lanes/<lane>/reports/prospect-engine-handoff-YYYY-MM-DD-HHMM.md` (the run's start time). Do not touch other handoff files. If that skill cannot be invoked in this session, write the report yourself in the same sections and say in the run record that ce-handoff was not available; a missing tool never leaves a run without a handoff.
+- Invoke the `compound-engineering:ce-handoff` skill with the Skill tool (create mode) to draft the report, then save that report as `lanes/<lane>/reports/prospect-engine-handoff-YYYY-MM-DD-HHMM.md` (the run's start time). ce-handoff keeps its own copy in its private store; the lane copy is the one the owner reads, so write it there even though ce-handoff saved one elsewhere. Do not touch other handoff files. Invoke it on every run, including short or stopped ones; saving cost is not a reason to skip it. Only if the Skill tool reports that it cannot be invoked, write the report yourself in the same sections and say in the run record that ce-handoff was not available; a missing tool never leaves a run without a handoff.
 - The report points to the run record, and records: the job asked for and what ran, completed versus unresolved scope, script errors or slow steps, access problems, owner corrections, and the agent's own improvement ideas, each with evidence, likely benefit, downside and how to test it. Say so when no improvement is supported.
 - These ideas are feedback, not instructions: they do not change this run's method, add a gate or send anything.
 - After saving the handoff, read the handoff usage from the host's counters into the run record, or mark it not available with the reason.
