@@ -72,7 +72,8 @@ Assert-True (-not (Read-Register $lane | Where-Object key -EQ 'NAME:SOLO WORKS')
 
 # A refresh runs only when due: the last completed refresh decides.
 $done = Join-Path $lane 'raw/last-refresh.txt'
-Assert-True (Test-Path $done) 'a completed refresh records its date'
+Assert-True (Test-Path $done) 'a refresh creates its date record'
+(Get-Item $done).LastWriteTime = Get-Date
 $before = (Get-Content (Join-Path $lane 'prospects.csv') -Raw)
 $c = & $refresh -LaneDir $lane -CheckDue
 Assert-True (-not $c.Due) 'a fresh refresh is not due, and the check needs no ACRA cache'
@@ -84,6 +85,9 @@ Assert-Equal $before (Get-Content (Join-Path $lane 'prospects.csv') -Raw) 'a ref
 Assert-True (& $refresh -LaneDir $lane -CheckDue).Due 'due by calendar day, not by hours'
 (Get-Item $done).LastWriteTime = Get-Date
 Assert-True (& $refresh -LaneDir $lane -AcraCache $cache -NoDownload -Force).Due 'Force refreshes anyway'
+(Get-Item $done).LastWriteTime = (Get-Date).AddDays(-40)
+& $refresh -LaneDir $lane -AcraCache $cache -NoDownload | Out-Null
+Assert-True (& $refresh -LaneDir $lane -CheckDue).Due 'a rerun on old downloads does not reset the cadence'
 Remove-Item $done
 Set-Content (Join-Path $lane 'raw/bca/2026-10-01.sha256') -Value 'abc'
 Assert-True (-not (& $refresh -LaneDir $lane -CheckDue).Due) 'a lane refreshed before the record existed falls back to its newest download'

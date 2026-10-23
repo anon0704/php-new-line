@@ -39,6 +39,12 @@ $status = [pscustomobject]@{
 }
 if ($CheckDue -or (-not $due -and -not $Force -and -not $NoDownload)) { return $status }
 if (-not $AcraCache) { throw 'A refresh needs -AcraCache.' }
+# Pin the fallback date before downloading, so a run that fails after its downloads stays due.
+if (-not (Test-Path -LiteralPath $doneFile)) {
+    New-Item -ItemType Directory -Force (Split-Path $doneFile) | Out-Null
+    Set-Content -LiteralPath $doneFile -Value 'pre-record'
+    (Get-Item -LiteralPath $doneFile).LastWriteTime = if ($last) { $last } else { [datetime]'2000-01-01' }
+}
 $collector = Get-ChildItem (Join-Path $here 'sources') -Filter '*.psm1' | Where-Object { $_.BaseName -ieq $settings.collector } | Select-Object -First 1
 if (-not $collector) { throw "No collector '$($settings.collector)' in $here/sources." }
 Import-Module $collector.FullName -Force
@@ -137,6 +143,7 @@ Complete-RegisterBatch
 $counts.seconds = [int]((Get-Date) - $started).TotalSeconds
 $counts.model_items = 0
 [pscustomobject]$counts | Export-Csv -LiteralPath (Join-Path $LaneDir 'run-telemetry.csv') -Append -NoTypeInformation -Encoding utf8
-Set-Content -LiteralPath $doneFile -Value (Get-Date).ToString('yyyy-MM-dd HH:mm')
+# A rerun on old downloads (-NoDownload) collects nothing new, so it does not reset the cadence.
+if (-not $NoDownload) { Set-Content -LiteralPath $doneFile -Value (Get-Date).ToString('yyyy-MM-dd HH:mm') }
 $counts.Due = $true
 [pscustomobject]$counts
