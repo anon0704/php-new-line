@@ -32,7 +32,7 @@ One engine, used the same way by every lane. Each lane's `lane.md` holds its set
 - R4. Every company keeps its evidence: source, date, link or record, and the open-data licence line where one applies.
 - R5. A refresh never duplicates a company. A new signal (for example a new ad) is added to its evidence and can raise its rank; a lapsed signal never removes it.
 - R6. A company must pass the lane's minimum requirements before it is offered; a failure is recorded with its reason and can clear on a later refresh.
-- R7. Each day the engine picks the lane's daily target from the top of the ranked list, with a one-line reason each. The runner may skip one.
+- R7. Each day the engine picks the lane's daily target from the top of the ranked list, with a one-line reason each, confirmed without asking.
 - R8. For each kept pick, the engine creates the prospect folder with identity and evidence, so components 1 and 2 do not identify the company again.
 - R9. A company already in another lane is still worked; the overlap is recorded and the runner told.
 
@@ -48,7 +48,7 @@ One engine, used the same way by every lane. Each lane's `lane.md` holds its set
 - R16. Scripts do the collecting, matching, data entry and counting. A model is used only for what a script cannot settle, on the cheapest capable model within the existing subscriptions; a stronger model only for summaries. No pay-per-use key.
 - R17. Each run records its time, counts and model cost, and ends with a feedback note, as every component does.
 - R20. A refresh runs only when it is due: the lane's newest download is older than its refresh cadence, or the runner asks for one anyway. When it is not due, the runner is told when it last ran and when it is next due, and the run goes on to the next job (usually the pick). Round 1 is the setup collection; later rounds top up.
-- R22. Each new pick is shown to the owner with a digital presence score (website, LinkedIn, Facebook, Instagram: how many of four the company has), checked once per pick in one cheap batch. The score is a signal of openness to digital work and an AI pitch; it orders and informs the owner's skip choice and never disqualifies a company. Picks still waiting for their pack are reported as waiting, not as new picks.
+- R22. Each new pick is shown to the owner with a digital presence score (website, LinkedIn, Facebook, Instagram: how many of four the company has), checked once per pick in one cheap batch. The score is a signal of openness to digital work and an AI pitch; it orders the picks and never disqualifies a company. Picks still waiting for their pack are reported as waiting, not as new picks.
 - R21. A large download is saved straight to disk and checked as soon as it lands, so a bad file fails in seconds rather than after hours. The ACRA register is reused while it is under a month old.
 
 **What each `lane.md` must hold**
