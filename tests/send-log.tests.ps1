@@ -24,6 +24,12 @@ Assert-Equal '' (Test-Sendable $lane email $key $folder 'boss@example.com' $out)
 Assert-True ((Test-Sendable $lane email $key $folder 'other@example.com' $out) -match 'not in') 'a recipient not in contacts.md is refused'
 Set-Content (Join-Path $lane "prospects/$folder/bad.txt") "Hi [Name]"
 Assert-True ((Test-Sendable $lane email $key $folder 'boss@example.com' (Join-Path $lane "prospects/$folder/bad.txt")) -match 'placeholder') 'a bracket placeholder is refused'
+Set-Content "$lane/prospects/$folder/contacts.md" "- Email: boss@example.com.sg`n- Mobile: 91234567"
+Assert-True ((Test-Sendable $lane email $key $folder 'boss@example.com' $out) -match 'not in') 'part of a longer address does not match'
+Set-Content "$lane/prospects/$folder/contacts.md" "- Mobile: 91234567`n- Email: boss@example.com"
+New-Item -ItemType File (Join-Path $ws 'send-stop') | Out-Null
+Assert-True ((Test-Sendable $lane linkedin $key $folder 'boss@example.com') -match 'stopped') 'the stop file blocks every channel'
+Remove-Item (Join-Path $ws 'send-stop')
 $noOwner = New-TestSendLane (New-TestLane) 'lane-x' -NoOwner
 Assert-True ((Test-Sendable $noOwner email $key $folder 'boss@example.com') -match 'reply_owner') 'a lane with no reply owner is refused'
 

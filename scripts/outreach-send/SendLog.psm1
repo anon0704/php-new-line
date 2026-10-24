@@ -96,6 +96,8 @@ function Test-Sendable {
         [Parameter(Mandatory)][string]$Key, [Parameter(Mandatory)][string]$Folder,
         [Parameter(Mandatory)][string]$Recipient, [string]$File = ''
     )
+    $ws = Split-Path (Split-Path $LaneDir -Parent) -Parent
+    if (Test-Path -LiteralPath (Join-Path $ws 'send-stop')) { return 'sending is stopped (send-stop file)' }
     if (-not (Get-ReplyOwner $LaneDir)) { return 'lane.md names no reply_owner' }
     $contacts = Join-Path $LaneDir "prospects/$Folder/contacts.md"
     if (-not (Test-Path -LiteralPath $contacts)) { return "no contacts.md for $Folder" }
@@ -105,7 +107,11 @@ function Test-Sendable {
         $digits = ($Recipient -replace '[^\d]', '') -replace '^65(?=\d{8}$)', ''
         $numbers = [regex]::Matches($text, '\+?\d[\d ]{6,}\d') | ForEach-Object { ($_.Value -replace '[^\d]', '') -replace '^65(?=\d{8}$)', '' }
         $found = $digits -in $numbers
-    } else { $found = $text.Contains($Recipient) }
+    } else {
+        # An email address or link must match a whole entry, so info@acme.com never matches info@acme.com.sg.
+        $tokens = $text -split '[\s<>()\[\],;"]+' | ForEach-Object { $_.TrimEnd('.') }
+        $found = [bool]($tokens | Where-Object { $_ -ieq $Recipient })
+    }
     if (-not $found) { return "recipient '$Recipient' is not in $Folder/contacts.md" }
     if ($File) {
         if (-not (Test-Path -LiteralPath $File)) { return "file not found: $File" }
@@ -115,7 +121,6 @@ function Test-Sendable {
     if ($last -and $last.result -ne 'failed') { return "already $($last.result) on $Channel" }
     if (@(Get-OpenSends $LaneDir $Channel).Count) { return "$Channel is stopped until an unknown send is resolved" }
     if ($Channel -in $script:Capped) {
-        $ws = Split-Path (Split-Path $LaneDir -Parent) -Parent
         if ((Get-SentToday $ws) -ge $script:DailyCap) { return "today's cap of $script:DailyCap is reached" }
     }
     ''
