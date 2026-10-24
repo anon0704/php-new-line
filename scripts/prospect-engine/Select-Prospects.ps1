@@ -16,6 +16,8 @@ param(
     [string[]]$NoWebsiteKeys = @()
 )
 $ErrorActionPreference = 'Stop'
+# pwsh -File passes a list as one comma-joined string.
+$Skip = @($Skip -split ',' | ForEach-Object Trim | Where-Object { $_ }); $NoWebsiteKeys = @($NoWebsiteKeys -split ',' | ForEach-Object Trim | Where-Object { $_ })
 Import-Module (Join-Path $PSScriptRoot 'Register.psm1') -Force
 Import-Module (Join-Path $PSScriptRoot 'LaneSettings.psm1') -Force
 $settings = Read-LaneSettings (Join-Path $LaneDir 'lane.md')
