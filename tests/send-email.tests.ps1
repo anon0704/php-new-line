@@ -19,22 +19,42 @@ function New-EmailLane([string]$Name) {
 
 $lane = New-EmailLane 'a'
 $script:seen = $null
-$r = Send-OutreachEmail $lane K1 example "$lane/prospects/example/email.txt" -Caller { param($m) $script:seen = @{ To = $m.To[0].Address; Subject = $m.Subject; Body = $m.Body; From = $m.From.Address } }
+$r = Send-OutreachEmail $lane K1 example "$lane/prospects/example/email.txt" -Caller { param($m) $script:seen = $m }
 Assert-Equal 'sent' $r 'a send through the caller is sent'
 Assert-Equal 'boss@example.com' $script:seen.To 'goes to the To: line'
 Assert-Equal 'A quicker month-end' $script:seen.Subject 'uses the Subject: line'
 Assert-Equal "Hello,`nBody text." $script:seen.Body 'sends the body exactly'
 Assert-Equal 'sender@example.com' $script:seen.From 'from the sender mailbox'
+Assert-Equal 'Test Sender' $script:seen.FromName 'with the sender name'
 Assert-Throws { Send-OutreachEmail $lane K1 example "$lane/prospects/example/email.txt" -Caller { } } 'a second send is refused'
 
 $l2 = New-EmailLane 'b'
 Assert-Equal 'failed' (Send-OutreachEmail $l2 K1 example "$l2/prospects/example/email.txt" -Caller { throw 'Mailbox unavailable' }) 'a refused send is failed'
 $l3 = New-EmailLane 'c'
-Assert-Equal 'unknown' (Send-OutreachEmail $l3 K1 example "$l3/prospects/example/email.txt" -Caller { throw [Net.Mail.SmtpException]::new('The operation has timed out.') }) 'an SMTP timeout is unknown'
+Assert-Equal 'unknown' (Send-OutreachEmail $l3 K1 example "$l3/prospects/example/email.txt" -Caller { throw [TimeoutException]::new('The mail server timed out.') }) 'a timeout is unknown'
 
 $l4 = New-EmailLane 'd'
 Set-Content "$l4/prospects/example/email.txt" "To: someone@else.com`nSubject: Hi`n`nBody"
 Assert-Throws { Send-OutreachEmail $l4 K1 example "$l4/prospects/example/email.txt" -Caller { } } 'a recipient not in contacts.md is refused'
 Assert-Equal 0 @(Read-SendLog $l4 email).Count 'a refused check writes no row'
+
+function Read-Part([string]$Text, [string]$Header) { [regex]::Match($Text, "(?m)^$Header`: (.*)`r$").Groups[1].Value }
+function Read-B64([string]$Text) { [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String(($Text -replace '\s', ''))) }
+$m = @{ From = 'sender@example.com'; FromName = 'Tést Sender'; To = 'boss@example.com'; Subject = 'Month-end — quicker'; Body = "Hello,`n.dot line`nBody"; Attachment = $null }
+$mt = ConvertTo-MimeMessage $m
+Assert-Equal "=?utf-8?B?$([Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes('Tést Sender')))?= <sender@example.com>" (Read-Part $mt 'From') 'MIME From has the display name'
+Assert-Equal '<boss@example.com>' (Read-Part $mt 'To') 'MIME To'
+Assert-Equal 'Month-end — quicker' (Read-B64 ((Read-Part $mt 'Subject') -replace '^=\?utf-8\?B\?|\?=$')) 'MIME Subject round-trips'
+Assert-True ((Read-Part $mt 'Date') -and (Read-Part $mt 'Message-ID') -and (Read-Part $mt 'MIME-Version') -eq '1.0') 'MIME has Date, Message-ID and MIME-Version'
+Assert-Equal "Hello,`n.dot line`nBody" (Read-B64 ($mt -split "`r`n`r`n", 2)[1]) 'MIME body round-trips'
+$img = Join-Path (New-TestLane) 'card.png'; [IO.File]::WriteAllBytes($img, [byte[]](1..200))
+$m.Attachment = $img
+$mt = ConvertTo-MimeMessage $m
+$b = [regex]::Match($mt, 'boundary="([^"]+)"').Groups[1].Value
+$parts = $mt -split "--$b"
+Assert-True ($b -and $parts.Count -eq 4) 'with an attachment it is multipart/mixed with two parts'
+Assert-Equal "Hello,`n.dot line`nBody" (Read-B64 ($parts[1] -split "`r`n`r`n", 2)[1]) 'multipart body round-trips'
+Assert-True ($parts[2] -match 'image/png; name="card.png"') 'attachment typed and named'
+Assert-Equal ([Convert]::ToBase64String([byte[]](1..200))) ((($parts[2] -split "`r`n`r`n", 2)[1]) -replace '\s', '') 'attachment bytes round-trip'
 
 Complete-Test
