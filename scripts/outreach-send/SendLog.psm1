@@ -10,6 +10,8 @@ $script:DailyCap = 27
 $script:StaleMinutes = 15
 $script:Columns = 'time', 'key', 'folder', 'account', 'recipient', 'file', 'hash', 'result', 'error'
 
+function Get-DailyCap { $script:DailyCap }
+
 function Get-SgNow { [TimeZoneInfo]::ConvertTimeBySystemTimeZoneId([datetime]::UtcNow, 'Singapore Standard Time') }
 
 function Get-SendSetting {
@@ -189,4 +191,4 @@ function Invoke-Send {
     $result
 }
 
-Export-ModuleMember -Function Get-SendSetting, Read-Outbox, Get-SgNow, Read-SendLog, Get-OpenSends, Get-SentToday, Get-ReplyOwner, Test-Sendable, Start-Send, Complete-Send, Invoke-Send
+Export-ModuleMember -Function Get-DailyCap, Get-SendSetting, Read-Outbox, Get-SgNow, Read-SendLog, Get-OpenSends, Get-SentToday, Get-ReplyOwner, Test-Sendable, Start-Send, Complete-Send, Invoke-Send

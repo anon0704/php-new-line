@@ -5,7 +5,7 @@ Import-Module (Join-Path $PSScriptRoot 'SendLog.psm1')
 Import-Module (Join-Path $PSScriptRoot 'Send-Email.psm1')
 Import-Module (Join-Path $PSScriptRoot 'Send-WhatsApp.psm1')
 
-$script:DailyCap = 27
+$script:DailyCap = Get-DailyCap
 $script:StartHour = 9
 $script:EndHour = 20
 
