@@ -12,6 +12,29 @@ $script:Columns = 'time', 'key', 'folder', 'account', 'recipient', 'file', 'hash
 
 function Get-SgNow { [TimeZoneInfo]::ConvertTimeBySystemTimeZoneId([datetime]::UtcNow, 'Singapore Standard Time') }
 
+function Get-SendSetting {
+    # A sender setting from the environment, else from the env block of ~/.claude/settings.json
+    # (scheduled tasks do not load that file). Throws when it is not set anywhere.
+    param([Parameter(Mandatory)][string]$Name, [string]$SettingsPath = (Join-Path $HOME '.claude/settings.json'))
+    $v = [Environment]::GetEnvironmentVariable($Name)
+    if (-not $v -and (Test-Path -LiteralPath $SettingsPath)) {
+        $envBlock = (Get-Content -LiteralPath $SettingsPath -Raw | ConvertFrom-Json).env
+        if ($envBlock) { $v = $envBlock.$Name }
+    }
+    if (-not $v) { throw "Setting $Name is not set (see docs/setup.md)." }
+    $v
+}
+
+function Read-Outbox {
+    # An outbox file: 'To: <email or mobile>', for email a 'Subject: ...' line, then a blank line and the body.
+    param([Parameter(Mandatory)][string]$File)
+    $lines = Get-Content -LiteralPath $File -Encoding utf8
+    $head = [ordered]@{}; $i = 0
+    while ($i -lt $lines.Count -and $lines[$i] -match '^(To|Subject|Attachment):\s*(.*)$') { $head[$Matches[1]] = $Matches[2].Trim(); $i++ }
+    if (-not $head.To) { throw "No 'To:' line in $File." }
+    [pscustomobject]@{ To = $head.To; Subject = $head.Subject; Attachment = $head.Attachment; Body = ($lines[$i..($lines.Count)] -join "`n").Trim() }
+}
+
 function Get-SendLogPath([string]$LaneDir, [string]$Channel) {
     if ($Channel -notin $script:Channels) { throw "Unknown channel '$Channel'." }
     Join-Path $LaneDir "sends-$Channel.csv"
@@ -154,4 +177,4 @@ function Invoke-Send {
     $result
 }
 
-Export-ModuleMember -Function Get-SgNow, Read-SendLog, Get-OpenSends, Get-SentToday, Get-ReplyOwner, Test-Sendable, Start-Send, Complete-Send, Invoke-Send
+Export-ModuleMember -Function Get-SendSetting, Read-Outbox, Get-SgNow, Read-SendLog, Get-OpenSends, Get-SentToday, Get-ReplyOwner, Test-Sendable, Start-Send, Complete-Send, Invoke-Send
