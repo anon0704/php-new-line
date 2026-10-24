@@ -99,7 +99,14 @@ function Test-Sendable {
     if (-not (Get-ReplyOwner $LaneDir)) { return 'lane.md names no reply_owner' }
     $contacts = Join-Path $LaneDir "prospects/$Folder/contacts.md"
     if (-not (Test-Path -LiteralPath $contacts)) { return "no contacts.md for $Folder" }
-    if (-not (Get-Content -LiteralPath $contacts -Raw).Contains($Recipient)) { return "recipient '$Recipient' is not in $Folder/contacts.md" }
+    $text = Get-Content -LiteralPath $contacts -Raw
+    # A mobile is matched on its digits, so '9123 4567' and '+65 91234567' in contacts.md both count.
+    if ($Recipient -match '^\+?[\d ]+$') {
+        $digits = ($Recipient -replace '[^\d]', '') -replace '^65(?=\d{8}$)', ''
+        $numbers = [regex]::Matches($text, '\+?\d[\d ]{6,}\d') | ForEach-Object { ($_.Value -replace '[^\d]', '') -replace '^65(?=\d{8}$)', '' }
+        $found = $digits -in $numbers
+    } else { $found = $text.Contains($Recipient) }
+    if (-not $found) { return "recipient '$Recipient' is not in $Folder/contacts.md" }
     if ($File) {
         if (-not (Test-Path -LiteralPath $File)) { return "file not found: $File" }
         if ((Get-Content -LiteralPath $File -Raw) -match '\[[^\]\r\n]+\]') { return "placeholder $($Matches[0]) in $File" }
