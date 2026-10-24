@@ -58,6 +58,8 @@ $bare = New-TestLane
 Set-Content (Join-Path $bare 'lane.md') -Encoding utf8 -Value (Get-Content (Join-Path $lane 'lane.md'))
 foreach ($u in 'B1', 'B2', 'B3', 'B4') { Add-Company $bare @{ key = $u; uen = $u; name = "$u PTE. LTD."; sources = 'bca' }; Set-ProspectStatus $bare $u 'qualified' -Actor engine }
 Assert-Equal 2 @((& $select -LaneDir $bare).NeedsWebsite).Count 'website lookups are capped at the daily target'
+& $select -LaneDir $bare -NoWebsiteKeys 'B1, B2' | Out-Null
+Assert-Equal 2 @(Read-Register $bare | Where-Object status -EQ 'not-qualified').Count 'a comma-joined list (as pwsh -File passes it) marks each company'
 
 Remove-Item -Recurse -Force $lane, $twin, $bare
 Complete-Test
