@@ -27,6 +27,9 @@ Assert-True ((Test-Sendable $lane email $key $folder 'boss@example.com' (Join-Pa
 Set-Content "$lane/prospects/$folder/contacts.md" "- Email: boss@example.com.sg`n- Mobile: 91234567"
 Assert-True ((Test-Sendable $lane email $key $folder 'boss@example.com' $out) -match 'not in') 'part of a longer address does not match'
 Set-Content "$lane/prospects/$folder/contacts.md" "- Mobile: 91234567`n- Email: boss@example.com"
+Set-Content "$lane/prospects/$folder/contacts.md" "- Mobile: 91234567`n- Email: [Boss](mailto:boss@example.com)"
+Assert-Equal '' (Test-Sendable $lane linkedin $key $folder 'boss@example.com') 'a markdown mailto link matches'
+Set-Content "$lane/prospects/$folder/contacts.md" "- Mobile: 91234567`n- Email: boss@example.com"
 New-Item -ItemType File (Join-Path $ws 'send-stop') | Out-Null
 Assert-True ((Test-Sendable $lane linkedin $key $folder 'boss@example.com') -match 'stopped') 'the stop file blocks every channel'
 Remove-Item (Join-Path $ws 'send-stop')

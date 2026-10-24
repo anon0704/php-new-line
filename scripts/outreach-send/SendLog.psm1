@@ -109,7 +109,7 @@ function Test-Sendable {
         $found = $digits -in $numbers
     } else {
         # An email address or link must match a whole entry, so info@acme.com never matches info@acme.com.sg.
-        $tokens = $text -split '[\s<>()\[\],;"]+' | ForEach-Object { $_.TrimEnd('.') }
+        $tokens = $text -split '[\s<>()\[\],;"*`]+' | ForEach-Object { ($_ -replace '^(mailto|e-?mail):', '').TrimEnd('.', ':') }
         $found = [bool]($tokens | Where-Object { $_ -ieq $Recipient })
     }
     if (-not $found) { return "recipient '$Recipient' is not in $Folder/contacts.md" }
