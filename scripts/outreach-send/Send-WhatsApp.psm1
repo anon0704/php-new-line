@@ -28,7 +28,7 @@ function Send-OutreachWhatsApp {
     $o = Read-Outbox $File
     $chat = ConvertTo-ChatId $o.To
     if ($o.Attachment) {
-        $img = Join-Path (Split-Path $File -Parent) $o.Attachment
+        $img = $o.Attachment
         if (-not (Test-Path -LiteralPath $img)) { throw "Attachment not found: $img" }
         $ext = [IO.Path]::GetExtension($img).TrimStart('.').ToLower() -replace '^jpg$', 'jpeg'
         $path = '/api/sendImage'

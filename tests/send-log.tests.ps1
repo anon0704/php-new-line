@@ -68,4 +68,10 @@ Assert-Equal 27 (Get-SentToday $capWs) 'email and WhatsApp count together across
 Assert-True ((Test-Sendable $l1 email $key $folder 'boss@example.com') -match 'cap') 'the 28th is refused'
 Assert-Equal '' (Test-Sendable $l1 linkedin $key $folder 'boss@example.com') 'LinkedIn is outside the cap'
 
+# Settings for scheduled runs come from the settings file when the environment lacks them
+$sf = Join-Path (New-TestLane) 'settings.json'
+Set-Content $sf '{"env":{"TEST_SEND_SETTING":"from-file"}}'
+Assert-Equal 'from-file' (Get-SendSetting TEST_SEND_SETTING -SettingsPath $sf) 'a missing variable is read from the settings file'
+Assert-Throws { Get-SendSetting TEST_SEND_MISSING -SettingsPath $sf } 'a setting set nowhere throws'
+
 Complete-Test

@@ -34,7 +34,9 @@ function Read-Outbox {
     $head = [ordered]@{}; $i = 0
     while ($i -lt $lines.Count -and $lines[$i] -match '^(To|Subject|Attachment):\s*(.*)$') { $head[$Matches[1]] = $Matches[2].Trim(); $i++ }
     if (-not $head.To) { throw "No 'To:' line in $File." }
-    [pscustomobject]@{ To = $head.To; Subject = $head.Subject; Attachment = $head.Attachment; Body = ($lines[$i..($lines.Count)] -join "`n").Trim() }
+    # An attachment is named relative to the prospect folder, the parent of outbox/.
+    $att = if ($head.Attachment) { Join-Path (Split-Path (Split-Path $File -Parent) -Parent) $head.Attachment } else { '' }
+    [pscustomobject]@{ To = $head.To; Subject = $head.Subject; Attachment = $att; Body = ($lines[$i..($lines.Count)] -join "`n").Trim() }
 }
 
 function Get-SendLogPath([string]$LaneDir, [string]$Channel) {

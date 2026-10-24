@@ -49,9 +49,9 @@ Keep a run record in `lanes/<lane>/reports/outreach-send-workings.md` under **"O
 2. Run `Start-Send -LaneDir <lane> -Channel linkedin|portal -Key <key> -Folder <folder> -Recipient <url> -File <item file>`. If it throws, do not send; report why.
 3. Send it in Chrome exactly as written, then `Complete-Send -LaneDir <lane> -Channel <channel> -Key <key> -Result sent`. If it failed, `-Result failed -Message <what happened>`; if you cannot tell whether it went, `-Result unknown`.
 
-**Log a call:** the person says who they called and what happened. `Start-Send -Channel call -Recipient <number from contacts.md>` then `Complete-Send -Channel call -Result sent -Message <outcome>`.
+**Log a call:** the person says who they called and what happened. `Start-Send -LaneDir <lane> -Channel call -Key <key> -Folder <folder> -Recipient <number from contacts.md>`, then `Complete-Send -LaneDir <lane> -Channel call -Key <key> -Result sent -Message <outcome>`.
 
-**Resolve an unknown send:** read back the prospect and channel; on the owner's word run `Complete-Send -LaneDir <lane> -Channel <channel> -Key <key> -Result sent|failed -Actor owner`. The channel reopens and the hourly ping stops once nothing is unknown.
+**Resolve an unknown send** (also one left at `attempting` by a crash; `Get-OpenSends` lists both): read back the prospect and channel; on the owner's word run `Complete-Send -LaneDir <lane> -Channel <channel> -Key <key> -Result sent|failed -Actor owner`. The channel reopens and the hourly ping stops once nothing is unknown.
 
 **Stop or resume:** stop creates an empty `send-stop` file in `WORKSPACE_DIR` (the scheduled sends then send nothing); resume deletes it. Confirm which it is now.
 

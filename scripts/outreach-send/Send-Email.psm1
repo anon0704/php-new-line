@@ -25,7 +25,7 @@ function Send-OutreachEmail {
     $msg = [Net.Mail.MailMessage]::new([Net.Mail.MailAddress]::new($from, (Get-SendSetting SENDER_NAME)), [Net.Mail.MailAddress]::new($o.To))
     $msg.Subject = $o.Subject
     $msg.Body = $o.Body
-    if ($o.Attachment) { $msg.Attachments.Add([Net.Mail.Attachment]::new((Join-Path (Split-Path $File -Parent) $o.Attachment))) }
+    if ($o.Attachment) { $msg.Attachments.Add([Net.Mail.Attachment]::new($o.Attachment)) }
     try {
         Invoke-Send -LaneDir $LaneDir -Channel email -Key $Key -Folder $Folder -Recipient $o.To -File $File -Account $from -Sender { & $Caller $msg }
     } finally { $msg.Dispose() }

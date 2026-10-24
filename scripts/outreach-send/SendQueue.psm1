@@ -93,12 +93,14 @@ function Invoke-DueSends {
         [scriptblock]$EmailCaller, [scriptblock]$WhatsAppCaller
     )
     if (Test-Path -LiteralPath (Join-Path $WorkspaceDir 'send-stop')) { return 'stopped: send-stop file is present' }
+    # At most one send per run (every 10 minutes), so overdue items after a stop or downtime still go out spread apart.
+    $sentThisRun = $false
     foreach ($lane in Get-ChildItem -LiteralPath (Join-Path $WorkspaceDir 'lanes') -Directory -ErrorAction SilentlyContinue) {
         $queue = @(Read-SendQueue $lane.FullName)
         if (-not $queue.Count) { continue }
         $keep = foreach ($q in $queue) {
             if (Test-InLog $lane.FullName $q) { continue }   # already went: drop it from the queue
-            if ([datetime]$q.due -gt $Now) { $q; continue }
+            if ([datetime]$q.due -gt $Now -or $sentThisRun) { $q; continue }
             if ((Get-SentToday $WorkspaceDir) -ge $script:DailyCap -or $Now.Hour -ge $script:EndHour) {
                 $w = Get-Window $Now.Date.AddDays(1) $Now
                 $q.due = (Get-RandomTimes 1 $w[0] $w[1])[0].ToString('s'); $q; "moved to tomorrow: $($q.key) $($q.channel)"; continue
@@ -111,6 +113,7 @@ function Invoke-DueSends {
                 } else {
                     if ($WhatsAppCaller) { $p.Caller = $WhatsAppCaller }; Send-OutreachWhatsApp @p
                 }
+                $sentThisRun = $true
                 "$r`: $($q.key) $($q.channel)"
             } catch {
                 $q.note = $_.Exception.Message; $q; "not sent: $($q.key) $($q.channel): $($q.note)"
