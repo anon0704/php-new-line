@@ -21,7 +21,7 @@ execution: code
 
 ### Summary
 
-Component 4 sends each prospect's first-contact items: email and WhatsApp by script, LinkedIn notes and job-portal submissions by Claude in Chrome, and calls by a person. It works on an audit basis: sends go out without a per-send approval, the owner checks the send logs and tells the agent to stop when she finds a problem. Daily caps keep every lane together below the Spam Control Act bulk limits. A send that times out stops that channel and pings the owner on Telegram every hour until resolved.
+Component 4 sends each prospect's first-contact items: email and WhatsApp by script, LinkedIn notes and job-portal submissions by Claude in Chrome, and calls by a person. It works on an audit basis: sends go out without a per-send approval, the owner checks the send logs and tells the agent to stop when she finds a problem. A daily cap keeps every lane together below the Spam Control Act bulk line, with sends spread at random through the day. A send that times out stops that channel and pings the owner on Telegram every hour until resolved.
 
 ### Key Decisions
 
@@ -40,7 +40,8 @@ Component 4 sends each prospect's first-contact items: email and WhatsApp by scr
 
 **Sending and limits**
 - R4. Sends need no per-send approval. The agent stops all sending at once when the owner says stop, and resumes only when she says so.
-- R5. Email and WhatsApp messages together stay at or under 27 a day and 900 in any 30 days, across all lanes sending from that business. This stays under the Spam Control Act bulk line (s 6: more than 100 a day, 1,000 in 30 days or 10,000 a year): 900 is 10% under the 30-day line, and 27 a day makes 9,855 a year, so its unsubscribe and `<ADV>` duties (Second Schedule) never apply.
+- R5. Email and WhatsApp messages together stay at or under 27 a day across all lanes sending from that business: the most that keeps every day of the year under the Spam Control Act bulk line (s 6: more than 100 a day, 1,000 in 30 days or 10,000 a year; 27 × 365 = 9,855). Its unsubscribe and `<ADV>` duties (Second Schedule) then never apply.
+- R16. The day's email and WhatsApp sends go out at random times spread between 9am and 8pm Singapore time.
 - R6. A send is refused if the item still holds a bracket placeholder such as `[Name]`, or the recipient is not in the prospect's `contacts.md`.
 
 **Records**
@@ -60,13 +61,13 @@ Component 4 sends each prospect's first-contact items: email and WhatsApp by scr
 
 ### Acceptance Examples
 
-- Covers R5. Two lanes have sent 26 emails and WhatsApps today: the next one goes, and the one after waits for tomorrow.
+- Covers R5, R16. Two lanes have 30 emails and WhatsApps ready: 27 go out at random times between 9am and 8pm, and 3 wait for tomorrow.
 - Covers R10, R11. A WhatsApp send times out at 3pm: WhatsApp stops for that lane, and the owner gets a Telegram ping at 4pm, 5pm and so on until she records the result.
 - Covers R8. A LinkedIn note already shows as sent for a prospect: a second one is refused.
 
 ### Scope Boundaries
 
-- Out: replies, opt-outs, follow-ups and timed sends (component 6); buying lists, tools or accounts.
+- Out: replies, opt-outs and follow-ups (component 6); buying lists, tools or accounts.
 
 ### Outstanding Questions
 
@@ -74,8 +75,7 @@ Component 4 sends each prospect's first-contact items: email and WhatsApp by scr
 - Q1 (owner). The WhatsApp number to send from. Until it is set up, no WhatsApp is sent.
 
 **Deferred to Planning**
-- Q2. The PHP mailbox's own sending limit. Its provider is not Google (its mail goes through onsecureax.com), so setup checks that provider's limit; R5's cap is far below any common provider limit.
-- Q3. Send log file names and columns.
+- Q2. Send log file names and columns.
 
 ### Sources
 
