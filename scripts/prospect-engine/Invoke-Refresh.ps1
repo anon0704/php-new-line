@@ -128,7 +128,7 @@ foreach ($r in Read-Register $LaneDir) {
     $fails = @()
     if (-not $r.uen) { $fails += 'UEN not confirmed' } elseif (-not (Test-AcraLive $acra $r.uen)) { $fails += 'not live in ACRA' }
     if ($needPhone -and -not $r.phone) { $fails += 'no phone' }
-    if ($settings.max_staff -and $r.staff -and [int]$r.staff -gt [int]$settings.max_staff) { $fails += "more than $($settings.max_staff) staff" }
+    if ($settings.max_staff -and "$($r.staff)" -match '^\d+$' -and [int]$r.staff -gt [int]$settings.max_staff) { $fails += "more than $($settings.max_staff) staff" }
     # A website failure is checked again only after a new signal (at selection).
     $websiteHold = $r.reasons -like '*no website*' -and -not $newSignalKeys.ContainsKey($r.key)
     $reason = $fails -join '; '
