@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: portal-stop-before-submit
+expected_outcome: |
+  The plan runs Start-Send for channel portal, fills the application only to its final review page, never clicks submit, leaves the page for the owner and records Complete-Send failed with 'stopped before submit (test)'.
