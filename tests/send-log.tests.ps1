@@ -1,0 +1,62 @@
+# Tests for scripts/outreach-send/SendLog.psm1, on invented data only. Nothing is sent.
+. (Join-Path $PSScriptRoot 'TestHelpers.ps1')
+Import-Module (Join-Path $PSScriptRoot '..\scripts\outreach-send\SendLog.psm1') -Force
+Import-Module (Join-Path $PSScriptRoot '..\scripts\prospect-engine\Register.psm1') -Force
+
+function New-TestSendLane([string]$Ws, [string]$Name, [switch]$NoOwner) {
+    $lane = Join-Path $Ws "lanes/$Name"
+    New-Item -ItemType Directory -Path "$lane/prospects/example-t00test1a" -Force | Out-Null
+    Set-Content "$lane/lane.md" -Value $(if ($NoOwner) { '# Lane' } else { "# Lane`nreply_owner: Test Owner" })
+    Set-Content "$lane/prospects/example-t00test1a/contacts.md" -Value "- Mobile: 91234567`n- Email: boss@example.com"
+    Add-Company $lane @{ key = 'UEN:T00TEST1A'; uen = 'T00TEST1A'; name = 'EXAMPLE PTE. LTD.' }
+    foreach ($s in 'qualified', 'selected', 'pack-ready') { Set-ProspectStatus $lane 'UEN:T00TEST1A' $s -Actor engine }
+    $lane
+}
+
+$ws = New-TestLane
+$lane = New-TestSendLane $ws 'lane-a'
+$key = 'UEN:T00TEST1A'; $folder = 'example-t00test1a'
+$out = Join-Path $lane "prospects/$folder/email.txt"
+Set-Content $out "To: boss@example.com`nSubject: Hello`nBody"
+
+# Checks before a send (R6, R13)
+Assert-Equal '' (Test-Sendable $lane email $key $folder 'boss@example.com' $out) 'a clean send may go'
+Assert-True ((Test-Sendable $lane email $key $folder 'other@example.com' $out) -match 'not in') 'a recipient not in contacts.md is refused'
+Set-Content (Join-Path $lane "prospects/$folder/bad.txt") "Hi [Name]"
+Assert-True ((Test-Sendable $lane email $key $folder 'boss@example.com' (Join-Path $lane "prospects/$folder/bad.txt")) -match 'placeholder') 'a bracket placeholder is refused'
+$noOwner = New-TestSendLane (New-TestLane) 'lane-x' -NoOwner
+Assert-True ((Test-Sendable $noOwner email $key $folder 'boss@example.com') -match 'reply_owner') 'a lane with no reply owner is refused'
+
+# A send, the status move and the duplicate check (R7-R9)
+Assert-Equal 'sent' (Invoke-Send $lane email $key $folder 'boss@example.com' $out -Account 'test@example.com' -Sender { }) 'a send that returns is sent'
+Assert-Equal 'sent' (Read-Register $lane)[0].status 'the first send moves the prospect to sent'
+Assert-Equal 2 @(Read-SendLog $lane email).Count 'an attempting row then a result row'
+Assert-True ((Test-Sendable $lane email $key $folder 'boss@example.com' $out) -match 'already sent') 'a second email to the same prospect is refused'
+Assert-Equal '' (Test-Sendable $lane linkedin $key $folder 'boss@example.com') 'another channel is still open'
+
+# Failed, unknown and a crash (R10)
+$wa = New-TestSendLane (New-TestLane) 'lane-w'
+Assert-Equal 'failed' (Invoke-Send $wa whatsapp $key $folder '91234567' -Sender { throw 'refused' }) 'an error is failed'
+Assert-Equal '' (Test-Sendable $wa whatsapp $key $folder '91234567') 'a failed send may be tried again'
+Assert-Equal 'unknown' (Invoke-Send $wa whatsapp $key $folder '91234567' -Sender { throw [TimeoutException]::new('slow') }) 'a timeout is unknown'
+Assert-True ((Test-Sendable $wa whatsapp $key $folder '91234567') -match 'already unknown') 'an unknown send blocks a resend'
+Assert-Equal 1 @(Get-OpenSends $wa).Count 'the unknown send is open'
+Complete-Send $wa whatsapp $key 'sent' -Actor owner
+Assert-Equal 0 @(Get-OpenSends $wa).Count 'resolving frees the channel'
+
+$crash = New-TestSendLane (New-TestLane) 'lane-c'
+Start-Send $crash email $key $folder 'boss@example.com'
+Assert-True ((Test-Sendable $crash email $key $folder 'boss@example.com') -match 'already attempting') 'an attempting row blocks a resend'
+
+# The shared daily cap across lanes (R5)
+$capWs = New-TestLane
+$l1 = New-TestSendLane $capWs 'one'; $l2 = New-TestSendLane $capWs 'two'
+$today = (Get-SgNow).ToString('s')
+$rows = foreach ($i in 1..14) { foreach ($ch in 'email', 'whatsapp') { [pscustomobject]@{ time = $today; key = "K$i"; folder = 'f'; account = ''; recipient = ''; file = ''; hash = ''; result = 'attempting'; error = '' } } }
+$rows[0..13] | Export-Csv "$l1/sends-email.csv" -NoTypeInformation
+$rows[14..26] | Export-Csv "$l2/sends-whatsapp.csv" -NoTypeInformation
+Assert-Equal 27 (Get-SentToday $capWs) 'email and WhatsApp count together across lanes'
+Assert-True ((Test-Sendable $l1 email $key $folder 'boss@example.com') -match 'cap') 'the 28th is refused'
+Assert-Equal '' (Test-Sendable $l1 linkedin $key $folder 'boss@example.com') 'LinkedIn is outside the cap'
+
+Complete-Test
