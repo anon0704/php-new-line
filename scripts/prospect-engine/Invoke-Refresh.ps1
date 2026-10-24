@@ -97,6 +97,7 @@ foreach ($e in $evidence) {
     if ($e.phone -and -not ($row -and $row.phone)) { $fields.phone = $e.phone }
     if ($e.website -and -not ($row -and $row.website)) { $fields.website = $e.website }
     if ($e.PSObject.Properties['agency'] -and $e.agency) { $fields.agency = $e.agency }
+    if ($e.PSObject.Properties['staff'] -and $e.staff) { $fields.staff = $e.staff }
     if ($isNew) {
         Add-Evidence $LaneDir ([pscustomobject]@{ key = $key; record_id = $e.record_id; source = $e.source; captured = $e.captured; grade = $e.grade; detail = $e.detail; licence = $e.licence })
         $seenIds[$e.record_id] = $true
@@ -127,6 +128,7 @@ foreach ($r in Read-Register $LaneDir) {
     $fails = @()
     if (-not $r.uen) { $fails += 'UEN not confirmed' } elseif (-not (Test-AcraLive $acra $r.uen)) { $fails += 'not live in ACRA' }
     if ($needPhone -and -not $r.phone) { $fails += 'no phone' }
+    if ($settings.max_staff -and "$($r.staff)" -match '^\d+$' -and [int]$r.staff -gt [int]$settings.max_staff) { $fails += "more than $($settings.max_staff) staff" }
     # A website failure is checked again only after a new signal (at selection).
     $websiteHold = $r.reasons -like '*no website*' -and -not $newSignalKeys.ContainsKey($r.key)
     $reason = $fails -join '; '
