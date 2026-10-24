@@ -38,12 +38,17 @@ Before you start, you have this repository cloned, a copy of the business's proj
    | `prospecting` | a marketing skill pack; its original publisher is not yet known |
 
 3. **Set up sending (component 4)**, only on the machine that sends. Each user sets up their own accounts; keys stay in the user settings file, never in the repository.
-   - **Email:** add `SENDER_SMTP_HOST`, `SENDER_SMTP_PORT` (STARTTLS, usually 587), `SENDER_SMTP_USER` and `SENDER_SMTP_PASSWORD` for the sender mailbox to the `env` block above.
-   - **WhatsApp:** install Docker Desktop, run the free WAHA gateway (waha.devlike.pro, "Quick start") on this PC, scan its QR code with the sending phone, and add `WAHA_URL`, `WAHA_API_KEY` and `WAHA_SESSION`. Use a spare number, not a personal one.
-   - **Telegram:** create a bot with @BotFather and add `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` (the chat that gets the hourly pings when a send's result is unknown).
-   - **LinkedIn and job portals:** sign in to each in Chrome with the Claude in Chrome extension.
-   - **Each lane:** add a `reply_owner: <name>` line to its `lane.md`.
-   - Set this PC's clock to Singapore time, run `pwsh -File scripts/outreach-send/Register-SendTasks.ps1` once to create the two scheduled tasks, then `pwsh -File scripts/outreach-send/Test-SendSetup.ps1`; it lists each channel as ready or says what is missing.
+   Run each command below in PowerShell 7 (`pwsh`; install it from Microsoft if `pwsh` is not found), from the repository clone.
+   1. **Docker:** install Docker Desktop (docker.com) with WSL2 when it asks, restart if told to, and start Docker Desktop.
+   2. **WhatsApp gateway (WAHA, free):** if this PC already runs a WAHA gateway, use it and skip to the next step. Otherwise choose an API key and a dashboard password, then run:
+      `docker run -d --name waha -p 127.0.0.1:3002:3000 -e WAHA_API_KEY=<your key> -e WAHA_DASHBOARD_USERNAME=admin -e WAHA_DASHBOARD_PASSWORD=<your password> --restart unless-stopped devlikeapro/waha`
+   3. **Sending number:** open the dashboard (`http://127.0.0.1:3002/dashboard`, or your existing gateway's), sign in, enter the API key if asked, start a new session for the sending number (note its name), and scan the QR code with the sending phone (WhatsApp, Linked devices). Use a spare number, not a personal one.
+   4. **Telegram pings:** in Telegram, message @BotFather, send `/newbot` and copy the token. Send your new bot any message, open `https://api.telegram.org/bot<token>/getUpdates` in a browser and copy the number after `"chat":{"id":`.
+   5. **LinkedIn and JobStreet:** install the Claude in Chrome extension and sign in to LinkedIn and JobStreet in that same Chrome.
+   6. **Enter the settings:** run `pwsh -File scripts/outreach-send/Set-SendSettings.ps1` and answer each question (mail server, port, login and password from the email provider; WAHA address `http://127.0.0.1:3002`, key and session name; Telegram token and chat id). Restart Claude Code afterwards.
+   7. **Each lane:** its `lane.md` needs a `reply_owner: <name>` line.
+   8. Set this PC's clock to Singapore time (Settings, Time & language).
+   9. Run `pwsh -File scripts/outreach-send/Register-SendTasks.ps1` once, then `pwsh -File scripts/outreach-send/Test-SendSetup.ps1`; every line should say `ready`, otherwise it says what is missing.
 
 ## Using the engine
 
