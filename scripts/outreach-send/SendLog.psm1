@@ -1,0 +1,196 @@
+# The only writer of a lane's send logs (sends-<channel>.csv). Every send goes:
+# Start-Send (checks, then an 'attempting' row, under one lock) -> the actual send -> Complete-Send.
+# An 'attempting' row is written before the send so a crash can never lead to a second send.
+
+Import-Module (Join-Path $PSScriptRoot '..\prospect-engine\Register.psm1')
+
+$script:Channels = @('email', 'whatsapp', 'linkedin', 'portal', 'call')
+$script:Capped = @('email', 'whatsapp')
+$script:DailyCap = 27
+$script:StaleMinutes = 15
+$script:Columns = 'time', 'key', 'folder', 'account', 'recipient', 'file', 'hash', 'result', 'error'
+
+function Get-DailyCap { $script:DailyCap }
+
+function Get-SgNow { [TimeZoneInfo]::ConvertTimeBySystemTimeZoneId([datetime]::UtcNow, 'Singapore Standard Time') }
+
+function Get-SendSetting {
+    # A sender setting from the environment, else from the env block of ~/.claude/settings.json
+    # (scheduled tasks do not load that file). Throws when it is not set anywhere.
+    param([Parameter(Mandatory)][string]$Name, [string]$SettingsPath = (Join-Path $HOME '.claude/settings.json'))
+    $v = [Environment]::GetEnvironmentVariable($Name)
+    if (-not $v -and (Test-Path -LiteralPath $SettingsPath)) {
+        $envBlock = (Get-Content -LiteralPath $SettingsPath -Raw | ConvertFrom-Json).env
+        if ($envBlock) { $v = $envBlock.$Name }
+    }
+    if (-not $v) { throw "Setting $Name is not set (see docs/setup.md)." }
+    $v
+}
+
+function Read-Outbox {
+    # An outbox file: 'To: <email or mobile>', for email a 'Subject: ...' line, then a blank line and the body.
+    param([Parameter(Mandatory)][string]$File)
+    $lines = Get-Content -LiteralPath $File -Encoding utf8
+    $head = [ordered]@{}; $i = 0
+    while ($i -lt $lines.Count -and $lines[$i] -match '^(To|Subject|Attachment):\s*(.*)$') { $head[$Matches[1]] = $Matches[2].Trim(); $i++ }
+    if (-not $head.To) { throw "No 'To:' line in $File." }
+    # An attachment is named relative to the prospect folder, the parent of outbox/.
+    $att = if ($head.Attachment) { Join-Path (Split-Path (Split-Path $File -Parent) -Parent) $head.Attachment } else { '' }
+    [pscustomobject]@{ To = $head.To; Subject = $head.Subject; Attachment = $att; Body = ($lines[$i..($lines.Count)] -join "`n").Trim() }
+}
+
+function Get-SendLogPath([string]$LaneDir, [string]$Channel) {
+    if ($Channel -notin $script:Channels) { throw "Unknown channel '$Channel'." }
+    Join-Path $LaneDir "sends-$Channel.csv"
+}
+
+function Read-SendLog([string]$LaneDir, [string]$Channel) {
+    $p = Get-SendLogPath $LaneDir $Channel
+    if (Test-Path -LiteralPath $p) { @(Import-Csv -LiteralPath $p) } else { @() }
+}
+
+function Add-SendRow([string]$LaneDir, [string]$Channel, [hashtable]$Fields) {
+    $row = [ordered]@{}
+    foreach ($c in $script:Columns) { $row[$c] = if ($Fields.ContainsKey($c)) { [string]$Fields[$c] } else { '' } }
+    if (-not $row.time) { $row.time = (Get-SgNow).ToString('s') }
+    [pscustomobject]$row | Export-Csv -LiteralPath (Get-SendLogPath $LaneDir $Channel) -Append -NoTypeInformation -Encoding utf8
+}
+
+function Get-LastSend([string]$LaneDir, [string]$Channel, [string]$Key) {
+    Read-SendLog $LaneDir $Channel | Where-Object key -EQ $Key | Select-Object -Last 1
+}
+
+function Get-OpenSends {
+    # Sends whose result nobody knows: 'unknown', or 'attempting' left over from a crash.
+    param([Parameter(Mandatory)][string]$LaneDir, [string[]]$Channel = $script:Channels)
+    $now = Get-SgNow
+    foreach ($ch in $Channel) {
+        foreach ($g in (Read-SendLog $LaneDir $ch | Group-Object key)) {
+            $last = $g.Group[-1]
+            $stale = $last.result -eq 'attempting' -and ($now - [datetime]$last.time).TotalMinutes -ge $script:StaleMinutes
+            if ($last.result -eq 'unknown' -or $stale) { [pscustomobject]@{ Channel = $ch; Key = $last.key; Folder = $last.folder; Time = $last.time } }
+        }
+    }
+}
+
+function Get-SentToday {
+    # Email and WhatsApp attempts today across every lane in the workspace (R5). Each send has one attempting row.
+    param([Parameter(Mandatory)][string]$WorkspaceDir)
+    $today = (Get-SgNow).ToString('yyyy-MM-dd')
+    $n = 0
+    foreach ($lane in Get-ChildItem -LiteralPath (Join-Path $WorkspaceDir 'lanes') -Directory -ErrorAction SilentlyContinue) {
+        foreach ($ch in $script:Capped) {
+            $n += @(Read-SendLog $lane.FullName $ch | Where-Object { $_.result -eq 'attempting' -and $_.time.StartsWith($today) }).Count
+        }
+    }
+    $n
+}
+
+function Get-ReplyOwner([string]$LaneDir) {
+    $md = Join-Path $LaneDir 'lane.md'
+    if (-not (Test-Path -LiteralPath $md)) { return '' }
+    $m = Select-String -LiteralPath $md -Pattern '^\s*reply_owner:\s*(\S.*)$' | Select-Object -First 1
+    if ($m) { $m.Matches[0].Groups[1].Value.Trim() } else { '' }
+}
+
+function Test-Sendable {
+    # Returns '' when the send may go, otherwise the reason it may not (R6, R8, R10, R13, and R5 for email and WhatsApp).
+    param(
+        [Parameter(Mandatory)][string]$LaneDir, [Parameter(Mandatory)][string]$Channel,
+        [Parameter(Mandatory)][string]$Key, [Parameter(Mandatory)][string]$Folder,
+        [Parameter(Mandatory)][string]$Recipient, [string]$File = ''
+    )
+    $ws = Split-Path (Split-Path $LaneDir -Parent) -Parent
+    if (Test-Path -LiteralPath (Join-Path $ws 'send-stop')) { return 'sending is stopped (send-stop file)' }
+    if (-not (Get-ReplyOwner $LaneDir)) { return 'lane.md names no reply_owner' }
+    $contacts = Join-Path $LaneDir "prospects/$Folder/contacts.md"
+    if (-not (Test-Path -LiteralPath $contacts)) { return "no contacts.md for $Folder" }
+    $text = Get-Content -LiteralPath $contacts -Raw
+    # A mobile is matched on its digits, so '9123 4567' and '+65 91234567' in contacts.md both count.
+    if ($Recipient -match '^\+?[\d ]+$') {
+        $digits = ($Recipient -replace '[^\d]', '') -replace '^65(?=\d{8}$)', ''
+        $numbers = [regex]::Matches($text, '\+?\d[\d ]{6,}\d') | ForEach-Object { ($_.Value -replace '[^\d]', '') -replace '^65(?=\d{8}$)', '' }
+        $found = $digits -in $numbers
+    } else {
+        # An email address or link must match a whole entry, so info@acme.com never matches info@acme.com.sg.
+        $tokens = $text -split '[\s<>()\[\],;"*`]+' | ForEach-Object { ($_ -replace '^(mailto|e-?mail):', '').TrimEnd('.', ':') }
+        $found = [bool]($tokens | Where-Object { $_ -ieq $Recipient })
+    }
+    if (-not $found) { return "recipient '$Recipient' is not in $Folder/contacts.md" }
+    if ($File) {
+        if (-not (Test-Path -LiteralPath $File)) { return "file not found: $File" }
+        if ((Get-Content -LiteralPath $File -Raw) -match '\[[^\]\r\n]+\]') { return "placeholder $($Matches[0]) in $File" }
+    }
+    $last = Get-LastSend $LaneDir $Channel $Key
+    if ($last -and $last.result -ne 'failed') { return "already $($last.result) on $Channel" }
+    if (@(Get-OpenSends $LaneDir $Channel).Count) { return "$Channel is stopped until an unknown send is resolved" }
+    if ($Channel -in $script:Capped) {
+        if ((Get-SentToday $ws) -ge $script:DailyCap) { return "today's cap of $script:DailyCap is reached" }
+    }
+    ''
+}
+
+function Invoke-WithSendLock([string]$WorkspaceDir, [scriptblock]$Body) {
+    $path = Join-Path $WorkspaceDir 'send.lock'
+    $deadline = (Get-Date).AddSeconds(60)
+    while ($true) {
+        try { $fs = [IO.File]::Open($path, 'OpenOrCreate', 'ReadWrite', 'None'); break }
+        catch [IO.IOException] { if ((Get-Date) -gt $deadline) { throw 'Another send is holding send.lock.' }; Start-Sleep -Milliseconds 200 }
+    }
+    try { & $Body } finally { $fs.Dispose() }
+}
+
+function Start-Send {
+    # Checks the send and writes its 'attempting' row in one locked step. Throws if the send may not go.
+    param(
+        [Parameter(Mandatory)][string]$LaneDir, [Parameter(Mandatory)][string]$Channel,
+        [Parameter(Mandatory)][string]$Key, [Parameter(Mandatory)][string]$Folder,
+        [Parameter(Mandatory)][string]$Recipient, [string]$File = '', [string]$Account = ''
+    )
+    $ws = Split-Path (Split-Path $LaneDir -Parent) -Parent
+    Invoke-WithSendLock $ws {
+        $why = Test-Sendable -LaneDir $LaneDir -Channel $Channel -Key $Key -Folder $Folder -Recipient $Recipient -File $File
+        if ($why) { throw "Not sent: $why." }
+        $hash = if ($File) { (Get-FileHash -LiteralPath $File -Algorithm SHA256).Hash.Substring(0, 12) } else { '' }
+        Add-SendRow $LaneDir $Channel @{ key = $Key; folder = $Folder; account = $Account; recipient = $Recipient; file = $File; hash = $hash; result = 'attempting' }
+    }
+}
+
+function Complete-Send {
+    # Records how a send ended (sent, failed or unknown); also used to resolve an unknown send.
+    # The first successful send on any channel moves the prospect to 'sent' (R9).
+    param(
+        [Parameter(Mandatory)][string]$LaneDir, [Parameter(Mandatory)][string]$Channel,
+        [Parameter(Mandatory)][string]$Key, [Parameter(Mandatory)][ValidateSet('sent', 'failed', 'unknown')][string]$Result,
+        [string]$Message = '', [string]$Actor = 'agent'
+    )
+    $last = Get-LastSend $LaneDir $Channel $Key
+    if (-not $last) { throw "No send started for $Key on $Channel." }
+    Add-SendRow $LaneDir $Channel @{ key = $Key; folder = $last.folder; account = $last.account; recipient = $last.recipient; file = $last.file; hash = $last.hash; result = $Result; error = $Message }
+    if ($Result -eq 'sent') {
+        $row = Get-Company $LaneDir $Key
+        if ($row -and $row.status -in @('pack-ready', 'approved')) { Set-ProspectStatus -LaneDir $LaneDir -Key $Key -To 'sent' -Actor $Actor }
+    }
+}
+
+function Invoke-Send {
+    # Start-Send, run the sender, Complete-Send. The sender returns nothing on success and throws on failure;
+    # a TimeoutException (or any exception whose message says timed out) is logged as unknown.
+    param(
+        [Parameter(Mandatory)][string]$LaneDir, [Parameter(Mandatory)][string]$Channel,
+        [Parameter(Mandatory)][string]$Key, [Parameter(Mandatory)][string]$Folder,
+        [Parameter(Mandatory)][string]$Recipient, [string]$File = '', [string]$Account = '',
+        [Parameter(Mandatory)][scriptblock]$Sender
+    )
+    Start-Send -LaneDir $LaneDir -Channel $Channel -Key $Key -Folder $Folder -Recipient $Recipient -File $File -Account $Account
+    try { & $Sender; $result = 'sent'; $err = '' }
+    catch {
+        $err = $_.Exception.Message
+        $timeout = $_.Exception -is [TimeoutException] -or $_.Exception.InnerException -is [TimeoutException] -or $err -match 'timed? ?out'
+        $result = if ($timeout) { 'unknown' } else { 'failed' }
+    }
+    Complete-Send -LaneDir $LaneDir -Channel $Channel -Key $Key -Result $result -Message $err
+    $result
+}
+
+Export-ModuleMember -Function Get-DailyCap, Get-SendSetting, Read-Outbox, Get-SgNow, Read-SendLog, Get-OpenSends, Get-SentToday, Get-ReplyOwner, Test-Sendable, Start-Send, Complete-Send, Invoke-Send

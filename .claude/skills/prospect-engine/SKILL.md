@@ -1,11 +1,11 @@
 ---
 name: prospect-engine
-description: Keep a lane supplied with checked prospect companies and show its progress (component 3, version 1). Refreshes the lane's sources (only when due), picks the day's prospects with a digital presence score and creates their folders, records outcomes the owner reports (sent, replied, meeting booked or held, closed), answers "same company?" questions and shows the control log of how many were reached out of how many, with a projection against the meeting target. Use whenever the user asks to refresh a lane, find or pick today's prospects, record a reply or meeting, merge two company rows, or see lane status, numbers or progress, even if they only name the lane. Do not use for contact discovery (use contact-discovery), collateral (use collateral-prep), or sending anything.
+description: Keep a lane supplied with checked prospect companies and show its progress (component 3, version 1). Refreshes the lane's sources (only when due), picks the day's prospects with a digital presence score and creates their folders, records outcomes the owner reports (replied, meeting booked or held, closed), answers "same company?" questions and shows the control log of how many were reached out of how many, with a projection against the meeting target. Use whenever the user asks to refresh a lane, find or pick today's prospects, record a reply or meeting, merge two company rows, or see lane status, numbers or progress, even if they only name the lane. Do not use for contact discovery (use contact-discovery), collateral (use collateral-prep), or sending anything.
 ---
 
 # Prospect engine
 
-One engine for every lane. Scripts in `scripts/prospect-engine/` do all collecting, matching, data entry and counting; this skill decides which script to run, handles the two leftovers a script cannot settle, and measures and hands off every run like the other components. It never sends, buys or replies: nothing goes out without a named human approval.
+One engine for every lane. Scripts in `scripts/prospect-engine/` do all collecting, matching, data entry and counting; this skill decides which script to run, handles the two leftovers a script cannot settle, and measures and hands off every run like the other components. It never sends, buys or replies; sending is the outreach-send skill's.
 
 Work in the lane folder, `<WORKSPACE_DIR>/lanes/<lane>/`, resolving every workspace path from `WORKSPACE_DIR` (see `CLAUDE.md`).
 
@@ -19,7 +19,7 @@ Work in the lane folder, `<WORKSPACE_DIR>/lanes/<lane>/`, resolving every worksp
 ## Rules
 
 - Only the scripts write the files in input 4. Never edit them by hand or with a model; run the script that makes the change.
-- A status after `approved` (`sent`, `replied`, `meeting-booked`, `meeting-held`) and `closed` is set only on the owner's word, through `Set-ProspectStatus` with `-Actor agent`. Read back the company and the new status before writing.
+- `sent` is set only by the outreach-send skill's send log. A status after `sent` (`replied`, `meeting-booked`, `meeting-held`) and `closed` is set only on the owner's word, through `Set-ProspectStatus` with `-Actor agent`. Read back the company and the new status before writing.
 - `approved` is set only when the latest decision in `approvals.csv` for every current item of the company's pack is an approval; `approvals.csv` keeps its own rule (`docs/architecture.md`).
 - Use a model only for the two leftover jobs below, on the cheapest subagent tier, and only for the items the scripts list. Never a pay-per-use key.
 
