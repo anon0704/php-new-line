@@ -21,13 +21,12 @@ execution: code
 
 ### Summary
 
-Component 4 sends each prospect's first-contact items: email and WhatsApp by script, LinkedIn notes and job-portal submissions by Claude in Chrome, and calls by a person. It works on an audit basis: sends go out without a per-send approval, the owner checks the send logs and tells the agent to stop when she finds a problem. A daily cap keeps every lane together below the Spam Control Act bulk line, with sends spread at random through the day. A send that times out stops that channel and pings the owner on Telegram every hour until resolved.
+Component 4 sends each prospect's first-contact items within a legal daily cap, logs every send by channel, and stops a channel when a send's result is unknown. The owner audits the logs instead of approving each send.
 
 ### Key Decisions
 
 - **Audit, not approval gates.** The owner reviews after sending and can stop sending at any time. (session-settled: user-directed — chosen over a named approval for each send: per-send approval is too slow; the owner audits instead.) Governs R4, R14.
 - **Claude in Chrome sends LinkedIn notes and job-portal submissions.** LinkedIn's User Agreement (s 8.2) bans automated use, so the LinkedIn account can be restricted; the owner chose this knowing that. (session-settled: user-directed — chosen over a person sending each one by hand.) Governs R2.
-- **Caps come from the law, worked backwards.** Governs R5.
 - **Each user sets up their own senders.** The repository is shared with PHP's IT team, so no owner-only service is used. (session-settled: user-directed — chosen over owner-services.) Governs R12.
 - **Opt-out handling waits for reply monitoring** (component 6). (session-settled: user-directed.)
 
