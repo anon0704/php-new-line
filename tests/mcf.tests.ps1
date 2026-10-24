@@ -10,7 +10,7 @@ $lane = New-TestLane
 $fence = '```'
 Set-Content (Join-Path $lane 'lane.md') -Encoding utf8 -Value @(
     "${fence}prospect-collection", 'collector: mycareersfuture', 'sources: mcf=api', 'search_terms: accounts assistant',
-    'refresh_days: 1', 'points: repeat, open_days', 'daily_target: 5', 'meeting_target: 4', 'approved: 2026-10-23 test', $fence)
+    'refresh_days: 1', 'max_staff: 200', 'points: repeat, open_days', 'daily_target: 5', 'meeting_target: 4', 'approved: 2026-10-23 test', $fence)
 $settings = Read-LaneSettings (Join-Path $lane 'lane.md')
 
 function New-Ad($id, $company, $uen, $onBehalf, $date) {
@@ -66,6 +66,7 @@ Assert-Equal 3 @(Get-Evidence $lane 'UEN:T00TEST5E').Count 'the ad counts for th
 # An agency posting under its own name (industry code 78) is a company, marked as an agency; an employer's site comes from the ad.
 $own = New-Ad 'ad-5' 'EXAMPLE STAFFING PTE. LTD.' 'T00TEST7G' $false '2026-10-21'
 $own.postedCompany | Add-Member ssicCode2020 '78104'
+$own.postedCompany | Add-Member employeeCount 500
 $ads[0].hiringCompany | Add-Member companyUrl 'www.exampletrading.invalid'
 $ads = @($own, $ads[0])
 Remove-Item (Join-Path $lane 'raw/mcf/*') -Force
@@ -73,6 +74,7 @@ $caller = { param($u) [pscustomobject]@{ results = $ads } }
 Save-MycareersfutureRaw -LaneDir $lane -Settings $settings -Caller $caller -PauseSeconds 0 | Out-Null
 & $refresh -LaneDir $lane -AcraCache $cache -NoDownload -Force | Out-Null
 Assert-Equal 'yes' (Get-Company $lane 'UEN:T00TEST7G').agency 'an agency posting its own ad is marked as an agency'
+Assert-True ((Get-Company $lane 'UEN:T00TEST7G').reasons -like '*more than 200 staff*') 'a company above the lane staff limit is left out'
 Assert-Equal '' "$((Get-Company $lane 'UEN:T00TEST5E').agency)" 'a direct employer is not marked'
 Assert-Equal 'www.exampletrading.invalid' (Get-Company $lane 'UEN:T00TEST5E').website 'the employer website comes from the ad'
 
