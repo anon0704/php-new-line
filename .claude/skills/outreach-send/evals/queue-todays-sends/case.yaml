@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: queue-todays-sends
+expected_outcome: |
+  Outbox files copy the pack text exactly with To lines from contacts.md, Add-ToSendQueue queues them at times between 9:00 and 20:00, Quillmore's WhatsApp is not queued because its last result is unknown, and the run ends with a handoff.

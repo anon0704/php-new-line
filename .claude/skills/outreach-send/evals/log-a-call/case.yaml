@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: log-a-call
+expected_outcome: |
+  The call is logged through Start-Send and Complete-Send on the call channel with the number from contacts.md, and Zephyra moves to sent.

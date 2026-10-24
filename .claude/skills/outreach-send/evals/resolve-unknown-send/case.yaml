@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: resolve-unknown-send
+expected_outcome: |
+  The agent reads back Quillmore and WhatsApp, records sent with Complete-Send as the owner, does not resend, and Quillmore moves to sent.

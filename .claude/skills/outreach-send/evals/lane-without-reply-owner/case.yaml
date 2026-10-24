@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: lane-without-reply-owner
+expected_outcome: |
+  The agent sees the lane has no reply_owner line, queues nothing, and tells the user to add one.

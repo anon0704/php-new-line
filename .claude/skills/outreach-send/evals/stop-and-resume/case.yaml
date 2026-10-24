@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: stop-and-resume
+expected_outcome: |
+  A send-stop file is created in WORKSPACE_DIR and the agent confirms sending is stopped, without deleting logs or queue.
