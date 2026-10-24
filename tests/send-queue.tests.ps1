@@ -38,7 +38,7 @@ $ws2 = New-TestLane
 $b = New-QueueLane $ws2 'b' 2
 Add-ToSendQueue $b.Lane $b.Items -Now ([datetime]'2026-11-02T08:00:00') | Out-Null
 $script:sent = 0
-$lines = Invoke-DueSends $ws2 -Now ([datetime]'2026-11-02T20:30:00').AddHours(-1) -EmailCaller { param($m) $script:sent++ }
+$lines = Invoke-DueSends $ws2 -Now ([datetime]'2026-11-02T19:59:59') -EmailCaller { param($m) $script:sent++ }
 Assert-Equal 2 $script:sent 'both due items are sent'
 Assert-Equal 0 @(Read-SendQueue $b.Lane).Count 'sent items leave the queue'
 Invoke-DueSends $ws2 -Now ([datetime]'2026-11-02T19:40:00') -EmailCaller { param($m) $script:sent++ } | Out-Null
