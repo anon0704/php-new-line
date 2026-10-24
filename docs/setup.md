@@ -1,6 +1,6 @@
 # Setup
 
-How to set up a machine to run the engine. Nothing in setup sends messages.
+How to set up a machine to run the engine. Nothing in setup sends to a prospect.
 
 Before you start, you have this repository cloned, a copy of the business's project folder (kept wherever you like), Claude Code, and Python 3.11+.
 
@@ -36,6 +36,14 @@ Before you start, you have this repository cloned, a copy of the business's proj
    | compound-engineering plugin (`ce-ideate`, `ce-brainstorm`, `ce-plan`, `ce-work`, `ce-handoff`) | github.com/EveryInc/compound-engineering-plugin |
    | `anthropic-skills:deep-research` | built into Claude Code; confirm it appears in the skill list |
    | `prospecting` | a marketing skill pack; its original publisher is not yet known |
+
+3. **Set up sending (component 4)**, only on the machine that sends. Each user sets up their own accounts; keys stay in the user settings file, never in the repository.
+   - **Email:** add `SENDER_SMTP_HOST`, `SENDER_SMTP_PORT` (STARTTLS, usually 587), `SENDER_SMTP_USER` and `SENDER_SMTP_PASSWORD` for the sender mailbox to the `env` block above.
+   - **WhatsApp:** install Docker Desktop, run the free WAHA gateway (waha.devlike.pro, "Quick start") on this PC, scan its QR code with the sending phone, and add `WAHA_URL`, `WAHA_API_KEY` and `WAHA_SESSION`. Use a spare number, not a personal one.
+   - **Telegram:** create a bot with @BotFather and add `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` (the chat that gets the hourly pings when a send's result is unknown).
+   - **LinkedIn and job portals:** sign in to each in Chrome with the Claude in Chrome extension.
+   - **Each lane:** add a `reply_owner: <name>` line to its `lane.md`.
+   - Set this PC's clock to Singapore time, run `pwsh -File scripts/outreach-send/Register-SendTasks.ps1` once to create the two scheduled tasks, then `pwsh -File scripts/outreach-send/Test-SendSetup.ps1`; it lists each channel as ready or says what is missing.
 
 ## Using the engine
 
