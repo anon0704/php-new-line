@@ -15,6 +15,7 @@ param(
     [switch]$Force
 )
 $ErrorActionPreference = 'Stop'
+$OtherLaneDirs = @($OtherLaneDirs -split ',' | ForEach-Object Trim | Where-Object { $_ })
 $here = $PSScriptRoot
 Import-Module (Join-Path $here 'Register.psm1') -Force
 Import-Module (Join-Path $here 'LaneSettings.psm1') -Force
