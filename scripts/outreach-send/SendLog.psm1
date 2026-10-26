@@ -56,17 +56,8 @@ function Add-SendRow([string]$LaneDir, [string]$Channel, [hashtable]$Fields) {
     [pscustomobject]$row | Export-Csv -LiteralPath (Get-SendLogPath $LaneDir $Channel) -Append -NoTypeInformation -Encoding utf8
 }
 
-function Get-SendPart([string]$Channel, [string]$File) {
-    # A WhatsApp prospect can have two messages (whatsapp.txt, whatsapp-2.txt); each is its own send, told apart
-    # by the file's leaf name. Every other channel has one send per prospect.
-    if ($Channel -eq 'whatsapp' -and $File) { Split-Path $File -Leaf } else { '' }
-}
-
-function Get-LastSend([string]$LaneDir, [string]$Channel, [string]$Key, [string]$File = '') {
-    # With a WhatsApp file, the last row of that message; otherwise the prospect's last row on the channel.
-    $part = Get-SendPart $Channel $File
-    Read-SendLog $LaneDir $Channel | Where-Object key -EQ $Key |
-        Where-Object { -not $part -or (Get-SendPart $Channel $_.file) -eq $part } | Select-Object -Last 1
+function Get-LastSend([string]$LaneDir, [string]$Channel, [string]$Key) {
+    Read-SendLog $LaneDir $Channel | Where-Object key -EQ $Key | Select-Object -Last 1
 }
 
 function Get-OpenSends {
@@ -74,7 +65,7 @@ function Get-OpenSends {
     param([Parameter(Mandatory)][string]$LaneDir, [string[]]$Channel = $script:Channels)
     $now = Get-SgNow
     foreach ($ch in $Channel) {
-        foreach ($g in (Read-SendLog $LaneDir $ch | Group-Object { "$($_.key)|$(Get-SendPart $ch $_.file)" })) {
+        foreach ($g in (Read-SendLog $LaneDir $ch | Group-Object key)) {
             $last = $g.Group[-1]
             $stale = $last.result -eq 'attempting' -and ($now - [datetime]$last.time).TotalMinutes -ge $script:StaleMinutes
             if ($last.result -eq 'unknown' -or $stale) { [pscustomobject]@{ Channel = $ch; Key = $last.key; Folder = $last.folder; Time = $last.time } }
@@ -121,9 +112,8 @@ function Test-Sendable {
     param(
         [Parameter(Mandatory)][string]$LaneDir, [Parameter(Mandatory)][string]$Channel,
         [Parameter(Mandatory)][string]$Key, [Parameter(Mandatory)][string]$Folder,
-        [Parameter(Mandatory)][string]$Recipient, [string]$File = '', [int]$Count = 1
+        [Parameter(Mandatory)][string]$Recipient, [string]$File = ''
     )
-    # Count: how many capped messages this send goes on to use today (a two-message WhatsApp checks both up front).
     $ws = Split-Path (Split-Path $LaneDir -Parent) -Parent
     if (Test-Path -LiteralPath (Join-Path $ws 'send-stop')) { return 'sending is stopped (send-stop file)' }
     if (-not (Get-ReplyOwner $LaneDir)) { return 'lane.md names no reply_owner' }
@@ -146,11 +136,11 @@ function Test-Sendable {
         # Only a text item can hold a placeholder; a PDF or image is binary and its brackets are syntax.
         if ([IO.Path]::GetExtension($File) -notin '.pdf', '.png', '.jpg', '.jpeg' -and (Get-Content -LiteralPath $File -Raw) -match '\[[^\]\r\n]+\]') { return "placeholder $($Matches[0]) in $File" }
     }
-    $last = Get-LastSend $LaneDir $Channel $Key $File
+    $last = Get-LastSend $LaneDir $Channel $Key
     if ($last -and $last.result -ne 'failed') { return "already $($last.result) on $Channel" }
     if (@(Get-OpenSends $LaneDir $Channel).Count) { return "$Channel is stopped until an unknown send is resolved" }
     if ($Channel -in $script:Capped) {
-        if ((Get-SentToday $ws) + $Count -gt $script:DailyCap) { return "today's cap of $script:DailyCap is reached" }
+        if ((Get-SentToday $ws) -ge $script:DailyCap) { return "today's cap of $script:DailyCap is reached" }
     }
     if ($Channel -eq 'linkedin') {
         $day = Select-String -LiteralPath (Join-Path $LaneDir 'lane.md') -Pattern '^\s*linkedin_notes_day:\s*(\d+)' | Select-Object -First 1
@@ -176,11 +166,11 @@ function Start-Send {
     param(
         [Parameter(Mandatory)][string]$LaneDir, [Parameter(Mandatory)][string]$Channel,
         [Parameter(Mandatory)][string]$Key, [Parameter(Mandatory)][string]$Folder,
-        [Parameter(Mandatory)][string]$Recipient, [string]$File = '', [string]$Account = '', [int]$Count = 1
+        [Parameter(Mandatory)][string]$Recipient, [string]$File = '', [string]$Account = ''
     )
     $ws = Split-Path (Split-Path $LaneDir -Parent) -Parent
     Invoke-WithSendLock $ws {
-        $why = Test-Sendable -LaneDir $LaneDir -Channel $Channel -Key $Key -Folder $Folder -Recipient $Recipient -File $File -Count $Count
+        $why = Test-Sendable -LaneDir $LaneDir -Channel $Channel -Key $Key -Folder $Folder -Recipient $Recipient -File $File
         if ($why) { throw "Not sent: $why." }
         $hash = if ($File) { (Get-FileHash -LiteralPath $File -Algorithm SHA256).Hash.Substring(0, 12) } else { '' }
         Add-SendRow $LaneDir $Channel @{ key = $Key; folder = $Folder; account = $Account; recipient = $Recipient; file = $File; hash = $hash; result = 'attempting' }
@@ -193,10 +183,9 @@ function Complete-Send {
     param(
         [Parameter(Mandatory)][string]$LaneDir, [Parameter(Mandatory)][string]$Channel,
         [Parameter(Mandatory)][string]$Key, [Parameter(Mandatory)][ValidateSet('sent', 'failed', 'unknown')][string]$Result,
-        [string]$Message = '', [string]$Actor = 'agent', [string]$File = ''
+        [string]$Message = '', [string]$Actor = 'agent'
     )
-    # File: for a two-message WhatsApp, which message this result is for.
-    $last = Get-LastSend $LaneDir $Channel $Key $File
+    $last = Get-LastSend $LaneDir $Channel $Key
     if (-not $last) { throw "No send started for $Key on $Channel." }
     Add-SendRow $LaneDir $Channel @{ key = $Key; folder = $last.folder; account = $last.account; recipient = $last.recipient; file = $last.file; hash = $last.hash; result = $Result; error = $Message }
     if ($Result -eq 'sent') {
@@ -211,18 +200,18 @@ function Invoke-Send {
     param(
         [Parameter(Mandatory)][string]$LaneDir, [Parameter(Mandatory)][string]$Channel,
         [Parameter(Mandatory)][string]$Key, [Parameter(Mandatory)][string]$Folder,
-        [Parameter(Mandatory)][string]$Recipient, [string]$File = '', [string]$Account = '', [int]$Count = 1,
+        [Parameter(Mandatory)][string]$Recipient, [string]$File = '', [string]$Account = '',
         [Parameter(Mandatory)][scriptblock]$Sender
     )
-    Start-Send -LaneDir $LaneDir -Channel $Channel -Key $Key -Folder $Folder -Recipient $Recipient -File $File -Account $Account -Count $Count
+    Start-Send -LaneDir $LaneDir -Channel $Channel -Key $Key -Folder $Folder -Recipient $Recipient -File $File -Account $Account
     try { & $Sender; $result = 'sent'; $err = '' }
     catch {
         $err = $_.Exception.Message
         $timeout = $_.Exception -is [TimeoutException] -or $_.Exception.InnerException -is [TimeoutException] -or $err -match 'timed? ?out'
         $result = if ($timeout) { 'unknown' } else { 'failed' }
     }
-    Complete-Send -LaneDir $LaneDir -Channel $Channel -Key $Key -Result $result -Message $err -File $File
+    Complete-Send -LaneDir $LaneDir -Channel $Channel -Key $Key -Result $result -Message $err
     $result
 }
 
-Export-ModuleMember -Function Get-SendPart, Get-LastSend, Get-DailyCap, Get-SendSetting, Read-Outbox, Get-SgNow, Read-SendLog, Get-OpenSends, Get-SentToday, Get-LinkedInMonthly, Get-ReplyOwner, Test-Sendable, Start-Send, Complete-Send, Invoke-Send
+Export-ModuleMember -Function Get-DailyCap, Get-SendSetting, Read-Outbox, Get-SgNow, Read-SendLog, Get-OpenSends, Get-SentToday, Get-LinkedInMonthly, Get-ReplyOwner, Test-Sendable, Start-Send, Complete-Send, Invoke-Send
