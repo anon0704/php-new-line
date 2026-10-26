@@ -110,4 +110,18 @@ $script:calls = @()
 Assert-Throws { Send-OutreachWhatsApp $t7 K1 example "$t7/prospects/example/outbox/whatsapp.txt" -Caller $rec -PauseSeconds 0 } 'with 26 sent, a two-message prospect is refused'
 Assert-Equal 0 $script:calls.Count 'and message 1 does not go alone'
 
+# Three messages: sent in order; discovery stops at the first gap; a failed message 3 is retried alone
+$t8 = New-TwoMessageLane 'three' "To: 91234567`n`nTwo"
+Set-Content "$t8/prospects/example/outbox/whatsapp-3.txt" "To: 91234567`n`nThree"
+Set-Content "$t8/prospects/example/outbox/whatsapp-5.txt" "To: 91234567`n`nAfter a gap"
+Assert-Equal 3 @(Get-WhatsAppMessages "$t8/prospects/example/outbox/whatsapp.txt").Count 'three messages are found, none after the gap'
+$script:calls = @()
+$r = Send-OutreachWhatsApp $t8 K1 example "$t8/prospects/example/outbox/whatsapp.txt" -Caller { param($p, $b) $script:calls += $b.text; if ($b.text -eq 'Three') { throw 'refused' } } -PauseSeconds 0
+Assert-Equal 'failed' $r 'a failed message 3 makes the prospect failed'
+Assert-Equal 'Hi, this is Test.,Two,Three' ($script:calls -join ',') 'the three messages go in order'
+$script:calls = @()
+Assert-Equal 'sent' (Send-OutreachWhatsApp $t8 K1 example "$t8/prospects/example/outbox/whatsapp.txt" -Caller { param($p, $b) $script:calls += $b.text } -PauseSeconds 0) 'the retry completes the prospect'
+Assert-Equal 'Three' ($script:calls -join ',') 'the retry sends message 3 only'
+Assert-Equal 3 (Get-SentToday (Split-Path (Split-Path $t8 -Parent) -Parent)) 'each of the three counts toward the cap'
+
 Complete-Test

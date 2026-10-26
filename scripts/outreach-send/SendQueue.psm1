@@ -43,7 +43,7 @@ function Get-SendSchedule([string]$LaneDir) {
 function Get-RowFile([string]$LaneDir, $Row) { Join-Path $LaneDir "prospects/$($Row.folder)/$($Row.file)" }
 
 function Get-RowWeight([string]$LaneDir, $Row) {
-    # Places in the daily cap the row will use: 1, or a WhatsApp's unsent messages (two for a fresh two-message one).
+    # Places in the daily cap the row will use: 1, or a WhatsApp's unsent messages.
     if ($Row.channel -ne 'whatsapp') { return 1 }
     [Math]::Max(1, @(Get-UnsentWhatsApp $LaneDir $Row.key (Get-RowFile $LaneDir $Row)).Count)
 }

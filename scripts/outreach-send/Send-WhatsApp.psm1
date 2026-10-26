@@ -1,6 +1,6 @@
 # Sends one outbox WhatsApp exactly as written, through SendLog's checks and log (U3).
 # Uses the user's own WAHA gateway (free, images included). A message with an attachment goes as an image
-# with the body as its caption. A prospect has one or two messages. Tests pass their own -Caller.
+# with the body as its caption. A prospect has one or more messages. Tests pass their own -Caller.
 
 Import-Module (Join-Path $PSScriptRoot 'SendLog.psm1')
 
@@ -19,9 +19,10 @@ function Invoke-Waha {
 }
 
 function Get-WhatsAppMessages([string]$File) {
-    # A prospect's WhatsApp messages in send order: the outbox file, then '<name>-2<ext>' beside it when present.
-    $second = Join-Path (Split-Path $File -Parent) ([IO.Path]::GetFileNameWithoutExtension($File) + '-2' + [IO.Path]::GetExtension($File))
-    @($File) + @(if (Test-Path -LiteralPath $second) { $second })
+    # A prospect's WhatsApp messages in send order: the outbox file, then '<name>-2<ext>', '<name>-3<ext>'... up to the first gap.
+    $all = @($File); $n = 2
+    while (Test-Path -LiteralPath ($f = Join-Path (Split-Path $File -Parent) ([IO.Path]::GetFileNameWithoutExtension($File) + "-$n" + [IO.Path]::GetExtension($File)))) { $all += $f; $n++ }
+    $all
 }
 
 function Get-UnsentWhatsApp([string]$LaneDir, [string]$Key, [string]$File) {

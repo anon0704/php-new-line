@@ -83,13 +83,14 @@ Invoke-DueSends $ws6 -Now $noon -EmailCaller { param($m) $script:sent++ } | Out-
 Assert-Equal 3 $script:sent 'a now lane sends every due item in one run'
 
 # A two-message WhatsApp takes two places and keeps both messages on one day
-function New-WaQueueLane([string]$Ws, [string]$Name, [switch]$One) {
+function New-WaQueueLane([string]$Ws, [string]$Name, [switch]$One, [switch]$Three) {
     $lane = Join-Path $Ws "lanes/$Name"
     New-Item -ItemType Directory -Path "$lane/prospects/w1/outbox" -Force | Out-Null
     Set-Content "$lane/lane.md" "reply_owner: Test Owner"
     Set-Content "$lane/prospects/w1/contacts.md" "- Mobile: +65 9123 4567"
     Set-Content "$lane/prospects/w1/outbox/whatsapp.txt" "To: 91234567`n`nHi"
     if (-not $One) { Set-Content "$lane/prospects/w1/outbox/whatsapp-2.txt" "To: 91234567`n`nMore?" }
+    if ($Three) { Set-Content "$lane/prospects/w1/outbox/whatsapp-3.txt" "To: 91234567`n`nThird" }
     Add-Company $lane @{ key = 'W1'; name = 'EXAMPLE W' }
     foreach ($s in 'qualified', 'selected', 'pack-ready') { Set-ProspectStatus $lane 'W1' $s -Actor engine }
     @{ Lane = $lane; Item = [pscustomobject]@{ key = 'W1'; folder = 'w1'; channel = 'whatsapp'; file = 'outbox/whatsapp.txt' } }
@@ -142,5 +143,14 @@ $script:wa = @()
 Invoke-DueSends $ws10 -Now $now -WhatsAppCaller { param($p, $b) $script:wa += $p } | Out-Null
 Assert-Equal 0 $script:wa.Count 'with 26 sent, a due two-message WhatsApp is not sent'
 Assert-True ((Read-SendQueue $m.Lane)[0].due.StartsWith($now.Date.AddDays(1).ToString('yyyy-MM-dd'))) 'it moves to the next day'
+
+$ws11 = New-TestLane; $n3 = New-WaQueueLane $ws11 'n' -Three; Add-TodayAttempts $ws11 25
+Add-ToSendQueue $n3.Lane @($n3.Item) -Now $sgMorning | Out-Null
+Assert-True ((Read-SendQueue $n3.Lane)[0].due.StartsWith($sgMorning.Date.AddDays(1).ToString('yyyy-MM-dd'))) 'with 2 places left, a three-message WhatsApp waits for tomorrow'
+$ws12 = New-TestLane; $n4 = New-WaQueueLane $ws12 'p' -Three; Add-TodayAttempts $ws12 24
+Add-ToSendQueue $n4.Lane @($n4.Item) -Now $sgMorning | Out-Null
+Assert-True ((Read-SendQueue $n4.Lane)[0].due.StartsWith($sgMorning.ToString('yyyy-MM-dd'))) 'with 3 places left, it goes today'
+$script:wa = @()
+Invoke-DueSends $ws12 -Now ([datetime]'2026-11-02T19:59:59').AddDays(365) -WhatsAppCaller { param($p, $b) $script:wa += $b.text } | Out-Null
 
 Complete-Test

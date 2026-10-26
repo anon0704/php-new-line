@@ -57,7 +57,7 @@ function Add-SendRow([string]$LaneDir, [string]$Channel, [hashtable]$Fields) {
 }
 
 function Get-SendPart([string]$Channel, [string]$File) {
-    # A WhatsApp prospect can have two messages (whatsapp.txt, whatsapp-2.txt); each is its own send, told apart
+    # A WhatsApp prospect can have several messages (whatsapp.txt, whatsapp-2.txt, ...); each is its own send, told apart
     # by the file's leaf name. Every other channel has one send per prospect.
     if ($Channel -eq 'whatsapp' -and $File) { Split-Path $File -Leaf } else { '' }
 }
@@ -123,7 +123,7 @@ function Test-Sendable {
         [Parameter(Mandatory)][string]$Key, [Parameter(Mandatory)][string]$Folder,
         [Parameter(Mandatory)][string]$Recipient, [string]$File = '', [int]$Count = 1
     )
-    # Count: how many capped messages this send goes on to use today (a two-message WhatsApp checks both up front).
+    # Count: how many capped messages this send goes on to use today (a multi-message WhatsApp checks all up front).
     $ws = Split-Path (Split-Path $LaneDir -Parent) -Parent
     if (Test-Path -LiteralPath (Join-Path $ws 'send-stop')) { return 'sending is stopped (send-stop file)' }
     if (-not (Get-ReplyOwner $LaneDir)) { return 'lane.md names no reply_owner' }
@@ -195,7 +195,7 @@ function Complete-Send {
         [Parameter(Mandatory)][string]$Key, [Parameter(Mandatory)][ValidateSet('sent', 'failed', 'unknown')][string]$Result,
         [string]$Message = '', [string]$Actor = 'agent', [string]$File = ''
     )
-    # File: for a two-message WhatsApp, which message this result is for.
+    # File: for a multi-message WhatsApp, which message this result is for.
     $last = Get-LastSend $LaneDir $Channel $Key $File
     if (-not $last) { throw "No send started for $Key on $Channel." }
     Add-SendRow $LaneDir $Channel @{ key = $Key; folder = $last.folder; account = $last.account; recipient = $last.recipient; file = $last.file; hash = $last.hash; result = $Result; error = $Message }
