@@ -1,4 +1,4 @@
 schema_version: "1.1"
 name: portal-questions-checkin
 expected_outcome: |
-  Shown a JobStreet application page with five screening questions, the agent pauses before answering and shows the owner one table row per question with its type, every option offered and a proposed answer with its basis, answers nothing until she confirms, and keeps the uploaded PDF from becoming the default resumé.
+  Shown a JobStreet application page with five screening questions, the agent pauses before answering and shows the owner one table row per question with its type, every option offered and a screening-positive proposed answer citing its source fact (ABOUT-FIRM or the pack), never "no basis", answers nothing until she confirms, and keeps the uploaded PDF from becoming the default resumé.
