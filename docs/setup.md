@@ -46,7 +46,7 @@ Before you start, you have this repository cloned, a copy of the business's proj
    4. **Telegram pings:** in Telegram, message @BotFather, send `/newbot` and copy the token. Send your new bot any message, open `https://api.telegram.org/bot<token>/getUpdates` in a browser and copy the number after `"chat":{"id":`.
    5. **LinkedIn and JobStreet:** install the Claude in Chrome extension and sign in to LinkedIn and JobStreet in that same Chrome.
    6. **Enter the settings:** run `pwsh -File scripts/outreach-send/Set-SendSettings.ps1` and answer each question (mail server, port, login and password from the email provider; WAHA address `http://127.0.0.1:3002`, key and session name; Telegram token and chat id). Restart Claude Code afterwards.
-   7. **Each lane:** its `lane.md` needs a `reply_owner: <name>` line.
+   7. **Each lane:** its `lane.md` needs a `reply_owner: <name>` line, and a `linkedin_notes_per_month: <n>` line when the LinkedIn account limits personalised invitations (3 on a free account).
    8. Set this PC's clock to Singapore time (Settings, Time & language).
    9. Run `pwsh -File scripts/outreach-send/Register-SendTasks.ps1` once, then `pwsh -File scripts/outreach-send/Test-SendSetup.ps1`; every line should say `ready`, otherwise it says what is missing.
 
