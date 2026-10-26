@@ -10,7 +10,7 @@
 ```
 lane's lead source ──> [3] collect & rank prospects ──> prospect folder in the lane
                                       v
-                         [2] contact discovery and [1] collateral preparation
+                         [2] contact discovery, then [1] collateral preparation,
                                 work from that folder
                                       v
                          [4] send within the daily cap + log each send
@@ -20,15 +20,16 @@ lane's lead source ──> [3] collect & rank prospects ──> prospect folder 
                          human handles replies ([6] later)
 ```
 
-[5] runs this chain for a prospect or a batch, up to the send queue. [1] and [2] start from the prospect folder [3] creates. The order of [2] and [1] and the form of [5] are delivery decisions in [plans/engine-implementation-plan.md](plans/engine-implementation-plan.md).
+[5] runs this chain for a prospect or a batch, up to the send queue. [2] and then [1] work from the prospect folder [3] creates. The form of [5] is a delivery decision in [plans/engine-implementation-plan.md](plans/engine-implementation-plan.md).
 
 ## Handoffs
 
 | From → to | What is handed over |
 |---|---|
 | 3 → 1, 2 | One prospect folder for each kept pick: exact company identity, UEN, website where found, and source evidence (a job ad or a dataset record) |
+| 2 → 1 | `contacts.md`: every channel's routes and readiness, and the Email contacts list (at most two, most senior first). Collateral prep runs no contact search of its own |
 | 2 → 4 | `contacts.md`: each route with provenance, published/inferred label, role, coverage and uncertainty, and channel readiness |
-| 1 → 4 | Approved files in final sendable form, with no bracket placeholders such as `[Name]`, plus intended recipient and channel. An item sent as several messages (such as a WhatsApp) puts each message under its own heading, "Message 1", "Message 2" and so on in send order, naming any image that message carries; component 4 sends what the item shows |
+| 1 → 4 | Approved files in final sendable form, with no bracket placeholders such as `[Name]`, plus intended recipient and channel. An item sent as several messages (such as a WhatsApp) puts each message under its own heading, "Message 1", "Message 2" and so on in send order, naming any image that message carries; component 4 sends what the item shows. The email item puts each email under its own heading, "Email 1" and "Email 2" in send order, one per Email contacts line, naming its recipient, subject and image; Email 2 waits the lane's `follow_up_days` |
 | 4 → human | Send record: what went, to whom, when, result or error |
 
 Build state, order and acceptance are in [plans/engine-implementation-plan.md](plans/engine-implementation-plan.md), not here.
