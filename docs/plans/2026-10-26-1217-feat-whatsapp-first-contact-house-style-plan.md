@@ -40,7 +40,7 @@ The eight drafts from the 23 Oct test rounds are inconsistent. They run from abo
 - **No opt-out line, kept legal by counting each message.** (session-settled: user-directed — chosen over keeping a "Reply STOP" line and over two uncounted messages: the Spam Control Act requires an unsubscribe facility only for bulk sends, and counting every message toward the shared cap of 27 a day keeps sends under every bulk threshold.) Governs R10, R12.
 - **One message is the first thing to go back to.** (session-settled: user-directed — chosen over cutting other outreach: if the second message ever costs significant outreach, WhatsApp returns to one message before anything else changes.) Governs R16.
 - **The ask is fixed and low-barrier.** (session-settled: user-approved — chosen over "Are you interested?" and over alternating the two: one fixed line keeps replies comparable and can be changed in one place.) Governs R9.
-- **Lane intros follow the owner's two favourite drafts:** Nam Hong (BCA) and Coreline (job portals). Governs R5, R6.
+- **Lane intros follow the owner's two favourite archived drafts, one per lane.** Governs R5, R6.
 
 ### Requirements
 
@@ -53,7 +53,7 @@ The eight drafts from the 23 Oct test rounds are inconsistent. They run from abo
 **Line content**
 
 - R4. The greeting is always "Hi, this is Letitia from Paul Hype Page, an accounting firm.", with the first name taken from the sender settings.
-- R5. In the BCA contractors lane, the intro says what the company does, from its sourced evidence: "I understand [Company] runs [what they do]." For example: "I understand Nam Hong runs turnkey fit-outs with specialist trade sub-contractors."
+- R5. In the BCA contractors lane, the intro says what the company does, from its sourced evidence: "I understand [Company] runs [what they do]." For example: "I understand Ostrava runs turnkey fit-outs with specialist trade sub-contractors."
 - R6. In the job-portals lane, the intro names the hiring trigger: "I saw [Company] is hiring for accounts."
 - R7. The what-we-do line starts with "We" and states the prospect's angle from its selling case and the lane's rotation row (for example, "We set up AI that reads supplier invoices and matches them to your POs.").
 - R8. The how-it-runs line ties the caption to the image, for example: "This is how it would run for [Company]: AI reads and matches, your books are updated, and only the exceptions come to your accounts person."
@@ -74,23 +74,23 @@ The eight drafts from the 23 Oct test rounds are inconsistent. They run from abo
 
 ### Acceptance Examples
 
-- AE1. **Covers R1, R2, R4, R5, R7, R8, R9.** BCA prospect Nam Hong, rotation row 1 (keying and matching), with an image:
+- AE1. **Covers R1, R2, R4, R5, R7, R8, R9.** BCA prospect Ostrava (invented), rotation row 1 (keying and matching), with an image:
 
   > **Message 1**
   >
   > Hi, this is Letitia from Paul Hype Page, an accounting firm.
   >
-  > I understand Nam Hong runs turnkey fit-outs with specialist trade sub-contractors.
+  > I understand Ostrava runs turnkey fit-outs with specialist trade sub-contractors.
   >
   > We set up AI that reads supplier invoices and matches them to your POs.
   >
   > **Message 2:** [workflow image]
   >
-  > This is how it would run for Nam Hong: AI reads and matches, your books are updated, and only the exceptions come to your accounts person.
+  > This is how it would run for Ostrava: AI reads and matches, your books are updated, and only the exceptions come to your accounts person.
   >
   > Would you like to know more?
 
-- AE2. **Covers R6.** Job-portals prospect Coreline: the intro line is "I saw Coreline is hiring for accounts." and every other line follows R2.
+- AE2. **Covers R6.** Job-portals prospect Quillmore (invented): the intro line is "I saw Quillmore is hiring for accounts." and every other line follows R2.
 - AE3. **Covers R11.** The pack's image is outstanding with a named obstacle: message 2 is its two caption lines sent as text, and the pack is not marked complete for media.
 - AE4. **Covers R12.** The day has 1 place left in the cap: a WhatsApp prospect is not queued for today and moves to the next day with 2 free places.
 - AE5. **Covers R13.** Message 1 is sent and message 2 fails: the prospect is not sent message 1 again, and once the owner resolves it, only message 2 is retried.
@@ -112,7 +112,7 @@ The eight drafts from the 23 Oct test rounds are inconsistent. They run from abo
 
 - Spam Control Act s6 bulk thresholds and the Second Schedule unsubscribe requirement: `evidence/collateral-research/legal-platform-rules-study/sources/direct-original-sources-notes.md` (workspace).
 - Archived drafts reviewed: `lanes/*/archive/2026-10-23-test-rounds/prospects/*/text-pack.md` (workspace).
-- Owner preview on 2026-10-26: both versions sent to the owner's own WhatsApp using the Nam Hong example.
+- Owner preview on 2026-10-26: both versions sent to the owner's own WhatsApp using an archived BCA example.
 
 ---
 
@@ -295,7 +295,7 @@ U1 (sender and log) comes first, then U2 (queue), since the queue's weight reads
 - Covers AE6. A draft ending "Free 30-min review next week?" fails the check.
 - Covers AE6. A draft carrying "Reply STOP" fails the check.
 - Covers AE6. A draft with every line in one message fails the check.
-- Covers AE1, AE2. A Nam Hong (BCA) draft and a Coreline (job-portals) draft that follow the house style pass.
+- Covers AE1, AE2. A BCA draft and a job-portals draft that follow the house style pass.
 
 **Verification:** the skill-creator evaluation runs these cases with the expected pass or fail for each.
 
