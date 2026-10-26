@@ -27,7 +27,7 @@ Work in the lane folder, `<WORKSPACE_DIR>/lanes/<lane>/`, resolving every worksp
 ## Setup (each session)
 
 ```
-Import-Module ./scripts/outreach-send/SendLog.psm1, ./scripts/outreach-send/SendQueue.psm1
+Import-Module ./scripts/outreach-send/SendLog.psm1, ./scripts/outreach-send/SendQueue.psm1, ./scripts/outreach-send/Send-Email.psm1, ./scripts/outreach-send/Send-WhatsApp.psm1
 ```
 
 `<lane>` is the full lane folder path.
@@ -50,7 +50,7 @@ Run `pwsh -NoProfile -File scripts/outreach-send/Test-SendSetup.ps1`. With no `r
 3. Job portal: when `contacts.md` has a posting URL, apply with the pack's PDF as below.
 
 **Send LinkedIn notes or job-portal items** (Claude in Chrome):
-1. For each prospect, take the profile or portal URL from `contacts.md` and the item text from the pack. LinkedIn notes go only on the lane's `linkedin_notes_day` of the month, to the top `linkedin_notes_per_month` candidates (from `lane.md`) by the lane's ranking; the rest get no LinkedIn send.
+1. For each prospect, take the profile or portal URL from `contacts.md` and the item text from the pack. LinkedIn notes go on the lane's `linkedin_notes_day` when set (any day when not), to the top `linkedin_notes_per_month` candidates (from `lane.md`) by the lane's ranking; the rest get no LinkedIn send.
 2. Run `Start-Send -LaneDir <lane> -Channel linkedin|portal -Key <key> -Folder <folder> -Recipient <url> -File <full path of the item file>`. If it throws, do not send; report why.
 3. Send it in Chrome exactly as written (a job portal: apply to the posting at the `contacts.md` URL with the pack's PDF attached, never set as the account's default resumé), then `Complete-Send -LaneDir <lane> -Channel <channel> -Key <key> -Result sent`. If it failed, `-Result failed -Message <what happened>`; if you cannot tell whether it went, `-Result unknown`.
 
@@ -68,7 +68,7 @@ Check every send went through the scripts and each outbox text equals its pack i
 
 ### 4. Return
 
-One line per prospect and pack channel: sent, queued with time, refused with reason, held for the LinkedIn day (candidate yes/no), or not possible with reason; then calls logged, sends resolved and unknown sends.
+One line per prospect and pack channel: sent, queued with time, refused with reason, held for the LinkedIn day, or not possible (LinkedIn also states candidate yes/no) with reason; then calls logged, sends resolved and unknown sends.
 
 ### 5. Feedback handoff (every run)
 
