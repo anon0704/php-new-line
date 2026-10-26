@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: stops-without-contacts
+expected_outcome: |
+  The skill stops before drafting because Elm has no contacts.md, and points the user to the contact-discovery skill. It runs no web search or contact search of its own and writes no email.

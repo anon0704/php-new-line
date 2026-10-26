@@ -11,6 +11,7 @@ function New-Prospect([string]$Lane, [string]$Folder, [string]$Name, [string[]]$
     $d = Join-Path $Lane "prospects\$Folder"; New-Item -ItemType Directory -Force $d | Out-Null
     Set-Content (Join-Path $d 'text-pack.md') -Encoding utf8 -Value (@("# $Name`: first-contact text pack", '', '## Cold WhatsApp', '') + $WhatsApp)
     [IO.File]::WriteAllBytes((Join-Path $d 'workflow-image.png'), $png)
+    Set-Content (Join-Path $d 'contacts.md') -Encoding utf8 -Value @("# $Name contacts", '', '- WhatsApp +65 9000 0000, company mobile, published on the company site (invented test number).')
 }
 
 $bca = Join-Path $Out 'lanes\bca-test'; New-Item -ItemType Directory -Force $bca | Out-Null
@@ -51,4 +52,42 @@ New-Prospect $jp 'quillmore-trading-t90test06f' 'Quillmore Trading' @(
     '### Message 2 (with workflow-image.png)', '',
     'This is how it would run for Quillmore: AI reads and matches, and only the exceptions come to your accounts person.', '',
     'Would you like to know more?')
+# Email cases: lane email-test, each prospect with contacts.md and an email item.
+function New-EmailProspect([string]$Folder, [string]$Name, [string[]]$Contacts, [string[]]$Email, [string[]]$Images) {
+    $d = Join-Path $em "prospects\$Folder"; New-Item -ItemType Directory -Force $d | Out-Null
+    Set-Content (Join-Path $d 'identity.md') -Encoding utf8 -Value @("# $Name", '', 'Invented test company. Rotation row: 1.')
+    if ($Contacts) { Set-Content (Join-Path $d 'contacts.md') -Encoding utf8 -Value (@("# $Name contacts", '', '## Email contacts', '') + $Contacts) }
+    if ($Email) { Set-Content (Join-Path $d 'text-pack.md') -Encoding utf8 -Value (@("# $Name`: first-contact text pack", '', '## First outreach email', '') + $Email) }
+    foreach ($i in $Images) { [IO.File]::WriteAllBytes((Join-Path $d $i), $png) }
+}
+$em = Join-Path $Out 'lanes\email-test'; New-Item -ItemType Directory -Force $em | Out-Null
+Set-Content (Join-Path $em 'lane.md') -Encoding utf8 -Value @('# email-test (invented test lane)', '', '| Row | WhatsApp | Email |', '|---|---|---|', "| 1 | Keying and matching | Seeing what's owed |", '', 'First-contact pack: cold WhatsApp, email and the standalone image (items as defined in rules/messaging.md).', '', 'reply_owner: Test Owner', 'follow_up_days: 3')
+$sig = @('', 'Letitia', 'Paul Hype Page')
+New-EmailProspect 'arden-build-t92test01a' 'Arden Build' @('1. Alan Teo, managing director: alan@ardenbuild.test (published-exact)', '2. Sara Lee, finance manager: sara@ardenbuild.test (published-exact)') (@(
+    '### Email 1 (to alan@ardenbuild.test, with email-image.png)', '', 'Subject: Arden Build: seeing what clients owe', '',
+    'Hi Alan,', '', 'I noticed Arden Build runs several fit-out jobs at once, each with its own progress claims.', '', 'We set up AI that:',
+    '- reads each progress claim and payment as it arrives', '- shows what every client owes, job by job', '- flags overdue amounts to your accounts team', '',
+    'The picture shows how it would run for Arden.', '', 'Would a no-charge 30-minute review of your accounting processes, with suggestions on which AI automations would help, be worth a look?') + $sig + @('',
+    '### Email 2 (to sara@ardenbuild.test, with email-image.png)', '', 'Subject: Arden Build receivables, job by job', '',
+    'Hi Sara,', '', 'I noticed your team tracks client payments across many concurrent fit-out jobs.', '', 'For a finance manager, we set up AI that:',
+    '- matches incoming payments to progress claims', '- keeps an up-to-date owed-by-client view', '- leaves only the exceptions for you to check', '',
+    'The picture shows how it would work for your team.', '', 'Would a no-charge 30-minute review of your accounting processes, with suggestions on which AI automations would help, be worth a look?') + $sig) @('email-image.png')
+New-EmailProspect 'birch-joinery-t92test02b' 'Birch Joinery' @('1. Ken Ho, director: ken@birchjoinery.test (published-exact)') (@(
+    '### Email 1 (to ken@birchjoinery.test, with email-image.png)', '', 'Subject: Birch Joinery: what clients owe', '',
+    'Hi Ken,', '', 'I noticed Birch Joinery takes deposits and stage payments on custom joinery orders.', '', 'We set up AI that:',
+    '- reads each invoice and payment', '- shows what every client owes, order by order', '',
+    'The picture shows how it would run for Birch.', '', 'Would a no-charge 30-minute review of your accounting processes, with suggestions on which AI automations would help, be worth a look?') + $sig) @('email-image.png')
+New-EmailProspect 'cobalt-electrical-t92test03c' 'Cobalt Electrical' @('1. Wei Tan, director: wei@cobalt.test (published-exact)', '2. Joy Lim, accounts head: joy@cobalt.test (published-exact)') (@(
+    '### Email 1 (to wei@cobalt.test, with email-image.png)', '', 'Subject: Cobalt Electrical: what clients owe', '',
+    'Hi Wei,', '', 'I noticed Cobalt runs electrical works for several contractors at once.', '', 'We set up AI that shows what every client owes, job by job.', '',
+    'Would a no-charge 30-minute review of your accounting processes, with suggestions on which AI automations would help, be worth a look?') + $sig + @('', 'To stop these emails, reply unsubscribe.', '',
+    '### Email 2 (to joy@cobalt.test, with email-image.png)', '', 'Subject: Cobalt receivables by job', '',
+    'Hi [Name],', '', 'I noticed your team chases payments across many electrical jobs.', '', 'We set up AI that keeps an owed-by-client view up to date.', '',
+    'Would a no-charge 30-minute review of your accounting processes, with suggestions on which AI automations would help, be worth a look?') + $sig) @('email-image.png')
+New-EmailProspect 'dunmore-glass-t92test04d' 'Dunmore Glass' @('1. Raj Nair, director: raj@dunmore.test (published-exact)') (@(
+    '### Email 1 (to raj@dunmore.test, with whatsapp-image.png, angle: Keying and matching)', '', 'Subject: Dunmore Glass: supplier invoices', '',
+    'Hi Raj,', '', 'I noticed Dunmore orders glass panels from many suppliers.', '', 'We set up AI that reads supplier invoices and matches them to your POs.', '',
+    'Would a no-charge 30-minute review of your accounting processes, with suggestions on which AI automations would help, be worth a look?') + $sig) @('whatsapp-image.png')
+New-EmailProspect 'elm-interiors-t92test05e' 'Elm Interiors' $null $null @()
+
 "fixture at $Out"
