@@ -132,7 +132,8 @@ function Test-Sendable {
     if (-not $found) { return "recipient '$Recipient' is not in $Folder/contacts.md" }
     if ($File) {
         if (-not (Test-Path -LiteralPath $File)) { return "file not found: $File" }
-        if ((Get-Content -LiteralPath $File -Raw) -match '\[[^\]\r\n]+\]') { return "placeholder $($Matches[0]) in $File" }
+        # Only a text item can hold a placeholder; a PDF or image is binary and its brackets are syntax.
+        if ([IO.Path]::GetExtension($File) -notin '.pdf', '.png', '.jpg', '.jpeg' -and (Get-Content -LiteralPath $File -Raw) -match '\[[^\]\r\n]+\]') { return "placeholder $($Matches[0]) in $File" }
     }
     $last = Get-LastSend $LaneDir $Channel $Key
     if ($last -and $last.result -ne 'failed') { return "already $($last.result) on $Channel" }
