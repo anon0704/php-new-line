@@ -44,7 +44,7 @@ The eight drafts from the 23 Oct test rounds were inconsistent in length, opt-ou
 ### Requirements
 
 - R1. `rules/messaging.md` (First cold WhatsApp) holds the WhatsApp principles, the firm directives, the owner's preferred example and the fallback (use fewer messages first if more messages ever cut outreach enough to risk a lane's meeting target). No other document restates them.
-- R2. A pack's WhatsApp shows each message separately, in send order, with any image it carries, as the 1 → 4 handoff in `docs/architecture.md` states. Collateral-prep's pack check checks the handover against that handoff, not against a fixed number of messages or fixed wording.
+- R2. A pack's WhatsApp is handed over as the 1 → 4 handoff in `docs/architecture.md` states. Collateral-prep's pack check checks the handover against that handoff, not against a fixed number of messages or fixed wording.
 - R3. Component 4 sends a WhatsApp as the messages its pack shows, in order and a few seconds apart, never sending a message twice. A failed later message is retried alone.
 - R4. Component 4 counts each WhatsApp message as one send toward the shared daily cap, and queues a prospect only on a day with room for all its unsent messages.
 - R5. `lane.md` holds no WhatsApp wording; plans and skills cite R1's and R2's homes rather than copying them.

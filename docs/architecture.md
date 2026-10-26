@@ -28,7 +28,7 @@ lane's lead source ──> [3] collect & rank prospects ──> prospect folder 
 |---|---|
 | 3 → 1, 2 | One prospect folder for each kept pick: exact company identity, UEN, website where found, and source evidence (a job ad or a dataset record) |
 | 2 → 4 | `contacts.md`: each route with provenance, published/inferred label, role, coverage and uncertainty, and channel readiness |
-| 1 → 4 | Approved files in final sendable form, with no bracket placeholders such as `[Name]`, plus intended recipient and channel. An item sent as several messages (such as a WhatsApp) shows each message separately, in send order, with any image it carries; component 4 sends what the item shows |
+| 1 → 4 | Approved files in final sendable form, with no bracket placeholders such as `[Name]`, plus intended recipient and channel. An item sent as several messages (such as a WhatsApp) puts each message under its own heading, "Message 1", "Message 2" and so on in send order, naming any image that message carries; component 4 sends what the item shows |
 | 4 → human | Send record: what went, to whom, when, result or error |
 
 Build state, order and acceptance are in [plans/engine-implementation-plan.md](plans/engine-implementation-plan.md), not here.
