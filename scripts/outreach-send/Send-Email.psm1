@@ -139,16 +139,18 @@ function Send-OutreachEmail {
         [Parameter(Mandatory)][string]$LaneDir, [Parameter(Mandatory)][string]$Key,
         [Parameter(Mandatory)][string]$Folder, [Parameter(Mandatory)][string]$File,
         [scriptblock]$Caller = { param($m) Send-SmtpMessage $m },
-        [scriptblock]$SentCaller = { param($mime) Save-ImapSentCopy $mime }
+        [scriptblock]$SentCaller
     )
     $o = Read-Outbox $File
     if (-not $o.Subject) { throw "No 'Subject:' line in $File." }
     $from = Get-SendSetting SENDER_EMAIL
     $msg = @{ From = $from; FromName = (Get-SendSetting SENDER_NAME); To = $o.To; Subject = $o.Subject; Body = $o.Body; Attachment = $o.Attachment }
+    # A custom -Caller without -SentCaller saves no copy, so a mocked send never reaches a real mailbox.
+    if (-not $SentCaller -and -not $PSBoundParameters.ContainsKey('Caller')) { $SentCaller = { param($mime) Save-ImapSentCopy $mime } }
     $msg.Mime = ConvertTo-MimeMessage $msg
     Invoke-Send -LaneDir $LaneDir -Channel email -Key $Key -Folder $Folder -Recipient $o.To -File $File -Account $from -Sender {
         & $Caller $msg | Out-Null
-        try { & $SentCaller $msg.Mime | Out-Null } catch { "sent; sent-copy failed: $($_.Exception.Message)" }
+        if ($SentCaller) { try { & $SentCaller $msg.Mime | Out-Null } catch { "sent; sent-copy failed: $($_.Exception.Message)" } }
     }
 }
 

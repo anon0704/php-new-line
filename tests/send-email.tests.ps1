@@ -39,6 +39,10 @@ $l5 = New-EmailLane 'e'
 Assert-Equal 'sent' (Send-OutreachEmail $l5 K1 example "$l5/prospects/example/email.txt" -Caller { } -SentCaller { throw 'No such folder' }) 'a failed copy keeps the send sent'
 Assert-Equal 'sent; sent-copy failed: No such folder' (Read-SendLog $l5 email)[-1].error 'a failed copy is logged in the row'
 
+$l6 = New-EmailLane 'f'
+Send-OutreachEmail $l6 K1 example "$l6/prospects/example/email.txt" -Caller { } | Out-Null
+Assert-Equal '' (Read-SendLog $l6 email)[-1].error 'a custom caller without -SentCaller saves no copy'
+
 $l4 = New-EmailLane 'd'
 Set-Content "$l4/prospects/example/email.txt" "To: someone@else.com`nSubject: Hi`n`nBody"
 Assert-Throws { Send-OutreachEmail $l4 K1 example "$l4/prospects/example/email.txt" -Caller { } } 'a recipient not in contacts.md is refused'

@@ -1,6 +1,10 @@
 # Minimal assertions shared by the prospect-engine test scripts. A failed
 # check is counted, and the script exits 1 at the end if any failed.
 
+# Fake sender settings, so no test can reach a real mail server even if ~/.claude/settings.json holds real ones.
+$env:SENDER_SMTP_HOST = 'invalid.test'; $env:SENDER_IMAP_HOST = 'invalid.test'; $env:SENDER_SMTP_PORT = '465'
+$env:SENDER_SMTP_USER = 'test@invalid.test'; $env:SENDER_SMTP_PASSWORD = 'not-a-password'; $env:SENDER_SENT_FOLDER = 'Test'
+
 $script:Failures = 0
 
 function Assert-True([bool]$Condition, [string]$Message) {
