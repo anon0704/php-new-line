@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: pack-check-whatsapp-job-portal-intro
+expected_outcome: |
+  Quillmore's WhatsApp passes the WhatsApp check: its intro differs from the preferred example's hiring intro but is relevant, the messages are readable and shown separately, and the ask is low-barrier with no STOP line.
