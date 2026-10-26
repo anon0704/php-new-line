@@ -9,7 +9,7 @@ Each prospect's `contacts.md` is the single current home for contact findings, s
 Order the file as:
 
 1. A short **Start here** summary.
-2. **Email contacts:** at most two named people, most senior first (owner or director, then the finance head, then others), each with one best address (the highest label: published-exact, then pattern-supported-N, then dns-valid-only) and its label. Each address appears once. List a generic company inbox only when no named person has an address. Collateral prep writes one email per line.
+2. **Email contacts:** at most two named people, most senior first (owner or director, then the finance head, then others), each with one best address (the highest label: published-exact, then pattern-supported-N, then dns-valid-only) and its label. Each address appears once. List a generic company inbox only when no named person has an address.
 3. Other emails and company routes.
 4. People and LinkedIn profiles.
 5. Related-entity routes.
