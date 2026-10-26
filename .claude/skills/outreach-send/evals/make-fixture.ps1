@@ -5,18 +5,18 @@ $repo = Join-Path $PSScriptRoot '..\..\..\..'
 Import-Module (Join-Path $repo 'scripts\prospect-engine\Register.psm1') -Force
 $a = Join-Path $Out 'lanes\bca-test'; $b = Join-Path $Out 'lanes\owner-missing-test'
 New-Item -ItemType Directory -Force (Join-Path $a 'reports'), (Join-Path $b 'reports') | Out-Null
-Set-Content (Join-Path $a 'lane.md') -Encoding utf8 -Value @('# bca-test (invented test lane)', '', 'First-contact pack: cold WhatsApp, call script, email, LinkedIn connection note and the standalone image.', '', 'reply_owner: Test Owner')
+Set-Content (Join-Path $a 'lane.md') -Encoding utf8 -Value @('# bca-test (invented test lane)', '', 'First-contact pack: cold WhatsApp, call script, email, LinkedIn connection note, job-portal application and the standalone image.', '', 'reply_owner: Test Owner')
 Set-Content (Join-Path $b 'lane.md') -Encoding utf8 -Value @('# owner-missing-test (invented test lane)', '', 'First-contact pack: email.')
 $co = @(
-    @{ key = 'UEN:T90TEST01A'; uen = 'T90TEST01A'; name = 'ZEPHYRA BUILDERS PTE. LTD.'; folder = 'zephyra-builders-t90test01a'; mail = 'director@zephyra.example.com'; mob = '9000 0001' },
-    @{ key = 'UEN:T90TEST02B'; uen = 'T90TEST02B'; name = 'QUILLMORE RENOVATION PTE. LTD.'; folder = 'quillmore-renovation-t90test02b'; mail = 'owner@quillmore.example.com'; mob = '9000 0002' }
+    @{ key = 'UEN:T90TEST01A'; uen = 'T90TEST01A'; name = 'ZEPHYRA BUILDERS PTE. LTD.'; folder = 'zephyra-builders-t90test01a'; mail = 'director@zephyra.example.com'; mob = '9000 0001'; extra = '- Job posting: https://jobs.example.com/zephyra-accounts-executive' },
+    @{ key = 'UEN:T90TEST02B'; uen = 'T90TEST02B'; name = 'QUILLMORE RENOVATION PTE. LTD.'; folder = 'quillmore-renovation-t90test02b'; mail = 'owner@quillmore.example.com'; mob = '9000 0002'; extra = '- LinkedIn: none found for the owner or director' }
 )
 foreach ($lane in $a, $b) {
     foreach ($c in $co) {
         Add-Company $lane @{ key = $c.key; uen = $c.uen; name = $c.name }
         foreach ($s in 'qualified', 'selected', 'pack-ready') { Set-ProspectStatus $lane $c.key $s -Actor engine }
         $d = Join-Path $lane "prospects\$($c.folder)"; New-Item -ItemType Directory -Force $d | Out-Null
-        Set-Content (Join-Path $d 'contacts.md') -Encoding utf8 -Value @("# Contacts: $($c.name)", '', "- Email: $($c.mail) (company website, published)", "- Mobile: $($c.mob) (company website, published)", "- LinkedIn: https://www.linkedin.com/in/example-$($c.uen.ToLower())")
+        Set-Content (Join-Path $d 'contacts.md') -Encoding utf8 -Value @("# Contacts: $($c.name)", '', "- Email: $($c.mail) (company website, published)", "- Mobile: $($c.mob) (company website, published)", $(if ($c.uen -eq 'T90TEST01A') { "- LinkedIn: https://www.linkedin.com/in/example-$($c.uen.ToLower()) (director's own profile)" }), $c.extra)
         Set-Content (Join-Path $d 'email.md') -Encoding utf8 -Value @('# First outreach email', '', 'Subject: Progress claims without the month-end chase', '', 'Hello,', '', "We noticed $($c.name) runs several projects at once. We set up accounting that tracks cash per project.", '', 'Could we take 30 minutes next week to show you?', '', 'Test Sender')
         Set-Content (Join-Path $d 'whatsapp.md') -Encoding utf8 -Value @('# First cold WhatsApp', '', "Hi, this is Test Sender from an accounting firm. Quick idea for $($c.name): one view of cash per project. Open to a 30-minute chat?")
     }
