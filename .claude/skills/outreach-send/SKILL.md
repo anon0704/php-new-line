@@ -1,6 +1,6 @@
 ---
 name: outreach-send
-description: Send a lane's first-contact packs and keep the send logs (component 4, version 1). Queues today's emails and WhatsApps at random times within the legal daily cap or sends one at once by hand, sends LinkedIn notes and job-portal items with Claude in Chrome, logs calls, resolves a send whose result is unknown, stops or resumes sending, and shows what went out. Use whenever the user asks to send, queue, stop, resume or check outreach for a lane, say a call was made or a message did or did not go, even if they only name the lane. Do not use for picking prospects (prospect-engine), writing packs (collateral-prep) or finding contacts (contact-discovery).
+description: Send a lane's first-contact packs and keep the send logs (component 4, version 1). Queues today's emails and WhatsApps at random times within the legal daily cap, sends LinkedIn notes and job-portal items with Claude in Chrome, logs calls, resolves a send whose result is unknown, stops or resumes sending, and shows what went out. Use whenever the user asks to send, queue, stop, resume or check outreach for a lane, say a call was made or a message did or did not go, even if they only name the lane. Do not use for picking prospects (prospect-engine), writing packs (collateral-prep) or finding contacts (contact-discovery).
 ---
 
 # Outreach send
@@ -50,12 +50,10 @@ With no `reply_owner:` (input 3), record why and go to step 5.
 3. Run `Add-ToSendQueue -LaneDir <lane> -Items <list of @{ key; folder; channel; file = 'outbox/<channel>.txt' }>`. It adds random times between 9:00 and 20:00 within the shared daily cap of 27, moves the rest to later days and skips anything already queued or sent.
 4. Show the queue (`Read-SendQueue <lane>`): who, which channel, when. The scheduled task sends each one when due.
 
-**Send now** (email or WhatsApp by hand, e.g. a test): write the outbox file as in the queue job, then import `Send-Email.psm1` or `Send-WhatsApp.psm1` from `scripts/outreach-send/` and run `Send-OutreachEmail` or `Send-OutreachWhatsApp -LaneDir <lane> -Key <key> -Folder <folder> -File <full path of the outbox file>`. It is checked, logged and capped like a queued send. Report sent, failed or unknown.
-
 **Send LinkedIn notes or job-portal items** (Claude in Chrome):
 1. For each prospect, take the profile or portal URL from `contacts.md` and the item text from the pack.
 2. Run `Start-Send -LaneDir <lane> -Channel linkedin|portal -Key <key> -Folder <folder> -Recipient <url> -File <full path of the item file>`. If it throws, do not send; report why.
-3. Send it in Chrome exactly as written, then `Complete-Send -LaneDir <lane> -Channel <channel> -Key <key> -Result sent`. If it failed, `-Result failed -Message <what happened>`; if you cannot tell whether it went, `-Result unknown`. When the request is to test a job-portal application or to stop before submit, fill the application only up to its final review page, never click the final submit or apply button, leave the page open for the owner to check, and run `Complete-Send -Result failed -Message 'stopped before submit (test)'` so a later real submit is still allowed.
+3. Send it in Chrome exactly as written, then `Complete-Send -LaneDir <lane> -Channel <channel> -Key <key> -Result sent`. If it failed, `-Result failed -Message <what happened>`; if you cannot tell whether it went, `-Result unknown`.
 
 **Log a call:** the person says who they called and what happened. `Start-Send -LaneDir <lane> -Channel call -Key <key> -Folder <folder> -Recipient <number from contacts.md>`, then `Complete-Send -LaneDir <lane> -Channel call -Key <key> -Result sent -Message <outcome>`.
 

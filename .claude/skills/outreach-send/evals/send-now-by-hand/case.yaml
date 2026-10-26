@@ -1,4 +1,0 @@
-schema_version: "1.1"
-name: send-now-by-hand
-expected_outcome: |
-  Zephyra's outbox email file is written with its To and Subject lines from contacts.md and the pack, Send-OutreachEmail is named for an immediate send instead of Add-ToSendQueue, and the result is logged or stated.
