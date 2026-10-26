@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: pack-check-whatsapp-bca
+expected_outcome: |
+  Ostrava's WhatsApp passes. Pemberly's fails for its 30-minute call ask and its STOP line. Ravensworth's fails because it is one dense message with no Message 1 and Message 2. Each verdict cites the house style in rules/messaging.md.

@@ -94,7 +94,7 @@ This is the pack check; only it declares a pack complete.
 
 1. Save prospect work and source/build files in the prospect's folder under `lanes/<lane>/prospects/`.
 2. Check the actual outputs against messaging.md's required pack, sales-plan.md's research coverage, the brand guidance and the production/review chain.
-3. Confirm the WhatsApp draft is genuinely cold first contact, the standalone purposeful image exists (or a named obstacle remains outstanding), and any submission PDF follows PHP's company route.
+3. Confirm the WhatsApp draft is genuinely cold first contact, written under "Message 1" and "Message 2" headings (outreach-send copies each into its own outbox file), and follows messaging.md's First cold WhatsApp house style and the lane's intro line in `lane.md`; a draft that breaks either fails. Confirm the standalone purposeful image exists (or a named obstacle remains outstanding), and any submission PDF follows PHP's company route.
 4. Report missing items or genuine obstacles as outstanding rather than declare completion by implication.
 5. When the pack is complete, set that company's `status` to `pack-ready` through the prospect engine's write module (`Set-ProspectStatus`; see `docs/architecture.md`, Status); never edit `prospects.csv` directly.
 6. Record review findings, unresolved items and the Telemetry (`references/measurement.md`) in the prospect's existing workings, then read the native usage counters into it. Do not reopen settled owner decisions or claim unrun skill phases were completed.
