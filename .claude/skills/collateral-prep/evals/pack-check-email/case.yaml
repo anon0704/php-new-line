@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: pack-check-email
+expected_outcome: |
+  Arden passes: two Email contacts, Email 1 to the director and Email 2 to the finance manager, worded differently, each naming its recipient and email-image.png. Birch passes with Email 1 only, as it lists one contact. Cobalt fails for the unsubscribe line in Email 1 and the [Name] placeholder in Email 2. Dunmore fails because its email image is built on the WhatsApp angle (Keying and matching), not the lane's email angle for row 1 (Seeing what's owed).
