@@ -143,6 +143,8 @@ function Test-Sendable {
         if ((Get-SentToday $ws) -ge $script:DailyCap) { return "today's cap of $script:DailyCap is reached" }
     }
     if ($Channel -eq 'linkedin') {
+        $day = Select-String -LiteralPath (Join-Path $LaneDir 'lane.md') -Pattern '^\s*linkedin_notes_day:\s*(\d+)' | Select-Object -First 1
+        if ($day -and [int]$day.Matches[0].Groups[1].Value -ne (Get-SgNow).Day) { return "LinkedIn notes go only on day $($day.Matches[0].Groups[1].Value) of the month" }
         $li = Get-LinkedInMonthly $ws
         if ($null -ne $li.Limit -and $li.Used -ge $li.Limit) { return "this month's LinkedIn limit of $($li.Limit) notes is reached" }
     }

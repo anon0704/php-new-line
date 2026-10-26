@@ -87,6 +87,15 @@ $r = { param($k, $res) [pscustomobject]@{ time = $today; key = $k; folder = 'f';
 @((& $r 'K3' 'attempting'), (& $r 'K3' 'failed'), (& $r 'K3' 'attempting'), (& $r 'K3' 'sent')) | Export-Csv "$m2/sends-linkedin.csv" -NoTypeInformation
 Assert-Equal 1 (Get-LinkedInMonthly $liWs).Used 'a failed note does not count and a retried then sent note counts once'
 
+# The monthly LinkedIn day: the lane's own linkedin_notes_day, Singapore time
+$dayWs = New-TestLane; $d1 = New-TestSendLane $dayWs 'day'
+$sgDay = (Get-SgNow).Day
+Add-Content "$d1/lane.md" "linkedin_notes_day: $(($sgDay % 28) + 1)"
+Assert-True ((Test-Sendable $d1 linkedin $key $folder 'boss@example.com') -match 'only on day') 'a LinkedIn note on another day is refused'
+Assert-Equal '' (Test-Sendable $d1 email $key $folder 'boss@example.com') 'the LinkedIn day does not block email'
+Set-Content "$d1/lane.md" "# Lane`nreply_owner: Test Owner`nlinkedin_notes_day: $sgDay"
+Assert-Equal '' (Test-Sendable $d1 linkedin $key $folder 'boss@example.com') 'a LinkedIn note on the set day may go'
+
 # Settings for scheduled runs come from the settings file when the environment lacks them
 $sf = Join-Path (New-TestLane) 'settings.json'
 Set-Content $sf '{"env":{"TEST_SEND_SETTING":"from-file"}}'
