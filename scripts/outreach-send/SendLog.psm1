@@ -195,7 +195,7 @@ function Complete-Send {
 }
 
 function Invoke-Send {
-    # Start-Send, run the sender, Complete-Send. The sender returns nothing on success and throws on failure;
+    # Start-Send, run the sender, Complete-Send. The sender returns nothing (or a warning to log) on success and throws on failure;
     # a TimeoutException (or any exception whose message says timed out) is logged as unknown.
     param(
         [Parameter(Mandatory)][string]$LaneDir, [Parameter(Mandatory)][string]$Channel,
@@ -204,7 +204,7 @@ function Invoke-Send {
         [Parameter(Mandatory)][scriptblock]$Sender
     )
     Start-Send -LaneDir $LaneDir -Channel $Channel -Key $Key -Folder $Folder -Recipient $Recipient -File $File -Account $Account
-    try { & $Sender; $result = 'sent'; $err = '' }
+    try { $err = [string](& $Sender); $result = 'sent' }
     catch {
         $err = $_.Exception.Message
         $timeout = $_.Exception -is [TimeoutException] -or $_.Exception.InnerException -is [TimeoutException] -or $err -match 'timed? ?out'
