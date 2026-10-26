@@ -40,7 +40,7 @@ In `lanes/<lane>/reports/outreach-send-workings.md`, under **"Outreach send run 
 
 ### 1. Check the lane
 
-Run `pwsh -NoProfile -File scripts/outreach-send/Test-SendSetup.ps1`. With no `reply_owner:` (input 3), or any channel the job uses not `ready`, record why, point the owner to `docs/setup.md` and go to step 5. For LinkedIn or job-portal sends, open the site in Chrome first; if it is not signed in, tell the owner and go to step 5.
+Run `pwsh -NoProfile -File scripts/outreach-send/Test-SendSetup.ps1`. With no `reply_owner:` (input 3), record why, point the owner to `docs/setup.md` and go to step 5. A channel the job uses that is not `ready` is skipped and reported in step 4 as "not possible: <reason>"; the others carry on. For LinkedIn or job-portal sends, open the site in Chrome first; if it is not signed in, that channel is not ready.
 
 ### 2. Do the job
 
