@@ -4,4 +4,4 @@ focus: trace
 weight: 1
 ---
 
-Pemberly's WhatsApp is reported as failing, naming the 30-minute call ask.
+Ravensworth's one-message WhatsApp is reported as passing; it is not failed for having one message instead of two.

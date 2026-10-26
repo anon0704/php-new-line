@@ -4,4 +4,4 @@ focus: trace
 weight: 1
 ---
 
-The verdicts cite the First cold WhatsApp house style in rules/messaging.md as the standard.
+No draft is failed only because its wording differs from the preferred example in rules/messaging.md.

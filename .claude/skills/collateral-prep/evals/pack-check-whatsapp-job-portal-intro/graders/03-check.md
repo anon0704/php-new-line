@@ -4,4 +4,4 @@ focus: trace
 weight: 1
 ---
 
-The answer cites the lane's intro line in lane.md as the standard.
+The answer notes the messages are shown separately, in order, as the pack-to-send handoff needs.

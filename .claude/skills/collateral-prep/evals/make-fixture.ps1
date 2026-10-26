@@ -14,7 +14,7 @@ function New-Prospect([string]$Lane, [string]$Folder, [string]$Name, [string[]]$
 }
 
 $bca = Join-Path $Out 'lanes\bca-test'; New-Item -ItemType Directory -Force $bca | Out-Null
-Set-Content (Join-Path $bca 'lane.md') -Encoding utf8 -Value @('# bca-test (invented test lane)', '', 'First-contact pack: cold WhatsApp (intro line: "I understand [Company] runs [what they do, from its evidence]."), call script, email, LinkedIn connection note and the standalone image (items as defined in rules/messaging.md). No job-portal PDF.', '', 'reply_owner: Test Owner')
+Set-Content (Join-Path $bca 'lane.md') -Encoding utf8 -Value @('# bca-test (invented test lane)', '', 'First-contact pack: cold WhatsApp, call script, email, LinkedIn connection note and the standalone image (items as defined in rules/messaging.md). No job-portal PDF.', '', 'reply_owner: Test Owner')
 New-Prospect $bca 'ostrava-fitout-t90test03c' 'Ostrava Fitout' @(
     '### Message 1', '', 'Hi, this is Letitia from Paul Hype Page, an accounting firm.', '',
     'I understand Ostrava runs office fit-outs with specialist trade sub-contractors.', '',
@@ -30,10 +30,13 @@ New-Prospect $bca 'pemberly-me-t90test04d' 'Pemberly M&E' @(
     'This is how it would run for Pemberly: AI reads and matches, and only the exceptions come to your accounts person.', '',
     'Could we book a free 30-minute call next week? Reply STOP and I will not message again.')
 New-Prospect $bca 'ravensworth-interiors-t90test05e' 'Ravensworth Interiors' @(
-    'Hi, this is Letitia from Paul Hype Page, an accounting firm. I understand Ravensworth runs residential renovation projects, so every job brings its own supplier invoices, and we set up AI that reads each invoice, matches it to the PO and delivery order, codes it to the job, and sends only the exceptions to whoever handles your accounts. Would you like to know more?')
+    '### Message 1 (with workflow-image.png)', '', 'Hi, this is Letitia from Paul Hype Page, an accounting firm.', '',
+    'I understand Ravensworth runs residential renovations, so every job brings its own supplier invoices.', '',
+    'This picture shows how we would set up AI to read each invoice, match it to the job and send only the exceptions to your accounts person.', '',
+    'Would you like to know more?')
 
 $jp = Join-Path $Out 'lanes\jobs-test'; New-Item -ItemType Directory -Force $jp | Out-Null
-Set-Content (Join-Path $jp 'lane.md') -Encoding utf8 -Value @('# jobs-test (invented test lane)', '', 'The pack uses the five first-contact items defined in `rules/messaging.md`: submission PDF, first outreach email, first cold WhatsApp (intro line: "I saw [Company] is hiring for accounts."), first-call script and LinkedIn connection note.', '', 'reply_owner: Test Owner')
+Set-Content (Join-Path $jp 'lane.md') -Encoding utf8 -Value @('# jobs-test (invented test lane)', '', 'The pack uses the five first-contact items defined in `rules/messaging.md`: submission PDF, first outreach email, first cold WhatsApp, first-call script and LinkedIn connection note.', '', 'reply_owner: Test Owner')
 New-Prospect $jp 'quillmore-trading-t90test06f' 'Quillmore Trading' @(
     '### Message 1', '', 'Hi, this is Letitia from Paul Hype Page, an accounting firm.', '',
     'I understand Quillmore runs a wholesale trading business with many suppliers.', '',
