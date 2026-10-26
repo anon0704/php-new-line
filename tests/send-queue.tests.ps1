@@ -151,6 +151,7 @@ $ws12 = New-TestLane; $n4 = New-WaQueueLane $ws12 'p' -Three; Add-TodayAttempts 
 Add-ToSendQueue $n4.Lane @($n4.Item) -Now $sgMorning | Out-Null
 Assert-True ((Read-SendQueue $n4.Lane)[0].due.StartsWith($sgMorning.ToString('yyyy-MM-dd'))) 'with 3 places left, it goes today'
 $script:wa = @()
-Invoke-DueSends $ws12 -Now ([datetime]'2026-11-02T19:59:59').AddDays(365) -WhatsAppCaller { param($p, $b) $script:wa += $b.text } | Out-Null
+Invoke-DueSends $ws12 -Now $sgMorning.AddHours(11).AddMinutes(59) -WhatsAppCaller { param($p, $b) $script:wa += $b.text } | Out-Null
+Assert-Equal 'Hi,More?,Third' ($script:wa -join ',') 'one run sends all three messages in order'
 
 Complete-Test

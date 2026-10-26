@@ -122,6 +122,6 @@ Assert-Equal 'Hi, this is Test.,Two,Three' ($script:calls -join ',') 'the three 
 $script:calls = @()
 Assert-Equal 'sent' (Send-OutreachWhatsApp $t8 K1 example "$t8/prospects/example/outbox/whatsapp.txt" -Caller { param($p, $b) $script:calls += $b.text } -PauseSeconds 0) 'the retry completes the prospect'
 Assert-Equal 'Three' ($script:calls -join ',') 'the retry sends message 3 only'
-Assert-Equal 3 (Get-SentToday (Split-Path (Split-Path $t8 -Parent) -Parent)) 'each of the three counts toward the cap'
+Assert-Equal 4 (Get-SentToday (Split-Path (Split-Path $t8 -Parent) -Parent)) 'each attempt of the three messages counts toward the cap'
 
 Complete-Test
