@@ -34,15 +34,39 @@ function ConvertTo-MimeMessage {
         $b = 'b' + [guid]::NewGuid().ToString('N')
         $name = Split-Path $Message.Attachment -Leaf
         $type = switch ([IO.Path]::GetExtension($name).ToLower()) { '.png' { 'image/png' } { $_ -in '.jpg', '.jpeg' } { 'image/jpeg' } '.gif' { 'image/gif' } default { 'application/octet-stream' } }
-        $head + @("Content-Type: multipart/mixed; boundary=`"$b`"", '', "--$b") + $text + @(
-            "--$b"
-            "Content-Type: $type; name=`"$name`""
-            'Content-Transfer-Encoding: base64'
-            "Content-Disposition: attachment; filename=`"$name`""
-            ''
-            (ConvertTo-Base64Lines ([IO.File]::ReadAllBytes($Message.Attachment)))
-            "--$b--"
-        )
+        $data = ConvertTo-Base64Lines ([IO.File]::ReadAllBytes($Message.Attachment))
+        if ($type -like 'image/*') {
+            # An image shows inline under the text; mail apps without HTML still get the plain text.
+            $a = 'a' + [guid]::NewGuid().ToString('N')
+            $cid = [guid]::NewGuid().ToString('N') + "@$domain"
+            $html = '<html><body>' + ([Net.WebUtility]::HtmlEncode($Message.Body) -replace '\r?\n', "<br>`n") + "<br>`n<img src=`"cid:$cid`" alt=`"`"></body></html>"
+            $head + @("Content-Type: multipart/related; boundary=`"$b`"; type=`"multipart/alternative`"", '', "--$b", "Content-Type: multipart/alternative; boundary=`"$a`"", '', "--$a") + $text + @(
+                "--$a"
+                'Content-Type: text/html; charset=utf-8'
+                'Content-Transfer-Encoding: base64'
+                ''
+                (ConvertTo-Base64Lines ([Text.Encoding]::UTF8.GetBytes($html)))
+                "--$a--"
+                "--$b"
+                "Content-Type: $type; name=`"$name`""
+                'Content-Transfer-Encoding: base64'
+                "Content-ID: <$cid>"
+                "Content-Disposition: inline; filename=`"$name`""
+                ''
+                $data
+                "--$b--"
+            )
+        } else {
+            $head + @("Content-Type: multipart/mixed; boundary=`"$b`"", '', "--$b") + $text + @(
+                "--$b"
+                "Content-Type: $type; name=`"$name`""
+                'Content-Transfer-Encoding: base64'
+                "Content-Disposition: attachment; filename=`"$name`""
+                ''
+                $data
+                "--$b--"
+            )
+        }
     }
     (($lines -join "`r`n") -split "`r?`n") -join "`r`n"
 }
