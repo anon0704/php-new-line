@@ -82,4 +82,65 @@ $script:sent = 0
 Invoke-DueSends $ws6 -Now $noon -EmailCaller { param($m) $script:sent++ } | Out-Null
 Assert-Equal 3 $script:sent 'a now lane sends every due item in one run'
 
+# A two-message WhatsApp takes two places and keeps both messages on one day
+function New-WaQueueLane([string]$Ws, [string]$Name, [switch]$One) {
+    $lane = Join-Path $Ws "lanes/$Name"
+    New-Item -ItemType Directory -Path "$lane/prospects/w1/outbox" -Force | Out-Null
+    Set-Content "$lane/lane.md" "reply_owner: Test Owner"
+    Set-Content "$lane/prospects/w1/contacts.md" "- Mobile: +65 9123 4567"
+    Set-Content "$lane/prospects/w1/outbox/whatsapp.txt" "To: 91234567`n`nHi"
+    if (-not $One) { Set-Content "$lane/prospects/w1/outbox/whatsapp-2.txt" "To: 91234567`n`nMore?" }
+    Add-Company $lane @{ key = 'W1'; name = 'EXAMPLE W' }
+    foreach ($s in 'qualified', 'selected', 'pack-ready') { Set-ProspectStatus $lane 'W1' $s -Actor engine }
+    @{ Lane = $lane; Item = [pscustomobject]@{ key = 'W1'; folder = 'w1'; channel = 'whatsapp'; file = 'outbox/whatsapp.txt' } }
+}
+function Add-TodayAttempts([string]$Ws, [int]$N) {
+    $o = Join-Path $Ws 'lanes/zz-other'; New-Item -ItemType Directory $o -Force | Out-Null
+    $t = (Get-SgNow).ToString('s')
+    1..$N | ForEach-Object { [pscustomobject]@{ time = $t; key = "X$_"; folder = ''; account = ''; recipient = ''; file = ''; hash = ''; result = 'attempting'; error = '' } } | Export-Csv "$o/sends-email.csv" -NoTypeInformation
+}
+$sgMorning = (Get-SgNow).Date.AddHours(8)
+
+$ws5 = New-TestLane; $e = New-WaQueueLane $ws5 'e'; Add-TodayAttempts $ws5 26
+Add-ToSendQueue $e.Lane @($e.Item) -Now $sgMorning | Out-Null
+Assert-True ((Read-SendQueue $e.Lane)[0].due.StartsWith($sgMorning.Date.AddDays(1).ToString('yyyy-MM-dd'))) 'with 1 place left, a two-message WhatsApp waits for tomorrow'
+
+$ws6b = New-TestLane; $f = New-WaQueueLane $ws6b 'f'; Add-TodayAttempts $ws6b 25
+Add-ToSendQueue $f.Lane @($f.Item) -Now $sgMorning | Out-Null
+Assert-True ((Read-SendQueue $f.Lane)[0].due.StartsWith($sgMorning.ToString('yyyy-MM-dd'))) 'with 2 places left, it goes today'
+
+$ws7 = New-TestLane; $g = New-WaQueueLane $ws7 'g' -One; Add-TodayAttempts $ws7 26
+Add-ToSendQueue $g.Lane @($g.Item) -Now $sgMorning | Out-Null
+Assert-True ((Read-SendQueue $g.Lane)[0].due.StartsWith($sgMorning.ToString('yyyy-MM-dd'))) 'a one-message WhatsApp still takes the last place'
+
+$ws8 = New-TestLane; $h = New-WaQueueLane $ws8 'h'; $hb = New-QueueLane $ws8 'hb' 1
+Add-ToSendQueue $h.Lane @($h.Item) -Now ([datetime]'2026-11-02T08:00:00') | Out-Null
+Add-ToSendQueue $hb.Lane $hb.Items -Now ([datetime]'2026-11-02T08:00:00') | Out-Null
+$script:wa = @(); $script:sent = 0
+Invoke-DueSends $ws8 -Now ([datetime]'2026-11-02T19:59:59') -WhatsAppCaller { param($p, $b) $script:wa += $p } -EmailCaller { param($m) $script:sent++ } | Out-Null
+Assert-Equal 1 ([int]($script:wa.Count -eq 2) + [int]($script:sent -eq 1)) 'one run sends either both WhatsApp messages or the email, not both'
+Invoke-DueSends $ws8 -Now ([datetime]'2026-11-02T19:59:59') -WhatsAppCaller { param($p, $b) $script:wa += $p } -EmailCaller { param($m) $script:sent++ } | Out-Null
+Assert-Equal 2 $script:wa.Count 'both WhatsApp messages went'
+Assert-Equal 0 @(Read-SendQueue $h.Lane).Count 'the sent WhatsApp leaves the queue'
+Assert-Equal 0 (Add-ToSendQueue $h.Lane @($h.Item) -Now ([datetime]'2026-11-02T08:00:00')) 'a WhatsApp with both messages sent is not queued again'
+
+$ws9 = New-TestLane; $k = New-WaQueueLane $ws9 'k'
+Add-ToSendQueue $k.Lane @($k.Item) -Now ([datetime]'2026-11-02T08:00:00') | Out-Null
+Invoke-DueSends $ws9 -Now ([datetime]'2026-11-02T19:59:59') -WhatsAppCaller { param($p, $b) if ($p -eq '/api/sendText' -and $b.text -eq 'More?') { throw 'refused' } } | Out-Null
+Assert-Equal 0 @(Read-SendQueue $k.Lane).Count 'the row leaves the queue after the attempt'
+Assert-Equal 1 (Add-ToSendQueue $k.Lane @($k.Item) -Now ([datetime]'2026-11-02T08:00:00')) 'a failed message 2 can be queued again'
+$script:wa = @()
+Invoke-DueSends $ws9 -Now ([datetime]'2026-11-02T19:59:59') -WhatsAppCaller { param($p, $b) $script:wa += $b.text } | Out-Null
+Assert-Equal 'More?' ($script:wa -join ',') 'the requeued send sends message 2 only'
+
+$ws10 = New-TestLane; $m = New-WaQueueLane $ws10 'm'
+Add-ToSendQueue $m.Lane @($m.Item) -Now ([datetime]'2026-11-02T08:00:00') | Out-Null
+Add-TodayAttempts $ws10 26
+$row = (Read-SendQueue $m.Lane)[0]; $now = (Get-SgNow).Date.AddHours(19).AddMinutes(59)
+$row.due = $now.AddMinutes(-5).ToString('s'); Write-Output $row | Export-Csv (Join-Path $m.Lane 'send-queue.csv') -NoTypeInformation
+$script:wa = @()
+Invoke-DueSends $ws10 -Now $now -WhatsAppCaller { param($p, $b) $script:wa += $p } | Out-Null
+Assert-Equal 0 $script:wa.Count 'with 26 sent, a due two-message WhatsApp is not sent'
+Assert-True ((Read-SendQueue $m.Lane)[0].due.StartsWith($now.Date.AddDays(1).ToString('yyyy-MM-dd'))) 'it moves to the next day'
+
 Complete-Test
