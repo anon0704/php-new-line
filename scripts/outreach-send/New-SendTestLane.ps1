@@ -57,23 +57,14 @@ $z.Write($raw.ToArray(), 0, $raw.Count); $z.Dispose()
 $png = [byte[]](137, 80, 78, 71, 13, 10, 26, 10) + (Get-PngChunk 'IHDR' $ihdr) + (Get-PngChunk 'IDAT' $ms.ToArray()) + (Get-PngChunk 'IEND' @())
 [IO.File]::WriteAllBytes((Join-Path $d 'image.png'), $png)
 
-# A one-page PDF for the job portal, written by hand (no extra software). Each array breaks its line so
-# Test-Sendable does not read it as a [placeholder].
-$text = 'BT /F1 14 Tf 72 720 Td (TEST ONLY - CV for the outreach send test) Tj 0 -24 Td (Send Test Company. Please ignore.) Tj ET'
-$objs = @(
-    '<< /Type /Catalog /Pages 2 0 R >>',
-    '<< /Type /Pages /Kids [3 0 R
-] /Count 1 >>',
-    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792
-] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>',
-    "<< /Length $($text.Length) >>`nstream`n$text`nendstream",
-    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>')
-$sb = [Text.StringBuilder]::new("%PDF-1.4`n"); $offsets = @()
-for ($i = 0; $i -lt $objs.Count; $i++) { $offsets += $sb.Length; [void]$sb.Append("$($i + 1) 0 obj`n$($objs[$i])`nendobj`n") }
-$xref = $sb.Length
-[void]$sb.Append("xref`n0 $($objs.Count + 1)`n0000000000 65535 f `n")
-foreach ($o in $offsets) { [void]$sb.Append(('{0:D10} 00000 n `n' -f $o)) }
-[void]$sb.Append("trailer`n<< /Size $($objs.Count + 1) /Root 1 0 R >>`nstartxref`n$xref`n%%EOF`n")
-[IO.File]::WriteAllText((Join-Path $d 'portal-cv.pdf'), $sb.ToString(), [Text.Encoding]::ASCII)
+# The job-portal CV: a small HTML page printed to PDF by Microsoft Edge, so portal virus scanners accept it.
+$html = Join-Path $d 'portal-cv.html'; $pdf = Join-Path $d 'portal-cv.pdf'
+Set-Content $html -Encoding utf8 -Value '<!doctype html><html><head><meta charset="utf-8"><title>CV</title></head><body style="font-family:Arial;margin:48px"><h1>TEST ONLY - CV for the outreach send test</h1><p>Send Test Company. Please ignore.</p></body></html>'
+$edge = Get-ChildItem "${env:ProgramFiles(x86)}/Microsoft/Edge/Application/msedge.exe", "$env:ProgramFiles/Microsoft/Edge/Application/msedge.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
+if (-not $edge) { throw 'Microsoft Edge (msedge.exe) not found; it is needed to make portal-cv.pdf.' }
+$profileDir = Join-Path ([IO.Path]::GetTempPath()) "send-test-edge-$([guid]::NewGuid().ToString('N'))"
+Start-Process -FilePath $edge.FullName -Wait -WindowStyle Hidden -ArgumentList '--headless', '--disable-gpu', '--no-pdf-header-footer', "--user-data-dir=`"$profileDir`"", "--print-to-pdf=`"$pdf`"", ([Uri]$html).AbsoluteUri
+if (-not (Test-Path -LiteralPath $pdf)) { throw "Edge did not write $pdf." }
+Remove-Item -LiteralPath $html, $profileDir -Recurse -Force -ErrorAction SilentlyContinue
 
 "Test lane created: $lane"

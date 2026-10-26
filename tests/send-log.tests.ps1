@@ -68,6 +68,25 @@ Assert-Equal 27 (Get-SentToday $capWs) 'email and WhatsApp count together across
 Assert-True ((Test-Sendable $l1 email $key $folder 'boss@example.com') -match 'cap') 'the 28th is refused'
 Assert-Equal '' (Test-Sendable $l1 linkedin $key $folder 'boss@example.com') 'LinkedIn is outside the cap'
 
+# The monthly LinkedIn limit: the smallest lane setting, counted across lanes
+$liWs = New-TestLane
+$m1 = New-TestSendLane $liWs 'one'; $m2 = New-TestSendLane $liWs 'two'
+Assert-Equal '' (Test-Sendable $m1 linkedin $key $folder 'boss@example.com') 'no setting means no LinkedIn limit'
+Add-Content "$m1/lane.md" 'linkedin_notes_per_month: 5'
+Add-Content "$m2/lane.md" 'linkedin_notes_per_month: 2'
+$old = (Get-SgNow).AddMonths(-1).ToString('s')
+$liRows = @([pscustomobject]@{ time = $today; key = 'K1'; folder = 'f'; account = ''; recipient = ''; file = ''; hash = ''; result = 'attempting'; error = '' },
+    [pscustomobject]@{ time = $old; key = 'K2'; folder = 'f'; account = ''; recipient = ''; file = ''; hash = ''; result = 'attempting'; error = '' })
+$liRows | Export-Csv "$m2/sends-linkedin.csv" -NoTypeInformation
+Assert-Equal '' (Test-Sendable $m1 linkedin $key $folder 'boss@example.com') 'one note this month is under the smallest limit of 2'
+$liRows[0] | Export-Csv "$m1/sends-linkedin.csv" -NoTypeInformation
+Assert-True ((Test-Sendable $m1 linkedin $key $folder 'boss@example.com') -match 'LinkedIn limit of 2') 'two notes this month across lanes reach the limit'
+Assert-Equal '' (Test-Sendable $m1 email $key $folder 'boss@example.com') 'the LinkedIn limit does not block email'
+$r = { param($k, $res) [pscustomobject]@{ time = $today; key = $k; folder = 'f'; account = ''; recipient = ''; file = ''; hash = ''; result = $res; error = '' } }
+@((& $r 'K1' 'attempting'), (& $r 'K1' 'failed')) | Export-Csv "$m1/sends-linkedin.csv" -NoTypeInformation
+@((& $r 'K3' 'attempting'), (& $r 'K3' 'failed'), (& $r 'K3' 'attempting'), (& $r 'K3' 'sent')) | Export-Csv "$m2/sends-linkedin.csv" -NoTypeInformation
+Assert-Equal 1 (Get-LinkedInMonthly $liWs).Used 'a failed note does not count and a retried then sent note counts once'
+
 # Settings for scheduled runs come from the settings file when the environment lacks them
 $sf = Join-Path (New-TestLane) 'settings.json'
 Set-Content $sf '{"env":{"TEST_SEND_SETTING":"from-file"}}'

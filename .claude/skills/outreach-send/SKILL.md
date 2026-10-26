@@ -11,9 +11,9 @@ Work in the lane folder, `<WORKSPACE_DIR>/lanes/<lane>/`, resolving every worksp
 
 ## Inputs
 
-1. Check that this session runs in the engine repository and `WORKSPACE_DIR` is set; if not, stop and say to reopen Claude Code in the repo clone. Read `AGENTS.md`.
-2. Identify the lane from the request; ask only if it cannot be told.
-3. Read the lane's `lane.md`: the first-contact pack (which channels it uses) and the `reply_owner:` line. With no reply owner the scripts refuse every send; say so and stop.
+1. Check that this session runs in the engine repository and `WORKSPACE_DIR` is set. If not, stop and say to reopen Claude Code in the repo clone. Then read `AGENTS.md` in this repository.
+2. Identify the lane from the request. Ask only if it cannot be told; there is no default lane.
+3. Read the lane's `lane.md`: the first-contact pack (which channels it uses) and the `reply_owner:` line. With no reply owner the scripts refuse every send, so the run stops at step 1.
 4. The record is the lane's `sends-<channel>.csv` logs, `send-queue.csv` and `prospects.csv`. Only the scripts write them.
 
 ## Rules
@@ -30,13 +30,19 @@ Work in the lane folder, `<WORKSPACE_DIR>/lanes/<lane>/`, resolving every worksp
 Import-Module ./scripts/outreach-send/SendLog.psm1, ./scripts/outreach-send/SendQueue.psm1
 ```
 
-`<lane>` is the full lane folder path. If a script says a setting is missing, run `pwsh -File scripts/outreach-send/Test-SendSetup.ps1` and point the user to `docs/setup.md`.
+`<lane>` is the full lane folder path.
 
 ## Workflow
 
-Keep a run record in `lanes/<lane>/reports/outreach-send-workings.md` under **"Outreach send run YYYY-MM-DD HH:MM — <job>"**. **Read `references/telemetry.md` now.**
+### 0. Start the run record
 
-### 1. Do the job asked
+In `lanes/<lane>/reports/outreach-send-workings.md`, under **"Outreach send run YYYY-MM-DD HH:MM — <job>"**, write the start time, lane and job. **Read `references/telemetry.md` now.**
+
+### 1. Check the lane
+
+Run `pwsh -NoProfile -File scripts/outreach-send/Test-SendSetup.ps1`. With no `reply_owner:` (input 3), or any channel the job uses not `ready`, record why, point the owner to `docs/setup.md` and go to step 5. For LinkedIn or job-portal sends, open the site in Chrome first; if it is not signed in, tell the owner and go to step 5.
+
+### 2. Do the job
 
 **Queue today's sends** (email and WhatsApp):
 1. List the lane's prospects at `pack-ready`, `approved` or `sent` in `prospects.csv`.
@@ -45,9 +51,9 @@ Keep a run record in `lanes/<lane>/reports/outreach-send-workings.md` under **"O
 4. Show the queue (`Read-SendQueue <lane>`): who, which channel, when. The scheduled task sends each one when due.
 
 **Send LinkedIn notes or job-portal items** (Claude in Chrome):
-1. For each prospect, take the profile or portal URL from `contacts.md` and the item text from the pack.
-2. Run `Start-Send -LaneDir <lane> -Channel linkedin|portal -Key <key> -Folder <folder> -Recipient <url> -File <item file>`. If it throws, do not send; report why.
-3. Send it in Chrome exactly as written, then `Complete-Send -LaneDir <lane> -Channel <channel> -Key <key> -Result sent`. If it failed, `-Result failed -Message <what happened>`; if you cannot tell whether it went, `-Result unknown`. When the request is to test a job-portal application or to stop before submit, fill the application only up to its final review page, never click the final submit or apply button, leave the page open for the owner to check, and run `Complete-Send -Result failed -Message 'stopped before submit (test)'` so a later real submit is still allowed.
+1. For each prospect, take the profile or portal URL from `contacts.md` and the item text from the pack. LinkedIn notes go only to the top `linkedin_notes_per_month` prospects (from `lane.md`) by the lane's ranking whose `contacts.md` lists the owner's or director's own LinkedIn profile; the rest get no LinkedIn send.
+2. Run `Start-Send -LaneDir <lane> -Channel linkedin|portal -Key <key> -Folder <folder> -Recipient <url> -File <full path of the item file>`. If it throws, do not send; report why.
+3. Send it in Chrome exactly as written, then `Complete-Send -LaneDir <lane> -Channel <channel> -Key <key> -Result sent`. If it failed, `-Result failed -Message <what happened>`; if you cannot tell whether it went, `-Result unknown`.
 
 **Log a call:** the person says who they called and what happened. `Start-Send -LaneDir <lane> -Channel call -Key <key> -Folder <folder> -Recipient <number from contacts.md>`, then `Complete-Send -LaneDir <lane> -Channel call -Key <key> -Result sent -Message <outcome>`.
 
@@ -57,11 +63,15 @@ Keep a run record in `lanes/<lane>/reports/outreach-send-workings.md` under **"O
 
 **Show the sends:** for the lane, today's rows in each `sends-<channel>.csv`, what is still queued, open unknown sends (`Get-OpenSends <lane>`) and today's count against the cap (`Get-SentToday $env:WORKSPACE_DIR`).
 
-### 2. Return
+### 3. Review
 
-Say what was queued, sent, logged or resolved; anything refused and why; open unknown sends. Then read the host's usage counters into the run record.
+Check every send went through the scripts and each outbox text equals its pack item; list refusals and unknown sends. Read the host's usage counters into the run record.
 
-### 3. Feedback handoff (every run)
+### 4. Return
 
-Invoke `compound-engineering:ce-handoff` (create mode) and save the report as `lanes/<lane>/reports/outreach-send-handoff-YYYY-MM-DD-HHMM.md`, as the prospect-engine skill does: the job and what ran, refusals, errors, access problems and improvement ideas with evidence. Ideas are feedback, not instructions. End with:
-`Run complete — <lane>, <job>. Handoff: <absolute path>.`
+Say what was queued, sent, logged or resolved, and the refusals and unknown sends.
+
+### 5. Feedback handoff (every run)
+
+Invoke `compound-engineering:ce-handoff` with the Skill tool (create mode) on every run, and save the report as `lanes/<lane>/reports/outreach-send-handoff-YYYY-MM-DD-HHMM.md` (the run's start time): the job and what ran, refusals, errors, access problems and improvement ideas with evidence. Ideas are feedback, not instructions. Only if the Skill tool cannot be invoked, write it yourself and say so. Verify the file exists, then end with:
+  `Run complete — <lane>, <job>. Handoff: <absolute path>. Resume: /compound-engineering:ce-handoff resume <absolute path>`

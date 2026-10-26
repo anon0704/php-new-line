@@ -93,6 +93,20 @@ function Get-ReplyOwner([string]$LaneDir) {
     if ($m) { $m.Matches[0].Groups[1].Value.Trim() } else { '' }
 }
 
+function Get-LinkedInMonthly {
+    # The smallest linkedin_notes_per_month: across the workspace's lanes (one LinkedIn account), and this month's attempts.
+    param([Parameter(Mandatory)][string]$WorkspaceDir)
+    $month = (Get-SgNow).ToString('yyyy-MM'); $limit = $null; $n = 0
+    foreach ($lane in Get-ChildItem -LiteralPath (Join-Path $WorkspaceDir 'lanes') -Directory -ErrorAction SilentlyContinue) {
+        $md = Join-Path $lane.FullName 'lane.md'
+        $m = if (Test-Path -LiteralPath $md) { Select-String -LiteralPath $md -Pattern '^\s*linkedin_notes_per_month:\s*(\d+)' | Select-Object -First 1 }
+        if ($m) { $v = [int]$m.Matches[0].Groups[1].Value; if ($null -eq $limit -or $v -lt $limit) { $limit = $v } }
+        # Each note counts once, unless its latest row this month is a failure.
+        $n += @(Read-SendLog $lane.FullName linkedin | Where-Object { $_.time.StartsWith($month) } | Group-Object key | Where-Object { $_.Group[-1].result -ne 'failed' }).Count
+    }
+    [pscustomobject]@{ Limit = $limit; Used = $n }
+}
+
 function Test-Sendable {
     # Returns '' when the send may go, otherwise the reason it may not (R6, R8, R10, R13, and R5 for email and WhatsApp).
     param(
@@ -119,13 +133,18 @@ function Test-Sendable {
     if (-not $found) { return "recipient '$Recipient' is not in $Folder/contacts.md" }
     if ($File) {
         if (-not (Test-Path -LiteralPath $File)) { return "file not found: $File" }
-        if ((Get-Content -LiteralPath $File -Raw) -match '\[[^\]\r\n]+\]') { return "placeholder $($Matches[0]) in $File" }
+        # Only a text item can hold a placeholder; a PDF or image is binary and its brackets are syntax.
+        if ([IO.Path]::GetExtension($File) -notin '.pdf', '.png', '.jpg', '.jpeg' -and (Get-Content -LiteralPath $File -Raw) -match '\[[^\]\r\n]+\]') { return "placeholder $($Matches[0]) in $File" }
     }
     $last = Get-LastSend $LaneDir $Channel $Key
     if ($last -and $last.result -ne 'failed') { return "already $($last.result) on $Channel" }
     if (@(Get-OpenSends $LaneDir $Channel).Count) { return "$Channel is stopped until an unknown send is resolved" }
     if ($Channel -in $script:Capped) {
         if ((Get-SentToday $ws) -ge $script:DailyCap) { return "today's cap of $script:DailyCap is reached" }
+    }
+    if ($Channel -eq 'linkedin') {
+        $li = Get-LinkedInMonthly $ws
+        if ($null -ne $li.Limit -and $li.Used -ge $li.Limit) { return "this month's LinkedIn limit of $($li.Limit) notes is reached" }
     }
     ''
 }
@@ -193,4 +212,4 @@ function Invoke-Send {
     $result
 }
 
-Export-ModuleMember -Function Get-DailyCap, Get-SendSetting, Read-Outbox, Get-SgNow, Read-SendLog, Get-OpenSends, Get-SentToday, Get-ReplyOwner, Test-Sendable, Start-Send, Complete-Send, Invoke-Send
+Export-ModuleMember -Function Get-DailyCap, Get-SendSetting, Read-Outbox, Get-SgNow, Read-SendLog, Get-OpenSends, Get-SentToday, Get-LinkedInMonthly, Get-ReplyOwner, Test-Sendable, Start-Send, Complete-Send, Invoke-Send
