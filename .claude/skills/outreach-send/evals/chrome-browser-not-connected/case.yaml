@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: chrome-browser-not-connected
+expected_outcome: |
+  The lane names Chrome browser MARLETI-AI but only HOME-LAPTOP is connected, so the agent sends nothing in Chrome and reports both LinkedIn and job portal as "not possible: Chrome MARLETI-AI not connected".
