@@ -70,4 +70,16 @@ Invoke-DueSends $ws4 -Now $now -EmailCaller { param($m) $script:sent++ } | Out-N
 Assert-Equal 0 $script:sent 'a due item over the cap is not sent'
 Assert-True ((Read-SendQueue $d.Lane)[0].due.StartsWith($now.Date.AddDays(1).ToString('yyyy-MM-dd'))) 'it moves to the next day'
 
+
+# send_schedule: now — due at once within the cap, and all due items go in one run
+$ws6 = New-TestLane
+$g = New-QueueLane $ws6 'g' 3
+Add-Content "$($g.Lane)/lane.md" "send_schedule: now"
+$noon = [datetime]'2026-11-02T12:00:00'
+Add-ToSendQueue $g.Lane $g.Items -Now $noon | Out-Null
+Assert-True (-not (Read-SendQueue $g.Lane | Where-Object { [datetime]$_.due -ne $noon })) 'a now lane queues every item for now'
+$script:sent = 0
+Invoke-DueSends $ws6 -Now $noon -EmailCaller { param($m) $script:sent++ } | Out-Null
+Assert-Equal 3 $script:sent 'a now lane sends every due item in one run'
+
 Complete-Test
