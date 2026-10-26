@@ -13,7 +13,7 @@ Work in the lane folder, `<WORKSPACE_DIR>/lanes/<lane>/`, resolving every worksp
 
 1. Check that this session runs in the engine repository and `WORKSPACE_DIR` is set. If not, stop and say to reopen Claude Code in the repo clone. Then read `AGENTS.md` in this repository.
 2. Identify the lane from the request. Ask only if it cannot be told; there is no default lane.
-3. Read the lane's `lane.md`: the first-contact pack (which channels it uses) the `reply_owner:` and optional `chrome_browser:` (Claude in Chrome browser) lines. With no reply owner the scripts refuse every send, so the run stops at step 1.
+3. Read the lane's `lane.md`: the first-contact pack (which channels it uses), the `reply_owner:` and optional `chrome_browser:` (Claude in Chrome browser) lines. With no reply owner the scripts refuse every send, so the run stops at step 1.
 4. The record is the lane's `sends-<channel>.csv` logs, `send-queue.csv` and `prospects.csv`. Only the scripts write them.
 
 ## Rules
