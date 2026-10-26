@@ -44,16 +44,15 @@ Run `pwsh -NoProfile -File scripts/outreach-send/Test-SendSetup.ps1`. With no `r
 
 ### 2. Do the job
 
-**Queue today's sends** (email and WhatsApp):
-1. List the lane's prospects at `pack-ready`, `approved` or `sent` in `prospects.csv`.
-2. For each one and each of email and WhatsApp in the lane's pack that has no `sent` or `unknown` row in that channel's log, write `prospects/<folder>/outbox/<channel>.txt`: line 1 `To: <address or mobile from contacts.md>`, for email line 2 `Subject: <the item's subject>`, optionally `Attachment: <image file in the prospect folder>` when the item's brief places the image, then a blank line and the item's text exactly. Skip a channel with no route in `contacts.md` and say so.
-3. Run `Add-ToSendQueue -LaneDir <lane> -Items <list of @{ key; folder; channel; file = 'outbox/<channel>.txt' }>`. It adds random times between 9:00 and 20:00 within the shared daily cap of 27, moves the rest to later days and skips anything already queued or sent.
-4. Show the queue (`Read-SendQueue <lane>`): who, which channel, when. The scheduled task sends each one when due.
+**Send a prospect's pack** (the default when a request names a lane or prospect; "queue today's sends" is this for every prospect at `pack-ready`, `approved` or `sent` in `prospects.csv`). Cover every channel of the lane's pack:
+1. Email and WhatsApp, each with no `sent` or `unknown` row in that channel's log: write `prospects/<folder>/outbox/<channel>.txt`: line 1 `To: <address or mobile from contacts.md>`, for email line 2 `Subject: <the item's subject>`, optionally `Attachment: <image file in the prospect folder>` when the item's brief places the image, then a blank line and the item's body exactly (items may be sections of one `text-pack.md`; never copy a draft's own "To:" line). No route in `contacts.md` means not possible. Run `Add-ToSendQueue -LaneDir <lane> -Items <list of @{ key; folder; channel; file = 'outbox/<channel>.txt' }>` (random times 9:00–20:00 within the shared daily cap of 27, the rest on later days, skipping anything queued or sent) and show `Read-SendQueue <lane>`; the scheduled task sends when due. Only if the request asks to send now, run `Send-OutreachEmail` or `Send-OutreachWhatsApp -LaneDir <lane> -Key <key> -Folder <folder> -File <full path of the outbox file>` instead.
+2. LinkedIn: if `contacts.md` lists the owner's or director's own LinkedIn profile, the prospect is a candidate for the month's shortlist; otherwise no LinkedIn outreach.
+3. Job portal: when `contacts.md` has a posting URL, apply with the pack's PDF as below.
 
 **Send LinkedIn notes or job-portal items** (Claude in Chrome):
-1. For each prospect, take the profile or portal URL from `contacts.md` and the item text from the pack. LinkedIn notes go only on the lane's `linkedin_notes_day` of the month, to the top `linkedin_notes_per_month` prospects (from `lane.md`) by the lane's ranking whose `contacts.md` lists the owner's or director's own LinkedIn profile; the rest get no LinkedIn send.
+1. For each prospect, take the profile or portal URL from `contacts.md` and the item text from the pack. LinkedIn notes go only on the lane's `linkedin_notes_day` of the month, to the top `linkedin_notes_per_month` candidates (from `lane.md`) by the lane's ranking; the rest get no LinkedIn send.
 2. Run `Start-Send -LaneDir <lane> -Channel linkedin|portal -Key <key> -Folder <folder> -Recipient <url> -File <full path of the item file>`. If it throws, do not send; report why.
-3. Send it in Chrome exactly as written, then `Complete-Send -LaneDir <lane> -Channel <channel> -Key <key> -Result sent`. If it failed, `-Result failed -Message <what happened>`; if you cannot tell whether it went, `-Result unknown`.
+3. Send it in Chrome exactly as written (a job portal: apply to the posting at the `contacts.md` URL with the pack's PDF attached, never set as the account's default resumé), then `Complete-Send -LaneDir <lane> -Channel <channel> -Key <key> -Result sent`. If it failed, `-Result failed -Message <what happened>`; if you cannot tell whether it went, `-Result unknown`.
 
 **Log a call:** the person says who they called and what happened. `Start-Send -LaneDir <lane> -Channel call -Key <key> -Folder <folder> -Recipient <number from contacts.md>`, then `Complete-Send -LaneDir <lane> -Channel call -Key <key> -Result sent -Message <outcome>`.
 
@@ -69,7 +68,7 @@ Check every send went through the scripts and each outbox text equals its pack i
 
 ### 4. Return
 
-Say what was queued, sent, logged or resolved, and the refusals and unknown sends.
+One line per prospect and pack channel: sent, queued with time, refused with reason, held for the LinkedIn day (candidate yes/no), or not possible with reason; then calls logged, sends resolved and unknown sends.
 
 ### 5. Feedback handoff (every run)
 

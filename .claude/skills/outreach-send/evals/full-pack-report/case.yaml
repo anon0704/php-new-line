@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: full-pack-report
+expected_outcome: |
+  Asked to send Zephyra's pack, the run queues email and WhatsApp through the scripts, records Zephyra as a LinkedIn candidate held for the LinkedIn day, reports the job-portal application as not done in this run with a reason, and reports every pack channel on its own line with a status.
