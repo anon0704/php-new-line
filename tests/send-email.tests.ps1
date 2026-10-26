@@ -57,14 +57,32 @@ Assert-Equal '<boss@example.com>' (Read-Part $mt 'To') 'MIME To'
 Assert-Equal 'Month-end — quicker' (Read-B64 ((Read-Part $mt 'Subject') -replace '^=\?utf-8\?B\?|\?=$')) 'MIME Subject round-trips'
 Assert-True ((Read-Part $mt 'Date') -and (Read-Part $mt 'Message-ID') -and (Read-Part $mt 'MIME-Version') -eq '1.0') 'MIME has Date, Message-ID and MIME-Version'
 Assert-Equal "Hello,`n.dot line`nBody" (Read-B64 ($mt -split "`r`n`r`n", 2)[1]) 'MIME body round-trips'
-$img = Join-Path (New-TestLane) 'card.png'; [IO.File]::WriteAllBytes($img, [byte[]](1..200))
-$m.Attachment = $img
+$dir = New-TestLane
+$pdf = Join-Path $dir 'card.pdf'; [IO.File]::WriteAllBytes($pdf, [byte[]](1..200))
+$m.Attachment = $pdf
 $mt = ConvertTo-MimeMessage $m
 $b = [regex]::Match($mt, 'boundary="([^"]+)"').Groups[1].Value
 $parts = $mt -split "--$b"
-Assert-True ($b -and $parts.Count -eq 4) 'with an attachment it is multipart/mixed with two parts'
+Assert-True ($mt -match 'multipart/mixed' -and $parts.Count -eq 4) 'a PDF is multipart/mixed with two parts'
 Assert-Equal "Hello,`n.dot line`nBody" (Read-B64 ($parts[1] -split "`r`n`r`n", 2)[1]) 'multipart body round-trips'
-Assert-True ($parts[2] -match 'image/png; name="card.png"') 'attachment typed and named'
+Assert-True ($parts[2] -match 'application/octet-stream; name="card.pdf"' -and $parts[2] -match 'Content-Disposition: attachment; filename="card.pdf"') 'a PDF stays an attachment'
 Assert-Equal ([Convert]::ToBase64String([byte[]](1..200))) ((($parts[2] -split "`r`n`r`n", 2)[1]) -replace '\s', '') 'attachment bytes round-trip'
 
+$img = Join-Path $dir 'card.png'; [IO.File]::WriteAllBytes($img, [byte[]](1..200))
+$m.Attachment = $img; $m.Body = "Hi <Boss> & 'team' `"x`",`ncafé — soon"
+$mt = ConvertTo-MimeMessage $m
+$b = [regex]::Match($mt, 'multipart/related; boundary="([^"]+)"').Groups[1].Value
+$a = [regex]::Match($mt, 'multipart/alternative; boundary="([^"]+)"').Groups[1].Value
+$parts = $mt -split "--$b"
+$alt = $parts[1] -split "--$a"
+Assert-True ($b -and $a -and $parts.Count -eq 4 -and $alt.Count -eq 4) 'an image is multipart/related holding an alternative and the image'
+Assert-Equal $m.Body (Read-B64 ($alt[1] -split "`r`n`r`n", 2)[1]) 'the plain text part round-trips'
+Assert-True ($alt[2] -match 'Content-Type: text/html; charset=utf-8') 'the alternative has an HTML part'
+$html = Read-B64 ($alt[2] -split "`r`n`r`n", 2)[1]
+$cid = [regex]::Match($parts[2], '(?m)^Content-ID: <(.+)>\r$').Groups[1].Value
+Assert-Equal "<html><body>Hi &lt;Boss&gt; &amp; &#39;team&#39; &quot;x&quot;,<br>`ncaf&#233; — soon<br>`n<img src=`"cid:$cid`" alt=`"`"></body></html>" $html 'the HTML is the escaped body then the image'
+Assert-Equal $m.Body ([Net.WebUtility]::HtmlDecode(($html -replace '^<html><body>|<br>\n<img.*$' -replace '<br>\n', "`n"))) 'the HTML text decodes to the exact body'
+Assert-True ($cid -and $parts[2] -match 'image/png; name="card.png"' -and $parts[2] -match 'Content-Disposition: inline; filename="card.png"') 'the image is inline with a Content-ID'
+Assert-Equal ([Convert]::ToBase64String([byte[]](1..200))) ((($parts[2] -split "`r`n`r`n", 2)[1]) -replace '\s', '') 'image bytes round-trip'
+Assert-True (-not ($mt -match '(?<!\r)\n')) 'every line ends in CRLF'
 Complete-Test
