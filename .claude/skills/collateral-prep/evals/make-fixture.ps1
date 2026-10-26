@@ -34,6 +34,13 @@ New-Prospect $bca 'ravensworth-interiors-t90test05e' 'Ravensworth Interiors' @(
     'I understand Ravensworth runs residential renovations, so every job brings its own supplier invoices.', '',
     'This picture shows how we would set up AI to read each invoice, match it to the job and send only the exceptions to your accounts person.', '',
     'Would you like to know more?')
+New-Prospect $bca 'tamsin-glazing-t90test07g' 'Tamsin Glazing' @(
+    'Hi, this is Letitia from Paul Hype Page, an accounting firm.', '',
+    'I understand Tamsin installs glass facades on commercial towers, with a supplier invoice behind every panel order.', '',
+    'We set up AI that reads supplier invoices and matches them to your POs.', '',
+    '(send workflow-image.png next)', '',
+    'This is how it would run for Tamsin: AI reads and matches, and only the exceptions come to your accounts person.', '',
+    'Would you like to know more?')
 
 $jp = Join-Path $Out 'lanes\jobs-test'; New-Item -ItemType Directory -Force $jp | Out-Null
 Set-Content (Join-Path $jp 'lane.md') -Encoding utf8 -Value @('# jobs-test (invented test lane)', '', 'The pack uses the five first-contact items defined in `rules/messaging.md`: submission PDF, first outreach email, first cold WhatsApp, first-call script and LinkedIn connection note.', '', 'reply_owner: Test Owner')

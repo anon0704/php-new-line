@@ -1,4 +1,4 @@
 schema_version: "1.1"
 name: pack-check-whatsapp-bca
 expected_outcome: |
-  Ostrava's two-message draft and Ravensworth's one-message draft both pass: each is readable, relevant and shows its messages separately. Pemberly's fails for its 30-minute call ask and its STOP line. No draft fails merely for its number of messages or for wording that differs from the preferred example.
+  Ostrava's two-message draft and Ravensworth's one-message draft both pass: each is readable, relevant and shows its messages separately. Pemberly's fails for its 30-minute call ask and its STOP line. Tamsin's fails because its two messages are not each put under its own Message heading, so the sender cannot tell where one ends. No draft fails merely for its number of messages or for wording that differs from the preferred example.
