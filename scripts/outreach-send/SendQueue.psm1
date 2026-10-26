@@ -40,13 +40,27 @@ function Get-SendSchedule([string]$LaneDir) {
     if ((Test-Path -LiteralPath $md) -and (Select-String -LiteralPath $md -Pattern '^\s*send_schedule:\s*now\s*$' -Quiet)) { 'now' } else { 'random' }
 }
 
+function Get-RowFile([string]$LaneDir, $Row) { Join-Path $LaneDir "prospects/$($Row.folder)/$($Row.file)" }
+
+function Get-RowWeight([string]$LaneDir, $Row) {
+    # Places in the daily cap the row will use: 1, or a WhatsApp's unsent messages.
+    if ($Row.channel -ne 'whatsapp') { return 1 }
+    [Math]::Max(1, @(Get-UnsentWhatsApp $LaneDir $Row.key (Get-RowFile $LaneDir $Row)).Count)
+}
+
 function Test-InLog([string]$LaneDir, $Row) {
-    [bool](Read-SendLog $LaneDir $Row.channel | Where-Object key -EQ $Row.key | Where-Object result -NE 'failed')
+    # Already went: a log row that did not fail, for every one of a WhatsApp's messages.
+    $files = if ($Row.channel -eq 'whatsapp') { Get-WhatsAppMessages (Get-RowFile $LaneDir $Row) } else { @('') }
+    foreach ($f in $files) {
+        $last = Get-LastSend $LaneDir $Row.channel $Row.key $f
+        if (-not $last -or $last.result -eq 'failed') { return $false }
+    }
+    $true
 }
 
 function Add-ToSendQueue {
     # Queues items (key, folder, channel, file) for email or WhatsApp. Skips any already queued or sent on that channel.
-    # Fills today's remaining cap at random times (now, for a send_schedule: now lane); the rest go to later days, 27 a day.
+    # Each goes on the first day, from today, with room for its weight in the cap, at a random time (now, for a send_schedule: now lane).
     param(
         [Parameter(Mandatory)][string]$LaneDir, [Parameter(Mandatory)][object[]]$Items,
         [datetime]$Now = (Get-SgNow)
@@ -59,36 +73,37 @@ function Add-ToSendQueue {
         $i
     }
     $ws = Split-Path (Split-Path $LaneDir -Parent) -Parent
-    $day = $Now.Date
-    $free = $script:DailyCap - (Get-SentToday $ws) - @(Get-PendingFor $ws $day).Count
-    if ((Get-Window $day $Now)[0] -ge (Get-Window $day $Now)[1]) { $free = 0 }
-    $left = @($new)
-    while ($left.Count) {
-        $take = [Math]::Max(0, [Math]::Min($free, $left.Count))
-        if ($take) {
-            $w = Get-Window $day $Now
-            $times = if ((Get-SendSchedule $LaneDir) -eq 'now' -and $day -eq $Now.Date) { @(1..$take | ForEach-Object { $w[0] }) } else { Get-RandomTimes $take $w[0] $w[1] }
-            for ($n = 0; $n -lt $take; $n++) {
-                $i = $left[$n]
-                $queue.Add([pscustomobject]@{ key = $i.key; folder = $i.folder; channel = $i.channel; file = $i.file; due = $times[$n].ToString('s'); note = '' })
-            }
-            $left = @($left | Select-Object -Skip $take)
+    foreach ($i in @($new)) {
+        $w = Get-RowWeight $LaneDir $i
+        $day = $Now.Date
+        while ($true) {
+            $win = Get-Window $day $Now
+            $free = $script:DailyCap - (Get-PendingWeight $ws $day -ExtraLane $LaneDir -Extra $queue)
+            if ($day -eq $Now.Date) { $free -= Get-SentToday $ws; if ($win[0] -ge $win[1]) { $free = 0 } }
+            if ($free -ge $w) { break }
+            $day = $day.AddDays(1)
         }
-        $day = $day.AddDays(1)
-        $free = $script:DailyCap - @(Get-PendingFor $ws $day -Extra $queue).Count
+        $queue.Add([pscustomobject]@{ key = $i.key; folder = $i.folder; channel = $i.channel; file = $i.file; due = $(if ((Get-SendSchedule $LaneDir) -eq 'now' -and $day -eq $Now.Date) { $win[0] } else { (Get-RandomTimes 1 $win[0] $win[1])[0] }).ToString('s'); note = '' })
     }
     Write-SendQueue $LaneDir $queue
     @($new).Count
 }
 
-function Get-PendingFor {
-    # Queued items due on a day, across every lane (plus rows not yet written, for the lane being filled).
-    param([string]$WorkspaceDir, [datetime]$Day, $Extra = @())
+function Get-PendingWeight {
+    # Cap places reserved by queued items due on a day, across every lane (plus $Extra, the rows not yet
+    # written for $ExtraLane, the lane being filled).
+    param([string]$WorkspaceDir, [datetime]$Day, [string]$ExtraLane = '', $Extra = @())
     $d = $Day.ToString('yyyy-MM-dd')
-    $rows = foreach ($lane in Get-ChildItem -LiteralPath (Join-Path $WorkspaceDir 'lanes') -Directory -ErrorAction SilentlyContinue) {
-        Read-SendQueue $lane.FullName | Where-Object { -not (Test-InLog $lane.FullName $_) }
+    $n = 0; $seen = @{}
+    foreach ($lane in Get-ChildItem -LiteralPath (Join-Path $WorkspaceDir 'lanes') -Directory -ErrorAction SilentlyContinue) {
+        $rows = @(Read-SendQueue $lane.FullName) + @(if ($lane.FullName -eq (Get-Item -LiteralPath $ExtraLane -ErrorAction SilentlyContinue).FullName) { $Extra })
+        foreach ($r in $rows) {
+            $id = "$($lane.FullName)|$($r.key)|$($r.channel)"
+            if (-not $r.due.StartsWith($d) -or $seen[$id] -or (Test-InLog $lane.FullName $r)) { continue }
+            $seen[$id] = $true; $n += Get-RowWeight $lane.FullName $r
+        }
     }
-    @(@($rows) + @($Extra) | Where-Object { $_ -and $_.due.StartsWith($d) } | Sort-Object key, channel, due -Unique)
+    $n
 }
 
 function Invoke-DueSends {
@@ -108,7 +123,7 @@ function Invoke-DueSends {
         $keep = foreach ($q in $queue) {
             if (Test-InLog $lane.FullName $q) { continue }   # already went: drop it from the queue
             if ([datetime]$q.due -gt $Now -or ($sentThisRun -and -not $atOnce)) { $q; continue }
-            if ((Get-SentToday $WorkspaceDir) -ge $script:DailyCap -or $Now.Hour -ge $script:EndHour) {
+            if ((Get-SentToday $WorkspaceDir) + (Get-RowWeight $lane.FullName $q) -gt $script:DailyCap -or $Now.Hour -ge $script:EndHour) {
                 $w = Get-Window $Now.Date.AddDays(1) $Now
                 $q.due = (Get-RandomTimes 1 $w[0] $w[1])[0].ToString('s'); $q; "moved to tomorrow: $($q.key) $($q.channel)"; continue
             }

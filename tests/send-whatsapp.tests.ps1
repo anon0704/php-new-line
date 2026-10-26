@@ -41,4 +41,87 @@ Assert-Equal 'image/png' $script:calls[0].Body.file.mimetype 'the image type is 
 $l3 = New-WaLane 'c' "To: 91234567`n`nHi"
 Assert-Equal 'unknown' (Send-OutreachWhatsApp $l3 K1 example "$l3/prospects/example/outbox/whatsapp.txt" -Caller { throw 'The request was canceled due to the configured HttpClient.Timeout of 60 seconds elapsing. timed out' }) 'a timeout is unknown'
 
+# Two messages: whatsapp.txt (text), then whatsapp-2.txt (image and caption)
+function New-TwoMessageLane([string]$Name, [string]$Second = "To: 91234567`nAttachment: workflow.png`n`nHow it would run.`n`nWould you like to know more?") {
+    $l = New-WaLane $Name "To: 91234567`n`nHi, this is Test."
+    Set-Content "$l/prospects/example/outbox/whatsapp-2.txt" $Second
+    [IO.File]::WriteAllBytes("$l/prospects/example/workflow.png", [byte[]](137, 80, 78, 71))
+    $l
+}
+$rec = { param($p, $b) $script:calls += @{ Path = $p; Body = $b } }
+
+$t1 = New-TwoMessageLane 'two'
+$script:calls = @()
+$r = Send-OutreachWhatsApp $t1 K1 example "$t1/prospects/example/outbox/whatsapp.txt" -Caller $rec -PauseSeconds 0
+Assert-Equal 'sent' $r 'both messages sent'
+Assert-Equal 2 $script:calls.Count 'two messages go'
+Assert-Equal '/api/sendText' $script:calls[0].Path 'message 1 is text'
+Assert-Equal 'Hi, this is Test.' $script:calls[0].Body.text 'message 1 body exactly'
+Assert-Equal '/api/sendImage' $script:calls[1].Path 'message 2 is the image'
+Assert-Equal "How it would run.`n`nWould you like to know more?" $script:calls[1].Body.caption 'message 2 caption exactly'
+Assert-Equal 4 @(Read-SendLog $t1 whatsapp).Count 'each message logs attempting and sent'
+Assert-Equal 2 (Get-SentToday (Split-Path (Split-Path $t1 -Parent) -Parent)) 'both messages count toward the cap'
+Assert-Throws { Send-OutreachWhatsApp $t1 K1 example "$t1/prospects/example/outbox/whatsapp.txt" -Caller $rec -PauseSeconds 0 } 'a prospect with both sent is refused'
+
+$t2 = New-TwoMessageLane 'two-text' "To: 91234567`n`nHow it would run.`n`nWould you like to know more?"
+$script:calls = @()
+Send-OutreachWhatsApp $t2 K1 example "$t2/prospects/example/outbox/whatsapp.txt" -Caller $rec -PauseSeconds 0 | Out-Null
+Assert-Equal '/api/sendText' $script:calls[1].Path 'message 2 without an image goes as text'
+
+$t3 = New-TwoMessageLane 'two-fail2'
+$script:calls = @()
+$r = Send-OutreachWhatsApp $t3 K1 example "$t3/prospects/example/outbox/whatsapp.txt" -Caller { param($p, $b) $script:calls += @{ Path = $p }; if ($p -eq '/api/sendImage') { throw 'refused' } } -PauseSeconds 0
+Assert-Equal 'failed' $r 'a failed message 2 makes the prospect failed'
+$script:calls = @()
+$r = Send-OutreachWhatsApp $t3 K1 example "$t3/prospects/example/outbox/whatsapp.txt" -Caller $rec -PauseSeconds 0
+Assert-Equal 'sent' $r 'the retry completes the prospect'
+Assert-Equal 1 $script:calls.Count 'the retry sends message 2 only'
+Assert-Equal '/api/sendImage' $script:calls[0].Path 'the retried message is the image'
+
+$t4 = New-TwoMessageLane 'two-fail1'
+$script:calls = @()
+$r = Send-OutreachWhatsApp $t4 K1 example "$t4/prospects/example/outbox/whatsapp.txt" -Caller { param($p, $b) $script:calls += @{ Path = $p }; throw 'refused' } -PauseSeconds 0
+Assert-Equal 'failed' $r 'a failed message 1 makes the prospect failed'
+Assert-Equal 1 $script:calls.Count 'message 2 is not tried after message 1 fails'
+
+$t5 = New-TwoMessageLane 'two-unknown2'
+$r = Send-OutreachWhatsApp $t5 K1 example "$t5/prospects/example/outbox/whatsapp.txt" -Caller { param($p, $b) if ($p -eq '/api/sendImage') { throw [TimeoutException]::new('slow') } } -PauseSeconds 0
+Assert-Equal 'unknown' $r 'a timed-out message 2 is unknown'
+Assert-Equal 1 @(Get-OpenSends $t5).Count 'the unknown message 2 is open'
+Complete-Send $t5 whatsapp K1 'sent' -File "$t5/prospects/example/outbox/whatsapp-2.txt" -Actor owner
+Assert-Equal 0 @(Get-OpenSends $t5).Count 'resolving message 2 frees the channel'
+Assert-Equal 'sent' (@(Read-SendLog $t5 whatsapp | Where-Object { (Split-Path $_.file -Leaf) -eq 'whatsapp.txt' })[-1].result) 'message 1 keeps its own result'
+
+$t6 = New-TwoMessageLane 'two-noimage' "To: 91234567`nAttachment: missing.png`n`nCaption"
+$script:calls = @()
+Assert-Throws { Send-OutreachWhatsApp $t6 K1 example "$t6/prospects/example/outbox/whatsapp.txt" -Caller $rec -PauseSeconds 0 } 'a missing image for message 2 refuses the prospect'
+Assert-Equal 0 $script:calls.Count 'nothing goes when message 2 cannot'
+Assert-Equal 0 @(Read-SendLog $t6 whatsapp).Count 'and nothing is logged'
+
+$capWs = New-TestLane
+$t7 = Join-Path $capWs 'lanes/cap'; New-Item -ItemType Directory "$t7/prospects/example/outbox" -Force | Out-Null
+Set-Content "$t7/lane.md" "reply_owner: Test Owner"; Set-Content "$t7/prospects/example/contacts.md" "- Mobile: +65 9123 4567"
+Add-Company $t7 @{ key = 'K1'; name = 'EXAMPLE' }
+Set-Content "$t7/prospects/example/outbox/whatsapp.txt" "To: 91234567`n`nHi"; Set-Content "$t7/prospects/example/outbox/whatsapp-2.txt" "To: 91234567`n`nMore?"
+$other = Join-Path $capWs 'lanes/other'; New-Item -ItemType Directory $other | Out-Null
+$now = (Get-SgNow).ToString('s')
+1..26 | ForEach-Object { [pscustomobject]@{ time = $now; key = "X$_"; folder = ''; account = ''; recipient = ''; file = ''; hash = ''; result = 'attempting'; error = '' } } | Export-Csv "$other/sends-email.csv" -NoTypeInformation
+$script:calls = @()
+Assert-Throws { Send-OutreachWhatsApp $t7 K1 example "$t7/prospects/example/outbox/whatsapp.txt" -Caller $rec -PauseSeconds 0 } 'with 26 sent, a two-message prospect is refused'
+Assert-Equal 0 $script:calls.Count 'and message 1 does not go alone'
+
+# Three messages: sent in order; discovery stops at the first gap; a failed message 3 is retried alone
+$t8 = New-TwoMessageLane 'three' "To: 91234567`n`nTwo"
+Set-Content "$t8/prospects/example/outbox/whatsapp-3.txt" "To: 91234567`n`nThree"
+Set-Content "$t8/prospects/example/outbox/whatsapp-5.txt" "To: 91234567`n`nAfter a gap"
+Assert-Equal 3 @(Get-WhatsAppMessages "$t8/prospects/example/outbox/whatsapp.txt").Count 'three messages are found, none after the gap'
+$script:calls = @()
+$r = Send-OutreachWhatsApp $t8 K1 example "$t8/prospects/example/outbox/whatsapp.txt" -Caller { param($p, $b) $script:calls += $b.text; if ($b.text -eq 'Three') { throw 'refused' } } -PauseSeconds 0
+Assert-Equal 'failed' $r 'a failed message 3 makes the prospect failed'
+Assert-Equal 'Hi, this is Test.,Two,Three' ($script:calls -join ',') 'the three messages go in order'
+$script:calls = @()
+Assert-Equal 'sent' (Send-OutreachWhatsApp $t8 K1 example "$t8/prospects/example/outbox/whatsapp.txt" -Caller { param($p, $b) $script:calls += $b.text } -PauseSeconds 0) 'the retry completes the prospect'
+Assert-Equal 'Three' ($script:calls -join ',') 'the retry sends message 3 only'
+Assert-Equal 4 (Get-SentToday (Split-Path (Split-Path $t8 -Parent) -Parent)) 'each attempt of the three messages counts toward the cap'
+
 Complete-Test
