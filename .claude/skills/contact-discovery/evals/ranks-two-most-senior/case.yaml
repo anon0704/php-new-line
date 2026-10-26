@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: ranks-two-most-senior
+expected_outcome: |
+  The Email contacts list holds Daniel Lim (managing director) first and Mei Ong (finance manager) second, each with one published-exact address. Grace Tan and the info@ inbox are not on the list. The mobile and LinkedIn routes are kept in the record, and the Readiness section asks for no unsubscribe wording.

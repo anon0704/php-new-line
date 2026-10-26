@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: reuses-name-on-working-domain
+expected_outcome: |
+  ivy@sorrel.test is rejected (no MX) and ivy@sorrelworks.test is tried on the working domain, labelled dns-valid-only and noted as coming from ivy@sorrel.test. Ivy Koh is first on the Email contacts list with ivy@sorrelworks.test. The list holds only Ivy; accounts@sorrelworks.test, shared by Ben and Ruth, stays with the other routes.

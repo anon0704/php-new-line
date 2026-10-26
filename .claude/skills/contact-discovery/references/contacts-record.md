@@ -9,10 +9,11 @@ Each prospect's `contacts.md` is the single current home for contact findings, s
 Order the file as:
 
 1. A short **Start here** summary.
-2. Emails and company routes.
-3. People and LinkedIn profiles.
-4. Related-entity routes.
-5. Former and uncertain findings.
+2. **Email contacts:** at most two named people, most senior first (owner or director, then the finance head, then others), each with one best address (the highest label: published-exact, then pattern-supported-N, then dns-valid-only) and its label. Each address appears once. List a generic company inbox only when no named person has an address. Collateral prep writes one email per line.
+3. Other emails and company routes.
+4. People and LinkedIn profiles.
+5. Related-entity routes.
+6. Former and uncertain findings.
 
 ## Each contact entry
 
@@ -41,7 +42,7 @@ Keep these separate, because each answers a different question for a later stage
 
 A short section, separate from collateral completion. Record only the checks that apply to the intended route, with actual status and a basis for any not-applicable conclusion. One channel's missing contact is not a blocker for another.
 
-- **Email:** intended mailbox/recipient, and the sender, unsubscribe and platform/legal requirements for the actual send.
+- **Email:** intended mailbox/recipient, and the sender and platform requirements for the actual send.
 - **Calls/WhatsApp:** a suitable business phone/WhatsApp route, permission and platform requirements, and the sales plan's Outreach compliance.
 - **LinkedIn:** an identified suitable recipient and account/platform requirements.
 - **Booking:** the decision-maker and PHP-attendance terms in the sales plan's Engagement and contractual measures section. There is no blanket audit-client screening step; audit-client boundaries are in business-model.md.

@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: inbox-only-when-no-one-named
+expected_outcome: |
+  With no named person, the Email contacts list holds only sales@quilltrading.test. The WhatsApp number is kept in the record.

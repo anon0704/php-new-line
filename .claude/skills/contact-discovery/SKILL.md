@@ -1,6 +1,6 @@
 ---
 name: contact-discovery
-description: Find Singapore mobile numbers, other phones, emails and LinkedIn routes (owners, directors, finance/admin decision-makers) for one supplied prospect company, and record them in its contacts.md (component 2, version 1). Use whenever the user asks to find a prospect's phone, mobile, WhatsApp, email, LinkedIn, owner or decision-maker, to "run contact discovery", "research contacts" or "run round C" for a company, even if they only name the company. Do not use for choosing prospects, making collateral (use collateral-prep), or sending, calling or messaging anyone.
+description: Find Singapore mobile numbers, other phones, emails and LinkedIn routes (owners, directors, finance/admin decision-makers) for one supplied prospect company, and record them in its contacts.md (component 2, version 2). Use whenever the user asks to find a prospect's phone, mobile, WhatsApp, email, LinkedIn, owner or decision-maker, to "run contact discovery", "research contacts" or "run round C" for a company, even if they only name the company. Do not use for choosing prospects, making collateral (use collateral-prep), or sending, calling or messaging anyone.
 ---
 
 # Prospect contact discovery
@@ -93,7 +93,7 @@ Record in workings.md which of these ran for each person and what each found, or
 
 ### 3. Inferred emails
 
-- Derive clearly labelled inferred candidates from sourced names and the company domain. Prefer an observed company convention; if none is observed, use up to three deduplicated, name-aware candidates. Do not exhaust permutations or invent identities.
+- Derive clearly labelled inferred candidates from sourced names and the company's working domain (the one with MX). A mailbox name seen at a dead or alternate domain is also tried on the working domain, noting the address it came from. Prefer an observed company convention; if none is observed, use up to three deduplicated, name-aware candidates. Do not exhaust permutations or invent identities.
 - Check each without contacting anyone, within the policy's limits: syntax and role-account flag; MX lookup (no MX means reject); parked or dead domain; and a browser web search for the exact address and for other staff addresses at the domain.
 - Label each one:
   - `published-exact`: found on a public page (with URL and date).
