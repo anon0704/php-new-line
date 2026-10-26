@@ -27,7 +27,7 @@ Product Contract preservation: changed: R1 to R16 replaced, 2026-10-26. The owne
 
 ### Summary
 
-The owner's preferred cold WhatsApp (a short text, then the workflow image with a caption, ending "Would you like to know more?") becomes the model in `rules/messaging.md`, not a template. Collateral prep adapts it to each prospect and may use one, two or more messages. Component 4 sends what the pack shows.
+The owner's preferred cold WhatsApp becomes the model in `rules/messaging.md`, not a template. Collateral prep adapts it to each prospect and may use one, two or more messages. Component 4 sends what the pack shows.
 
 ### Problem Frame
 
