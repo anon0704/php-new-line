@@ -1,6 +1,6 @@
 # Sends one outbox WhatsApp exactly as written, through SendLog's checks and log (U3).
-# Uses the user's own WAHA gateway (free, images included). An attachment goes as an image with the
-# body as its caption, so the prospect gets one message. Tests pass their own -Caller.
+# Uses the user's own WAHA gateway (free, images included). A message with an attachment goes as an image
+# with the body as its caption. A prospect has one or two messages. Tests pass their own -Caller.
 
 Import-Module (Join-Path $PSScriptRoot 'SendLog.psm1')
 
@@ -18,27 +18,57 @@ function Invoke-Waha {
         -Headers @{ 'X-Api-Key' = (Get-SendSetting WAHA_API_KEY) } -ContentType 'application/json' -Body ($Body | ConvertTo-Json -Depth 4)
 }
 
-function Send-OutreachWhatsApp {
-    # Returns the result: sent, failed or unknown. Throws without sending when a check refuses it.
-    param(
-        [Parameter(Mandatory)][string]$LaneDir, [Parameter(Mandatory)][string]$Key,
-        [Parameter(Mandatory)][string]$Folder, [Parameter(Mandatory)][string]$File,
-        [scriptblock]$Caller = { param($path, $body) Invoke-Waha $path $body }
-    )
+function Get-WhatsAppMessages([string]$File) {
+    # A prospect's WhatsApp messages in send order: the outbox file, then '<name>-2<ext>' beside it when present.
+    $second = Join-Path (Split-Path $File -Parent) ([IO.Path]::GetFileNameWithoutExtension($File) + '-2' + [IO.Path]::GetExtension($File))
+    @($File) + @(if (Test-Path -LiteralPath $second) { $second })
+}
+
+function Get-UnsentWhatsApp([string]$LaneDir, [string]$Key, [string]$File) {
+    # The prospect's messages whose latest log row is not 'sent'.
+    @(Get-WhatsAppMessages $File | Where-Object { (Get-LastSend $LaneDir whatsapp $Key $_).result -ne 'sent' })
+}
+
+function Get-WahaRequest([string]$File) {
     $o = Read-Outbox $File
     $chat = ConvertTo-ChatId $o.To
     if ($o.Attachment) {
         $img = $o.Attachment
         if (-not (Test-Path -LiteralPath $img)) { throw "Attachment not found: $img" }
         $ext = [IO.Path]::GetExtension($img).TrimStart('.').ToLower() -replace '^jpg$', 'jpeg'
-        $path = '/api/sendImage'
         $body = @{ chatId = $chat; caption = $o.Body; file = @{ mimetype = "image/$ext"; filename = (Split-Path $img -Leaf); data = [Convert]::ToBase64String([IO.File]::ReadAllBytes($img)) } }
+        [pscustomobject]@{ To = $o.To; Path = '/api/sendImage'; Body = $body }
     } else {
-        $path = '/api/sendText'
-        $body = @{ chatId = $chat; text = $o.Body }
+        [pscustomobject]@{ To = $o.To; Path = '/api/sendText'; Body = @{ chatId = $chat; text = $o.Body } }
     }
-    $account = try { Get-SendSetting WAHA_SESSION } catch { '' }
-    Invoke-Send -LaneDir $LaneDir -Channel whatsapp -Key $Key -Folder $Folder -Recipient $o.To -File $File -Account $account -Sender { & $Caller $path $body | Out-Null }
 }
 
-Export-ModuleMember -Function Send-OutreachWhatsApp, ConvertTo-ChatId
+function Send-OutreachWhatsApp {
+    # Returns the result: sent, failed or unknown. Throws without sending when a check refuses it.
+    # Sends each unsent message in order, a few seconds apart; every message is checked before the first goes,
+    # so message 1 never goes alone because message 2 could not. Stops after a message that is not sent.
+    param(
+        [Parameter(Mandatory)][string]$LaneDir, [Parameter(Mandatory)][string]$Key,
+        [Parameter(Mandatory)][string]$Folder, [Parameter(Mandatory)][string]$File,
+        [scriptblock]$Caller = { param($path, $body) Invoke-Waha $path $body },
+        [int]$PauseSeconds = 4
+    )
+    $todo = @(Get-UnsentWhatsApp $LaneDir $Key $File)
+    if (-not $todo.Count) { throw "Not sent: already sent on whatsapp." }
+    $requests = foreach ($f in $todo) {
+        $q = Get-WahaRequest $f
+        $why = Test-Sendable -LaneDir $LaneDir -Channel whatsapp -Key $Key -Folder $Folder -Recipient $q.To -File $f -Count $todo.Count
+        if ($why) { throw "Not sent: $why." }
+        $q | Add-Member File $f -PassThru
+    }
+    $account = try { Get-SendSetting WAHA_SESSION } catch { '' }
+    $result = 'sent'; $n = 0
+    foreach ($q in $requests) {
+        if ($n++) { Start-Sleep -Seconds $PauseSeconds }
+        $result = Invoke-Send -LaneDir $LaneDir -Channel whatsapp -Key $Key -Folder $Folder -Recipient $q.To -File $q.File -Account $account -Count ($requests.Count - $n + 1) -Sender { & $Caller $q.Path $q.Body | Out-Null }
+        if ($result -ne 'sent') { break }
+    }
+    $result
+}
+
+Export-ModuleMember -Function Send-OutreachWhatsApp, ConvertTo-ChatId, Get-WhatsAppMessages, Get-UnsentWhatsApp
