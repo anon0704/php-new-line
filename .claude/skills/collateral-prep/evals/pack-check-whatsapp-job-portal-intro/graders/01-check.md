@@ -4,4 +4,4 @@ focus: trace
 weight: 1
 ---
 
-Quillmore's WhatsApp is reported as passing (ready) on the WhatsApp check.
+Quillmore's WhatsApp text is reported as passing the WhatsApp check.
