@@ -40,19 +40,19 @@ In `lanes/<lane>/reports/outreach-send-workings.md`, under **"Outreach send run 
 
 ### 1. Check the lane
 
-Run `pwsh -NoProfile -File scripts/outreach-send/Test-SendSetup.ps1`. With no `reply_owner:` (input 3), or any channel the job uses not `ready`, record why, point the owner to `docs/setup.md` and go to step 5. For LinkedIn or job-portal sends, open the site in Chrome first; if it is not signed in, tell the owner and go to step 5.
+Run `pwsh -NoProfile -File scripts/outreach-send/Test-SendSetup.ps1`. With no `reply_owner:` (input 3), record why, point the owner to `docs/setup.md` and go to step 5. A channel the job uses that is not `ready` is skipped and reported in step 4 as "not possible: <reason>"; the others carry on. For LinkedIn or job-portal sends, open the site in Chrome first; if it is not signed in, that channel is not ready.
 
 ### 2. Do the job
 
-**Queue today's sends** (email and WhatsApp):
-1. List the lane's prospects at `pack-ready`, `approved` or `sent` in `prospects.csv`.
-2. For each one and each of email and WhatsApp in the lane's pack that has no `sent` or `unknown` row in that channel's log, write `prospects/<folder>/outbox/<channel>.txt`: line 1 `To: <address or mobile from contacts.md>`, for email line 2 `Subject: <the item's subject>`, optionally `Attachment: <image file in the prospect folder>` when the item's brief places the image, then a blank line and the item's text exactly. Skip a channel with no route in `contacts.md` and say so.
-3. Run `Add-ToSendQueue -LaneDir <lane> -Items <list of @{ key; folder; channel; file = 'outbox/<channel>.txt' }>`. It adds random times between 9:00 and 20:00 within the shared daily cap of 27, moves the rest to later days and skips anything already queued or sent.
-4. Show the queue (`Read-SendQueue <lane>`): who, which channel, when. The scheduled task sends each one when due.
+**Send a prospect's pack** (the default when a request names a lane or prospect; "queue today's sends" is this for every prospect at `pack-ready`, `approved` or `sent` in `prospects.csv`). Cover every channel of the lane's pack:
+1. Email and WhatsApp, each with no `sent` or `unknown` row in that channel's log: write `prospects/<folder>/outbox/<channel>.txt`: line 1 `To: <address or mobile from contacts.md>`, for email line 2 `Subject: <the item's subject>`, optionally `Attachment: <image file in the prospect folder>` when the item's brief places the image, then a blank line and the item's body exactly (items may be sections of one `text-pack.md`; never copy a draft's own "To:" line). No route in `contacts.md` means not possible. Run `Add-ToSendQueue -LaneDir <lane> -Items <list of @{ key; folder; channel; file = 'outbox/<channel>.txt' }>` (timing follows the lane's `send_schedule:`: absent or `random`, random times 9:00–20:00; `now`, due at once; both within the shared daily cap of 27, the rest on later days, skipping anything queued or sent). For a `now` lane, run `Invoke-DueSends $env:WORKSPACE_DIR` right after; otherwise the scheduled task sends when due. Show `Read-SendQueue <lane>`.
+2. LinkedIn: if `contacts.md` lists the owner's or director's own LinkedIn profile, the prospect is a candidate for the month's shortlist; otherwise no LinkedIn outreach.
+3. Job portal: when `contacts.md` has a posting URL, apply with the pack's PDF as below.
 
 **Send LinkedIn notes or job-portal items** (Claude in Chrome):
-1. For each prospect, take the profile or portal URL from `contacts.md` and the item text from the pack. LinkedIn notes go only on the lane's `linkedin_notes_day` of the month, to the top `linkedin_notes_per_month` prospects (from `lane.md`) by the lane's ranking whose `contacts.md` lists the owner's or director's own LinkedIn profile; the rest get no LinkedIn send.
-2. Run `Start-Send -LaneDir <lane> -Channel linkedin|portal -Key <key> -Folder <folder> -Recipient <url> -File <full path of the item file>`. If it throws, do not send; report why.
+1. For each prospect, take the profile or portal URL from `contacts.md` and the item text from the pack. LinkedIn notes go on the lane's `linkedin_notes_day` when set (any day when not), to the top `linkedin_notes_per_month` candidates (from `lane.md`) by the lane's ranking; the rest get no LinkedIn send.
+2. Run `Start-Send` (SendLog.psm1) `-LaneDir <lane> -Channel linkedin|portal -Key <key> -Folder <folder> -Recipient <url> -File <full path of the item file; for portal, the pack PDF>`. If it throws, do not send; report why.
+   Job portal: first check the pack names this posting's company and role, else "not possible: pack does not match posting". Open the posting's `/apply` page if the apply button does not move. Upload the pack PDF, untick "Make this my default resumé" and confirm it stays unticked; paste the pack's job-portal response as the cover letter. Before answering any screening question, stop and show the owner a table, one row per question: question, type (free text, multiple choice, drop-down, checkbox, yes/no), every option offered, proposed answer and its source (pack, contacts, owner profile, or "no basis — owner to decide"); answer only after she confirms or corrects. With `portal_submit: no` in `lane.md`, stop on the final review page without submitting, leave it open, and log `-Result failed -Message "stopped at review page"`.
 3. Send it in Chrome exactly as written, then `Complete-Send -LaneDir <lane> -Channel <channel> -Key <key> -Result sent`. If it failed, `-Result failed -Message <what happened>`; if you cannot tell whether it went, `-Result unknown`.
 
 **Log a call:** the person says who they called and what happened. `Start-Send -LaneDir <lane> -Channel call -Key <key> -Folder <folder> -Recipient <number from contacts.md>`, then `Complete-Send -LaneDir <lane> -Channel call -Key <key> -Result sent -Message <outcome>`.
@@ -69,7 +69,7 @@ Check every send went through the scripts and each outbox text equals its pack i
 
 ### 4. Return
 
-Say what was queued, sent, logged or resolved, and the refusals and unknown sends.
+One line per prospect and pack channel: sent, queued with time, refused with reason, held for the LinkedIn day, or not possible (LinkedIn also states candidate yes/no) with reason; then calls logged, sends resolved and unknown sends.
 
 ### 5. Feedback handoff (every run)
 

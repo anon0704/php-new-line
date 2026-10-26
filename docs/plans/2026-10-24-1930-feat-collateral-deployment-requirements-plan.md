@@ -34,7 +34,7 @@ Component 4 sends each prospect's first-contact items within a legal daily cap, 
 
 **Channels**
 - R1. Only the first-contact items the lane's `lane.md` lists are sent.
-- R2. Email and WhatsApp are sent by script; LinkedIn notes and job-portal submissions by Claude in Chrome; calls by a person, recorded on their word.
+- R2. Email and WhatsApp are sent by script; LinkedIn notes and job-portal submissions by Claude in Chrome; calls by a person, recorded on their word. Before answering a job portal's screening questions, the agent shows the owner a table (question, type, every option, proposed answer and its source, or "no basis — owner to decide") and answers only after she confirms or corrects. A lane's `portal_submit: no` (absent = yes) fills up to the final review page and stops there, logged as failed "stopped at review page".
 - R3. Email goes from the lane's sender mailbox (lele@php-cpa.com.sg for both current lanes).
 
 **Sending and limits**
