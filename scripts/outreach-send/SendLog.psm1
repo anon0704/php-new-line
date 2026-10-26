@@ -101,7 +101,8 @@ function Get-LinkedInMonthly {
         $md = Join-Path $lane.FullName 'lane.md'
         $m = if (Test-Path -LiteralPath $md) { Select-String -LiteralPath $md -Pattern '^\s*linkedin_notes_per_month:\s*(\d+)' | Select-Object -First 1 }
         if ($m) { $v = [int]$m.Matches[0].Groups[1].Value; if ($null -eq $limit -or $v -lt $limit) { $limit = $v } }
-        $n += @(Read-SendLog $lane.FullName linkedin | Where-Object { $_.result -eq 'attempting' -and $_.time.StartsWith($month) }).Count
+        # Each note counts once, unless its latest row this month is a failure.
+        $n += @(Read-SendLog $lane.FullName linkedin | Where-Object { $_.time.StartsWith($month) } | Group-Object key | Where-Object { $_.Group[-1].result -ne 'failed' }).Count
     }
     [pscustomobject]@{ Limit = $limit; Used = $n }
 }
