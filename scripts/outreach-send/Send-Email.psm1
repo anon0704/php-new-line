@@ -92,25 +92,66 @@ function Send-SmtpMessage {
         & $say "MAIL FROM:<$($Message.From)>" 250
         & $say "RCPT TO:<$($Message.To)>" 250, 251
         & $say 'DATA' 354
-        $body = (ConvertTo-MimeMessage $Message) -split "`r`n" | ForEach-Object { if ($_.StartsWith('.')) { ".$_" } else { $_ } }
+        $body = $Message.Mime -split "`r`n" | ForEach-Object { if ($_.StartsWith('.')) { ".$_" } else { $_ } }
         $state.Writer.Write(($body -join "`r`n") + "`r`n.`r`n")
         & $read 250
         try { $state.Writer.WriteLine('QUIT') } catch { }
     } finally { $tcp.Dispose() }
 }
 
+function Get-OptionalSetting([string]$Name, [string]$Default) {
+    try { Get-SendSetting $Name } catch { $Default }
+}
+
+function Save-ImapSentCopy {
+    # Appends the sent message to the mailbox's Sent folder over IMAP (implicit TLS, port 993).
+    param([Parameter(Mandatory)][string]$Mime)
+    $imapHost = Get-OptionalSetting SENDER_IMAP_HOST (Get-SendSetting SENDER_SMTP_HOST)
+    $folder = Get-OptionalSetting SENDER_SENT_FOLDER 'Sent Items'
+    $tcp = [Net.Sockets.TcpClient]::new()
+    try {
+        if (-not $tcp.ConnectAsync($imapHost, 993).Wait(60000)) { throw "No answer from $imapHost`:993." }
+        $ssl = [Net.Security.SslStream]::new($tcp.GetStream())
+        $ssl.ReadTimeout = 60000; $ssl.WriteTimeout = 60000
+        $ssl.AuthenticateAsClient($imapHost)
+        $reader = [IO.StreamReader]::new($ssl, [Text.Encoding]::ASCII, $false, 4096, $true)
+        $writer = [IO.StreamWriter]::new($ssl, [Text.Encoding]::ASCII, 4096, $true)
+        $writer.NewLine = "`r`n"; $writer.AutoFlush = $true
+        $quote = { param($s) '"' + ($s -replace '(["\\])', '\$1') + '"' }
+        $await = {
+            param($Tag)
+            do { $line = $reader.ReadLine(); if ($null -eq $line) { throw 'The mail server closed the connection.' } } while (-not $line.StartsWith("$Tag "))
+            if ($line -notmatch "^$Tag OK") { throw "Mail server refused: $line" }
+        }
+        if ($reader.ReadLine() -notmatch '^\* OK') { throw 'The mail server did not greet.' }
+        $writer.WriteLine("a1 LOGIN $(& $quote (Get-SendSetting SENDER_SMTP_USER)) $(& $quote (Get-SendSetting SENDER_SMTP_PASSWORD))"); & $await a1
+        $writer.WriteLine("a2 APPEND $(& $quote $folder) (\Seen) {$([Text.Encoding]::ASCII.GetByteCount($Mime))}")
+        $line = $reader.ReadLine(); if ($line -notmatch '^\+') { throw "Mail server refused: $line" }
+        $writer.Write($Mime + "`r`n"); & $await a2
+        try { $writer.WriteLine('a3 LOGOUT') } catch { }
+    } finally { $tcp.Dispose() }
+}
+
 function Send-OutreachEmail {
     # Returns the result: sent, failed or unknown. Throws without sending when a check refuses it.
+    # After a send, a copy goes to the Sent folder; a failed copy is logged in the row and the send stays sent.
     param(
         [Parameter(Mandatory)][string]$LaneDir, [Parameter(Mandatory)][string]$Key,
         [Parameter(Mandatory)][string]$Folder, [Parameter(Mandatory)][string]$File,
-        [scriptblock]$Caller = { param($m) Send-SmtpMessage $m }
+        [scriptblock]$Caller = { param($m) Send-SmtpMessage $m },
+        [scriptblock]$SentCaller
     )
     $o = Read-Outbox $File
     if (-not $o.Subject) { throw "No 'Subject:' line in $File." }
     $from = Get-SendSetting SENDER_EMAIL
     $msg = @{ From = $from; FromName = (Get-SendSetting SENDER_NAME); To = $o.To; Subject = $o.Subject; Body = $o.Body; Attachment = $o.Attachment }
-    Invoke-Send -LaneDir $LaneDir -Channel email -Key $Key -Folder $Folder -Recipient $o.To -File $File -Account $from -Sender { & $Caller $msg }
+    # A custom -Caller without -SentCaller saves no copy, so a mocked send never reaches a real mailbox.
+    if (-not $SentCaller -and -not $PSBoundParameters.ContainsKey('Caller')) { $SentCaller = { param($mime) Save-ImapSentCopy $mime } }
+    $msg.Mime = ConvertTo-MimeMessage $msg
+    Invoke-Send -LaneDir $LaneDir -Channel email -Key $Key -Folder $Folder -Recipient $o.To -File $File -Account $from -Sender {
+        & $Caller $msg | Out-Null
+        if ($SentCaller) { try { & $SentCaller $msg.Mime | Out-Null } catch { "sent; sent-copy failed: $($_.Exception.Message)" } }
+    }
 }
 
 Export-ModuleMember -Function Send-OutreachEmail, ConvertTo-MimeMessage

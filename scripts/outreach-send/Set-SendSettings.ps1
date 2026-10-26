@@ -11,6 +11,8 @@ $fields = @(
     @{ Name = 'SENDER_SMTP_PORT'; Ask = 'Mail server port (usually 465 or 587)' }
     @{ Name = 'SENDER_SMTP_USER'; Ask = 'Mail login (usually the full email address)' }
     @{ Name = 'SENDER_SMTP_PASSWORD'; Ask = 'Mail password'; Secret = $true }
+    @{ Name = 'SENDER_IMAP_HOST'; Ask = 'Optional: mail server for the Sent copy (Enter = the sending server)' }
+    @{ Name = 'SENDER_SENT_FOLDER'; Ask = 'Optional: Sent folder name (Enter = Sent Items)' }
     @{ Name = 'WAHA_URL'; Ask = 'WAHA address (e.g. http://127.0.0.1:3002)' }
     @{ Name = 'WAHA_API_KEY'; Ask = 'WAHA API key'; Secret = $true }
     @{ Name = 'WAHA_SESSION'; Ask = 'WAHA session name of the sending number' }
