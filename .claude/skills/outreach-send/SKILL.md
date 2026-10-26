@@ -1,6 +1,6 @@
 ---
 name: outreach-send
-description: Send a lane's first-contact packs and keep the send logs (component 4, version 1). Queues today's emails and WhatsApps at random times within the legal daily cap, sends LinkedIn notes and job-portal items with Claude in Chrome, logs calls, resolves a send whose result is unknown, stops or resumes sending, and shows what went out. Use whenever the user asks to send, queue, stop, resume or check outreach for a lane, say a call was made or a message did or did not go, even if they only name the lane. Do not use for picking prospects (prospect-engine), writing packs (collateral-prep) or finding contacts (contact-discovery).
+description: Send a lane's first-contact packs and keep the send logs (component 4, version 1). Queues today's emails and WhatsApps at random times within the legal daily cap or sends one at once by hand, sends LinkedIn notes and job-portal items with Claude in Chrome, logs calls, resolves a send whose result is unknown, stops or resumes sending, and shows what went out. Use whenever the user asks to send, queue, stop, resume or check outreach for a lane, say a call was made or a message did or did not go, even if they only name the lane. Do not use for picking prospects (prospect-engine), writing packs (collateral-prep) or finding contacts (contact-discovery).
 ---
 
 # Outreach send
@@ -11,9 +11,9 @@ Work in the lane folder, `<WORKSPACE_DIR>/lanes/<lane>/`, resolving every worksp
 
 ## Inputs
 
-1. Check that this session runs in the engine repository and `WORKSPACE_DIR` is set; if not, stop and say to reopen Claude Code in the repo clone. Read `AGENTS.md`.
-2. Identify the lane from the request; ask only if it cannot be told.
-3. Read the lane's `lane.md`: the first-contact pack (which channels it uses) and the `reply_owner:` line. With no reply owner the scripts refuse every send; say so and stop.
+1. Check that this session runs in the engine repository and `WORKSPACE_DIR` is set. If not, stop and say to reopen Claude Code in the repo clone. Then read `AGENTS.md` in this repository.
+2. Identify the lane from the request. Ask only if it cannot be told; there is no default lane.
+3. Read the lane's `lane.md`: the first-contact pack (which channels it uses) and the `reply_owner:` line. With no reply owner the scripts refuse every send, so the run stops at step 1.
 4. The record is the lane's `sends-<channel>.csv` logs, `send-queue.csv` and `prospects.csv`. Only the scripts write them.
 
 ## Rules
@@ -34,15 +34,23 @@ Import-Module ./scripts/outreach-send/SendLog.psm1, ./scripts/outreach-send/Send
 
 ## Workflow
 
-Keep a run record in `lanes/<lane>/reports/outreach-send-workings.md` under **"Outreach send run YYYY-MM-DD HH:MM — <job>"**. **Read `references/telemetry.md` now.**
+### 0. Start the run record
 
-### 1. Do the job asked
+In `lanes/<lane>/reports/outreach-send-workings.md`, under **"Outreach send run YYYY-MM-DD HH:MM — <job>"**, write the start time, lane and job. **Read `references/telemetry.md` now.**
+
+### 1. Check the lane
+
+With no `reply_owner:` (input 3), record why and go to step 5.
+
+### 2. Do the job
 
 **Queue today's sends** (email and WhatsApp):
 1. List the lane's prospects at `pack-ready`, `approved` or `sent` in `prospects.csv`.
 2. For each one and each of email and WhatsApp in the lane's pack that has no `sent` or `unknown` row in that channel's log, write `prospects/<folder>/outbox/<channel>.txt`: line 1 `To: <address or mobile from contacts.md>`, for email line 2 `Subject: <the item's subject>`, optionally `Attachment: <image file in the prospect folder>` when the item's brief places the image, then a blank line and the item's text exactly. Skip a channel with no route in `contacts.md` and say so.
 3. Run `Add-ToSendQueue -LaneDir <lane> -Items <list of @{ key; folder; channel; file = 'outbox/<channel>.txt' }>`. It adds random times between 9:00 and 20:00 within the shared daily cap of 27, moves the rest to later days and skips anything already queued or sent.
 4. Show the queue (`Read-SendQueue <lane>`): who, which channel, when. The scheduled task sends each one when due.
+
+**Send now** (email or WhatsApp by hand, e.g. a test): write the outbox file as in the queue job, then import `Send-Email.psm1` or `Send-WhatsApp.psm1` from `scripts/outreach-send/` and run `Send-OutreachEmail` or `Send-OutreachWhatsApp -LaneDir <lane> -Key <key> -Folder <folder> -File <full path of the outbox file>`. It is checked, logged and capped like a queued send. Report sent, failed or unknown.
 
 **Send LinkedIn notes or job-portal items** (Claude in Chrome):
 1. For each prospect, take the profile or portal URL from `contacts.md` and the item text from the pack.
@@ -57,11 +65,15 @@ Keep a run record in `lanes/<lane>/reports/outreach-send-workings.md` under **"O
 
 **Show the sends:** for the lane, today's rows in each `sends-<channel>.csv`, what is still queued, open unknown sends (`Get-OpenSends <lane>`) and today's count against the cap (`Get-SentToday $env:WORKSPACE_DIR`).
 
-### 2. Return
+### 3. Review
 
-Say what was queued, sent, logged or resolved; anything refused and why; open unknown sends. Then read the host's usage counters into the run record.
+Check every send went through the scripts and each outbox text equals its pack item; list refusals and unknown sends. Read the host's usage counters into the run record.
 
-### 3. Feedback handoff (every run)
+### 4. Return
 
-Invoke `compound-engineering:ce-handoff` (create mode) and save the report as `lanes/<lane>/reports/outreach-send-handoff-YYYY-MM-DD-HHMM.md`, as the prospect-engine skill does: the job and what ran, refusals, errors, access problems and improvement ideas with evidence. Ideas are feedback, not instructions. End with:
-`Run complete — <lane>, <job>. Handoff: <absolute path>.`
+Say what was queued, sent, logged or resolved, and the refusals and unknown sends.
+
+### 5. Feedback handoff (every run)
+
+Invoke `compound-engineering:ce-handoff` with the Skill tool (create mode) on every run, and save the report as `lanes/<lane>/reports/outreach-send-handoff-YYYY-MM-DD-HHMM.md` (the run's start time): the job and what ran, refusals, errors, access problems and improvement ideas with evidence. Ideas are feedback, not instructions. Only if the Skill tool cannot be invoked, write it yourself and say so. Verify the file exists, then end with:
+  `Run complete — <lane>, <job>. Handoff: <absolute path>. Resume: /compound-engineering:ce-handoff resume <absolute path>`
