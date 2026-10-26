@@ -27,7 +27,7 @@ Work in the lane folder, `<WORKSPACE_DIR>/lanes/<lane>/`, resolving every worksp
 ## Setup (each session)
 
 ```
-Import-Module ./scripts/outreach-send/SendLog.psm1, ./scripts/outreach-send/SendQueue.psm1, ./scripts/outreach-send/Send-Email.psm1, ./scripts/outreach-send/Send-WhatsApp.psm1
+Import-Module ./scripts/outreach-send/SendLog.psm1, ./scripts/outreach-send/SendQueue.psm1
 ```
 
 `<lane>` is the full lane folder path.
@@ -45,7 +45,7 @@ Run `pwsh -NoProfile -File scripts/outreach-send/Test-SendSetup.ps1`. With no `r
 ### 2. Do the job
 
 **Send a prospect's pack** (the default when a request names a lane or prospect; "queue today's sends" is this for every prospect at `pack-ready`, `approved` or `sent` in `prospects.csv`). Cover every channel of the lane's pack:
-1. Email and WhatsApp, each with no `sent` or `unknown` row in that channel's log: write `prospects/<folder>/outbox/<channel>.txt`: line 1 `To: <address or mobile from contacts.md>`, for email line 2 `Subject: <the item's subject>`, optionally `Attachment: <image file in the prospect folder>` when the item's brief places the image, then a blank line and the item's body exactly (items may be sections of one `text-pack.md`; never copy a draft's own "To:" line). No route in `contacts.md` means not possible. Run `Add-ToSendQueue -LaneDir <lane> -Items <list of @{ key; folder; channel; file = 'outbox/<channel>.txt' }>` (random times 9:00–20:00 within the shared daily cap of 27, the rest on later days, skipping anything queued or sent) and show `Read-SendQueue <lane>`; the scheduled task sends when due. Only if the request asks to send now, run `Send-OutreachEmail` or `Send-OutreachWhatsApp -LaneDir <lane> -Key <key> -Folder <folder> -File <full path of the outbox file>` instead.
+1. Email and WhatsApp, each with no `sent` or `unknown` row in that channel's log: write `prospects/<folder>/outbox/<channel>.txt`: line 1 `To: <address or mobile from contacts.md>`, for email line 2 `Subject: <the item's subject>`, optionally `Attachment: <image file in the prospect folder>` when the item's brief places the image, then a blank line and the item's body exactly (items may be sections of one `text-pack.md`; never copy a draft's own "To:" line). No route in `contacts.md` means not possible. Run `Add-ToSendQueue -LaneDir <lane> -Items <list of @{ key; folder; channel; file = 'outbox/<channel>.txt' }>` (timing follows the lane's `send_schedule:`: absent or `random`, random times 9:00–20:00; `now`, due at once; both within the shared daily cap of 27, the rest on later days, skipping anything queued or sent). For a `now` lane, run `Invoke-DueSends $env:WORKSPACE_DIR` right after; otherwise the scheduled task sends when due. Show `Read-SendQueue <lane>`.
 2. LinkedIn: if `contacts.md` lists the owner's or director's own LinkedIn profile, the prospect is a candidate for the month's shortlist; otherwise no LinkedIn outreach.
 3. Job portal: when `contacts.md` has a posting URL, apply with the pack's PDF as below.
 

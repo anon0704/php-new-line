@@ -34,13 +34,19 @@ function Get-Window([datetime]$Day, [datetime]$Now) {
     @($start, $end)
 }
 
+function Get-SendSchedule([string]$LaneDir) {
+    # lane.md send_schedule: now sends each item as soon as it is queued; anything else is random.
+    $md = Join-Path $LaneDir 'lane.md'
+    if ((Test-Path -LiteralPath $md) -and (Select-String -LiteralPath $md -Pattern '^\s*send_schedule:\s*now\s*$' -Quiet)) { 'now' } else { 'random' }
+}
+
 function Test-InLog([string]$LaneDir, $Row) {
     [bool](Read-SendLog $LaneDir $Row.channel | Where-Object key -EQ $Row.key | Where-Object result -NE 'failed')
 }
 
 function Add-ToSendQueue {
     # Queues items (key, folder, channel, file) for email or WhatsApp. Skips any already queued or sent on that channel.
-    # Fills today's remaining cap at random times; the rest go to later days, 27 a day.
+    # Fills today's remaining cap at random times (now, for a send_schedule: now lane); the rest go to later days, 27 a day.
     param(
         [Parameter(Mandatory)][string]$LaneDir, [Parameter(Mandatory)][object[]]$Items,
         [datetime]$Now = (Get-SgNow)
@@ -61,7 +67,7 @@ function Add-ToSendQueue {
         $take = [Math]::Max(0, [Math]::Min($free, $left.Count))
         if ($take) {
             $w = Get-Window $day $Now
-            $times = Get-RandomTimes $take $w[0] $w[1]
+            $times = if ((Get-SendSchedule $LaneDir) -eq 'now' -and $day -eq $Now.Date) { @(1..$take | ForEach-Object { $w[0] }) } else { Get-RandomTimes $take $w[0] $w[1] }
             for ($n = 0; $n -lt $take; $n++) {
                 $i = $left[$n]
                 $queue.Add([pscustomobject]@{ key = $i.key; folder = $i.folder; channel = $i.channel; file = $i.file; due = $times[$n].ToString('s'); note = '' })
@@ -93,14 +99,15 @@ function Invoke-DueSends {
         [scriptblock]$EmailCaller, [scriptblock]$WhatsAppCaller
     )
     if (Test-Path -LiteralPath (Join-Path $WorkspaceDir 'send-stop')) { return 'stopped: send-stop file is present' }
-    # At most one send per run (every 10 minutes), so overdue items after a stop or downtime still go out spread apart.
+    # At most one send per run (every 10 minutes) from random lanes, so overdue items still go out spread apart; now lanes send all due.
     $sentThisRun = $false
     foreach ($lane in Get-ChildItem -LiteralPath (Join-Path $WorkspaceDir 'lanes') -Directory -ErrorAction SilentlyContinue) {
         $queue = @(Read-SendQueue $lane.FullName)
         if (-not $queue.Count) { continue }
+        $atOnce = (Get-SendSchedule $lane.FullName) -eq 'now'
         $keep = foreach ($q in $queue) {
             if (Test-InLog $lane.FullName $q) { continue }   # already went: drop it from the queue
-            if ([datetime]$q.due -gt $Now -or $sentThisRun) { $q; continue }
+            if ([datetime]$q.due -gt $Now -or ($sentThisRun -and -not $atOnce)) { $q; continue }
             if ((Get-SentToday $WorkspaceDir) -ge $script:DailyCap -or $Now.Hour -ge $script:EndHour) {
                 $w = Get-Window $Now.Date.AddDays(1) $Now
                 $q.due = (Get-RandomTimes 1 $w[0] $w[1])[0].ToString('s'); $q; "moved to tomorrow: $($q.key) $($q.channel)"; continue
@@ -113,7 +120,7 @@ function Invoke-DueSends {
                 } else {
                     if ($WhatsAppCaller) { $p.Caller = $WhatsAppCaller }; Send-OutreachWhatsApp @p
                 }
-                $sentThisRun = $true
+                if (-not $atOnce) { $sentThisRun = $true }
                 "$r`: $($q.key) $($q.channel)"
             } catch {
                 $q.note = $_.Exception.Message; $q; "not sent: $($q.key) $($q.channel): $($q.note)"
