@@ -15,7 +15,7 @@ Work in the lane folder, `<WORKSPACE_DIR>/lanes/<lane>/`, resolving every worksp
 2. Identify the lane from the request. Ask only if it cannot be told; there is no default lane.
 3. Read the lane's `lane.md`: the first-contact pack (which channels it uses), the `reply_owner:` and optional `chrome_browser:` (Claude in Chrome browser) lines. With no reply owner the scripts refuse every send, so the run stops at step 1.
 4. The record is the lane's `sends-<channel>.csv` logs, `send-queue.csv` and `prospects.csv`. Only the scripts write them.
-5. Chain run: when the request says it is a chain run and carries the chain's context block (lane, `rules/` sections read, sender settings checked, rotation row), skip input 1, step 0, the usage reading in step 3 and step 5; the sender settings in the block stand. Fill and submit each job-portal item from `prospects/<folder>/portal-answers.md`, one posting at a time, with no "Shall I proceed" prompt. A guard refusal stops that item and is reported, never worked around. Return to the caller the minutes, the tokens if the host shows them, the sub-skills that actually ran, and the result. Run alone, nothing changes.
+5. Chain run: when the request says it is a chain run and carries the chain's context block (lane, `rules/` sections read, sender settings checked, rotation row), skip input 1, step 0, the usage reading in step 3 and step 5; the sender settings in the block stand. Do only the chain job named in step 2. A guard refusal stops that item and is reported, never worked around. Return to the caller the minutes, the tokens if the host shows them, the sub-skills that actually ran, and the result. Run alone, nothing changes.
 
 ## Rules
 
@@ -28,7 +28,7 @@ Work in the lane folder, `<WORKSPACE_DIR>/lanes/<lane>/`, resolving every worksp
 ## Setup (each session)
 
 ```
-Import-Module ./scripts/outreach-send/SendLog.psm1, ./scripts/outreach-send/SendQueue.psm1
+Import-Module ./scripts/outreach-send/SendLog.psm1, ./scripts/outreach-send/SendQueue.psm1, ./scripts/outreach-send/Send-Email.psm1
 ```
 
 `<lane>` is the full lane folder path.
@@ -55,6 +55,16 @@ Run `pwsh -NoProfile -File scripts/outreach-send/Test-SendSetup.ps1`. With no `r
 2. Run `Start-Send` (SendLog.psm1) `-LaneDir <lane> -Channel linkedin|portal -Key <key> -Folder <folder> -Recipient <url> -File <full path of the item file; for portal, the pack PDF>`. If it throws, do not send; report why.
    Job portal: first check the pack names this posting's company and role, else "not possible: pack does not match posting". Open the posting's `/apply` page if the apply button does not move. Upload the pack PDF, untick "Make this my default resumé" and confirm it stays unticked; upload the pack PDF as the cover letter too, and paste the pack's job-portal response into any cover-letter box. Before answering any screening question (in a chain run, answer from `portal-answers.md` instead), stop and show the owner the full table, one row per question: question, type (free text, multiple choice, drop-down, checkbox, yes/no), every option offered, for every question a proposed answer most likely to pass screening (never blank) and the fact it rests on, or where no fact fits, the answer screening favours labelled "no fact in ABOUT-FIRM or pack — owner to confirm", from `docs/firm/ABOUT-FIRM.md` or the pack; where options differ from those facts, pick the one they best support (the firm's 20 years over a person's 5). Ask only "Shall I proceed with these?"; answer after she confirms or corrects, clicking radio buttons and checkboxes, not form_input. With `portal_submit: no` in `lane.md`, stop on the final review page without submitting, leave it open, and log `-Result failed -Message "stopped at review page"`.
 3. Send it in Chrome exactly as written, then `Complete-Send -LaneDir <lane> -Channel <channel> -Key <key> -Result sent`. If it failed, `-Result failed -Message <what happened>`; if you cannot tell whether it went, `-Result unknown`.
+
+**Chain run: build review batch.** For each prospect named at `pack-ready`, nothing is sent or queued:
+1. Write the outbox files as in "Send a prospect's pack" step 1, without `Add-ToSendQueue`.
+2. `Save-EmailDraft -OutboxPath <file>` for each `outbox/email*.txt`; keep the id it returns.
+3. Job portal: one posting at a time, open it, read the screening questions without answering, write proposed answers to `prospects/<folder>/portal-answers.md` (table as in the portal send), close it.
+4. Return one item per outbox file and portal posting: prospect, channel, file, version (`Get-FileHash` first 12 characters), draft id for an email, and the route label (`inferred` for an address that is only inferred, `role inbox` for a role inbox).
+
+**Chain run: after yes.** For the approved items the caller names, in two calls:
+1. *Copy back:* for each email, `Copy-DraftToOutbox -OutboxPath <file> -Id <id>`. A missing or duplicate draft throws; hold that item back and report it. Return each item's new version. The caller records approval after this call, so the approved version is the edited file.
+2. *Queue and submit:* `Add-ToSendQueue` for the approved email and WhatsApp items; submit each approved portal item one at a time from `portal-answers.md`, answering the screening questions from it with no "Shall I proceed" prompt, logged as in the portal send.
 
 **Log a call:** the person says who they called and what happened. `Start-Send -LaneDir <lane> -Channel call -Key <key> -Folder <folder> -Recipient <number from contacts.md>`, then `Complete-Send -LaneDir <lane> -Channel call -Key <key> -Result sent -Message <outcome>`.
 

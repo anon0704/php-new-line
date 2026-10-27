@@ -334,7 +334,10 @@ function Copy-DraftToOutbox {
         $texts = Get-MimeTexts $raw
         $text = if ($null -ne $texts.Plain) { $texts.Plain } elseif ($null -ne $texts.Html) { ConvertFrom-HtmlText $texts.Html } else { throw "Draft $uid has no text." }
         $body = ($text -replace '\r\n', "`n").Trim()
-        $attachment = Get-Content -LiteralPath $OutboxPath -Encoding utf8 | Where-Object { $_ -match '^Attachment:' } | Select-Object -First 1
+        if (-not $body) { throw "Draft $uid has an empty body; $OutboxPath left unchanged." }
+        # Attachment: counts only in the header lines, before the first blank line.
+        $attachment = $null
+        foreach ($line in (Get-Content -LiteralPath $OutboxPath -Encoding utf8)) { if (-not $line.Trim()) { break }; if ($line -match '^Attachment:') { $attachment = $line; break } }
         $out = @("To: $to", "Subject: $subject") + @($attachment | Where-Object { $_ }) + @('', $body)
         [IO.File]::WriteAllText($OutboxPath, ($out -join "`n") + "`n", [Text.UTF8Encoding]::new($false))
         & $call "UID STORE $uid +FLAGS.SILENT (\Deleted)" | Out-Null

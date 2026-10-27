@@ -154,4 +154,17 @@ $script:searchHits = '7 9'; $script:calls.Clear()
 Assert-Throws { Copy-DraftToOutbox -OutboxPath $ob -Id $id -Caller $imap } 'two matching drafts throw'
 Assert-Equal $before (Get-Content -LiteralPath $ob -Raw) 'two matches leave the outbox unchanged'
 Assert-True (-not (@($script:calls.Cmd) -match 'FETCH|STORE|EXPUNGE')) 'two matches fetch and delete nothing'
+
+# An empty copied body throws before the file or the draft is touched.
+$script:searchHits = '7'; $script:calls.Clear()
+$script:fetched = "To: <boss@example.com>`r`nSubject: No text`r`nContent-Type: text/plain; charset=utf-8`r`n`r`n   `r`n"
+Assert-Throws { Copy-DraftToOutbox -OutboxPath $ob -Id $id -Caller $imap } 'an empty draft body throws'
+Assert-Equal $before (Get-Content -LiteralPath $ob -Raw) 'an empty body leaves the outbox unchanged'
+Assert-True (-not (@($script:calls.Cmd) -match 'STORE|EXPUNGE')) 'an empty body deletes no draft'
+
+# Attachment: is read from the header lines only, not from the body.
+Set-Content $ob "To: boss@example.com`nSubject: Body mentions it`n`nHello`nAttachment: fake.png"
+$script:fetched = $edited
+Copy-DraftToOutbox -OutboxPath $ob -Id $id -Caller $imap | Out-Null
+Assert-True (-not ((Get-Content -LiteralPath $ob) -contains 'Attachment: fake.png')) 'an Attachment: line in the body is not kept as a header'
 Complete-Test

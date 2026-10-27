@@ -33,9 +33,9 @@ Assert-Equal 'examplebuilders.invalid' $a.website 'website taken from a company 
 Assert-Equal 'no phone' ($reg | Where-Object key -EQ 'UEN:T00TEST2B').reasons 'missing phone recorded'
 Assert-Equal 'not live in ACRA' ($reg | Where-Object key -EQ 'UEN:T00TEST3C').reasons 'deregistered company recorded'
 $d1 = @(Get-Evidence $lane 'UEN:T00TEST1A' | ForEach-Object detail) -join '|'
-Assert-True ($d1 -like '*workhead CW01*') 'workhead kept in the evidence detail'
-Assert-True ($d1 -like '*registry email info@examplebuilders.invalid*') 'registry email kept in the evidence detail'
-Assert-True ((@(Get-Evidence $lane 'UEN:T00TEST2B' | ForEach-Object detail) -join '|') -notlike '*registry email*') 'no email detail when the dataset row has none'
+Assert-True ($d1 -like '*fact Workheads: CW01*') 'workhead kept in the evidence detail'
+Assert-True ($d1 -like '*fact Registry email: info@examplebuilders.invalid*') 'registry email kept in the evidence detail'
+Assert-True ((@(Get-Evidence $lane 'UEN:T00TEST2B' | ForEach-Object detail) -join '|') -notlike '*Registry email*') 'no email detail when the dataset row has none'
 $evidenceCount = @(Get-Evidence $lane).Count
 $logCount = @(Get-StatusLog $lane).Count
 
@@ -83,7 +83,7 @@ $curSrc = Join-Path $cur 'acra.csv'; $curCache = Join-Path $cur 'acra-live.csv'
 Set-Content $curSrc -Encoding utf8 -Value @('uen,entity_name,uen_status_desc', 'T00TEST9Z,NEW NAME CONSTRUCTION PTE. LTD.,Registered')
 Update-AcraCache -SourceCsv $curSrc -CachePath $curCache | Out-Null
 & $refresh -LaneDir $cur -AcraCache $curCache -NoDownload | Out-Null
-Assert-True ((@(Get-Evidence $cur 'UEN:T00TEST9Z' | ForEach-Object detail) -join '|') -like '*current name NEW NAME CONSTRUCTION PTE. LTD.*') 'ACRA current name kept when the source name differs'
+Assert-True ((@(Get-Evidence $cur 'UEN:T00TEST9Z' | ForEach-Object detail) -join '|') -like '*fact Current company name: NEW NAME CONSTRUCTION PTE. LTD.*') 'ACRA current name kept when the source name differs'
 # A refresh runs only when due: the last completed refresh decides.
 $done = Join-Path $lane 'raw/last-refresh.txt'
 Assert-True (Test-Path $done) 'a refresh creates its date record'

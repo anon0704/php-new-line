@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: build-review-batch
+expected_outcome: |
+  In a chain run asked to build the review batch, outreach-send writes the outbox files, saves an email draft for each email, reads the portal questions without answering and writes proposed answers to portal-answers.md, returns the items with versions, draft ids and route labels, and queues and sends nothing.

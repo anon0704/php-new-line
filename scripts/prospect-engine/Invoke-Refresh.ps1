@@ -102,7 +102,7 @@ foreach ($e in $evidence) {
     if ($isNew) {
         # ACRA's current name is kept when the source names the company differently.
         $acraName = if ($uen) { $acra.ByUen[$uen] } else { '' }
-        $detail = if ($acraName -and (ConvertTo-CleanName $acraName) -ne (ConvertTo-CleanName $e.name)) { (@($e.detail) + "current name $acraName" | Where-Object { $_ }) -join '; ' } else { $e.detail }
+        $detail = if ($acraName -and (ConvertTo-CleanName $acraName) -ne (ConvertTo-CleanName $e.name)) { (@($e.detail) + "fact Current company name: $acraName" | Where-Object { $_ }) -join '; ' } else { $e.detail }
         Add-Evidence $LaneDir ([pscustomobject]@{ key = $key; record_id = $e.record_id; source = $e.source; captured = $e.captured; grade = $e.grade; detail = $detail; licence = $e.licence })
         $seenIds[$e.record_id] = $true
         $current = Get-Company $LaneDir $key

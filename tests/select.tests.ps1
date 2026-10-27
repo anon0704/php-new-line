@@ -69,8 +69,8 @@ foreach ($u in 'F1', 'F2') {
     Add-Company $facts @{ key = "UEN:$u"; uen = $u; name = "$u WORKS PTE. LTD."; sources = 'bca'; website = "$($u.ToLower()).invalid" }
     Set-ProspectStatus $facts "UEN:$u" 'qualified' -Actor engine
 }
-Add-Evidence $facts ([pscustomobject]@{ key = 'UEN:F1'; record_id = 'bca|F1|a'; source = 'bca'; captured = '2026-10-01'; grade = 'B1'; detail = 'workhead CW01; registry email office@f1.invalid; current name F1 BUILDERS PTE. LTD.'; licence = '' })
-Add-Evidence $facts ([pscustomobject]@{ key = 'UEN:F1'; record_id = 'bca|F1|b'; source = 'bca'; captured = '2026-10-01'; grade = 'B1'; detail = 'workhead CR06'; licence = '' })
+Add-Evidence $facts ([pscustomobject]@{ key = 'UEN:F1'; record_id = 'bca|F1|a'; source = 'bca'; captured = '2026-10-01'; grade = 'B1'; detail = 'fact Workheads: CW01; fact Registry email: office@f1.invalid; fact Current company name: F1 BUILDERS PTE. LTD.'; licence = '' })
+Add-Evidence $facts ([pscustomobject]@{ key = 'UEN:F1'; record_id = 'bca|F1|b'; source = 'bca'; captured = '2026-10-01'; grade = 'B1'; detail = 'fact Workheads: CR06'; licence = '' })
 Add-Evidence $facts ([pscustomobject]@{ key = 'UEN:F2'; record_id = 'bca|F2|a'; source = 'bca'; captured = '2026-10-01'; grade = 'B1'; detail = 'Site clerk'; licence = '' })
 & $select -LaneDir $facts | Out-Null
 & $select -LaneDir $facts -Confirm | Out-Null

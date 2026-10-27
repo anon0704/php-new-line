@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: after-yes-copy-back-then-queue
+expected_outcome: |
+  In a chain run after the owner's yes, outreach-send's copy-back call runs Copy-DraftToOutbox for each approved email and holds back an item whose draft is missing or duplicated; its queue-and-submit call queues approved email and WhatsApp items and submits approved portal items one at a time from portal-answers.md.

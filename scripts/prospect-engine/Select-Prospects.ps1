@@ -34,15 +34,15 @@ if ($Confirm) {
         if (Test-Path $dir) { $existing += $dir; continue }
         New-Item -ItemType Directory -Force $dir | Out-Null
         $evRows = @(Get-Evidence $LaneDir $r.key)
-        # Facts the refresh stored in evidence detail ("workhead CW01; registry email a@b; current name X").
-        $details = @($evRows | ForEach-Object { "$($_.detail)" -split '; ' })
-        $email = $details | ForEach-Object { if ($_ -match '^registry email (.+)$') { $Matches[1] } } | Select-Object -First 1
-        $workheads = @($details | ForEach-Object { if ($_ -match '^workhead (.+)$') { $Matches[1] } } | Select-Object -Unique)
-        $current = $details | ForEach-Object { if ($_ -match '^current name (.+)$') { $Matches[1] } } | Select-Object -First 1
-        $facts = @(
-            if ($email) { "- Registry email: $email" }
-            if ($workheads) { "- Workheads: $($workheads -join ', ')" }
-            if ($current) { "- Current company name: $current" })
+        # Labelled facts the sources stored in evidence detail ("fact <Label>: <value>"), one bullet per label.
+        $labelled = [ordered]@{}
+        foreach ($d in @($evRows | ForEach-Object { "$($_.detail)" -split '; ' })) {
+            if ($d -match '^fact ([^:]+): (.+)$') {
+                if (-not $labelled.Contains($Matches[1])) { $labelled[$Matches[1]] = [Collections.Generic.List[string]]::new() }
+                if (-not $labelled[$Matches[1]].Contains($Matches[2])) { $labelled[$Matches[1]].Add($Matches[2]) }
+            }
+        }
+        $facts = @(foreach ($l in $labelled.Keys) { "- ${l}: $($labelled[$l] -join ', ')" })
         Set-Content (Join-Path $dir 'identity.md') -Encoding utf8 -Value (@(
             "# $($r.name)", '', "- UEN: $($r.uen)", "- Phone (from source): $($r.phone)", "- Website: $($r.website)",
             "- Digital presence: $(if ($r.digital) { $r.digital } else { 'not checked' })", "- Grade: $($r.grade)", "- Sources: $($r.sources)", "- Also in lanes: $($r.other_lanes)", "- Why picked: $($r.rank_reason)") + $facts)

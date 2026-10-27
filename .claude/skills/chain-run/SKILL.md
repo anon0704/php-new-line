@@ -17,7 +17,7 @@ Work in the lane folder, `<WORKSPACE_DIR>/lanes/<lane>/`, resolving every worksp
 ## Rules
 
 - Move each prospect from its status in `prospects.csv`. A re-run continues from there; never repeat a finished stage.
-- Only this session writes CSVs, one at a time, after a subagent returns. Subagents never write the register, rotation, telemetry, approval or queue files.
+- Only this session writes CSVs, one at a time, after a subagent returns. Subagents never write the register, rotation, telemetry or approval files; outreach-send writes the queue and send logs through its scripts.
 - Every stage subagent: `model: sonnet`, `effort: medium`, set explicitly. Tell it to follow its skill in full and that this is a chain run, and pass the context block (lane, rules sections read, sender settings checked, rotation row).
 - No stop before the owner's check. A prospect that cannot finish is reported with its reason; the rest carry on.
 - The owner's "yes" covers the items in the summary and nothing else. Never approve, queue or submit an item that is not in it.
@@ -32,7 +32,7 @@ Work in the lane folder, `<WORKSPACE_DIR>/lanes/<lane>/`, resolving every worksp
 4. Load the modules:
 
 ```
-Import-Module ./scripts/chain/Chain.psm1, ./scripts/prospect-engine/Register.psm1, ./scripts/outreach-send/Send-Email.psm1, ./scripts/outreach-send/SendQueue.psm1
+Import-Module ./scripts/chain/Chain.psm1, ./scripts/prospect-engine/Register.psm1
 ```
 
 5. Set the run id to the start time, `YYYY-MM-DD-HHMM`. **Read `references/telemetry.md`** for the columns.
@@ -52,29 +52,22 @@ For each prospect in the batch, one at a time, `Get-RotationRow -LaneDir <lane> 
 For each prospect, from its `NextStage`:
 
 1. `contact-discovery` (status `selected`). When it returns with `contacts.md` written, `Set-ProspectStatus <lane> <key> contacts-found -Actor agent`.
-2. `collateral-prep` (status `contacts-found`). When it returns with the pack complete, `Set-ProspectStatus <lane> <key> pack-ready -Actor agent`.
+2. `collateral-prep` (status `contacts-found`). When it returns, check the prospect's status is `pack-ready`; if not, the stage failed.
 
 Prospects may run in parallel, one subagent each. After each subagent returns, `Add-ChainTelemetry` for that stage and prospect from what it reports (minutes, tokens, sub-skills that ran, result). A stage that fails: record the result, leave the status, report the prospect in the summary.
 
 ### 4. Build the review batch
 
-For every prospect at `pack-ready`, first write its email and WhatsApp outbox files, following outreach-send's "Send a prospect's pack" step 1 but not queuing. The outbox files and `portal-answers.md` are the items; approvals are recorded against them.
+Dispatch outreach-send (`model: sonnet`, `effort: medium`, told to follow its skill in full, that this is a chain run, and the context block) for the job "build review batch" on every prospect at `pack-ready`. It writes the outbox files, saves the email drafts, writes `portal-answers.md` and returns the items.
 
-- **Email:** each `outbox/email*.txt` becomes a mailbox draft with `Save-EmailDraft -OutboxPath <file>`. Keep the id it returns, with its file.
-- **WhatsApp:** list each `outbox/whatsapp*.txt`.
-- **Portal:** one posting at a time, open it, read the screening questions without answering, write the proposed answers to `prospects/<folder>/portal-answers.md`, close it. Needs bypass mode. A guard refusal stops that item; report it.
-
-Then write one summary: for each item, the prospect, channel, file and version (`Get-FileHash` first 12 characters), and the route label. Label an email address that is only inferred, or a role inbox, as `inferred` or `role inbox`. Say where the drafts are. Ask: "Say yes, or yes except <items>." **Stop and wait.** This is the only stop.
+Then write one summary: for each item, the prospect, channel, file, version and route label as returned. Say where the drafts are. Ask: "Say yes, or yes except <items>." **Stop and wait.** This is the only stop.
 
 ### 5. On the owner's answer
 
-For each approved item, in order:
-
-1. **Email:** `Copy-DraftToOutbox -OutboxPath <file> -Id <id>`. A missing or duplicate draft throws; hold that item back, report it, and go on.
-2. `Add-Approval -LaneDir <lane> -ItemPath <file> -Decision approved` (use `rejected` for a named exception). Do this after the copy-back so the version is the one that goes.
+1. Dispatch outreach-send (same settings) for "after yes", call 1, *copy back*, on the approved email items. Hold back any item it reports as failed.
+2. For each approved item not held back: `Add-Approval -LaneDir <lane> -ItemPath <file> -Decision approved` (use `rejected` for a named exception).
 3. When every item of a prospect is approved, `Set-ProspectStatus <lane> <key> approved -Actor agent`. A prospect with a held-back or excepted item stays `pack-ready`.
-4. Queue approved email and WhatsApp outbox files with outreach-send's `Add-ToSendQueue`. The sender's cap and order decide when each goes.
-5. Hand approved portal items to outreach-send in a chain run, which fills each posting from `portal-answers.md`. Submit one at a time.
+4. Dispatch outreach-send for "after yes", call 2, *queue and submit*, on the approved items. The sender's cap and order decide when each goes.
 
 ### 6. Return
 
