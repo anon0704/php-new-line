@@ -73,7 +73,7 @@ Packs carry one WhatsApp to one number, even when research finds several. Only t
 
 ### Sequencing
 
-U1, U2 and U3 land in one PR. U4 starts after that merge in the outreach-send session. U5 step 1 runs after that merge; U5 step 2 waits for U4 to merge, so today's sender never sees a WhatsApp 2.
+U1, U2 and U3 land in one PR, merged only after U4: today's sender would send a new pack's WhatsApp 2 to WhatsApp 1's number. U5 runs after both merge.
 
 ---
 
@@ -138,7 +138,7 @@ U1, U2 and U3 land in one PR. U4 starts after that merge in the outreach-send se
 
 - **Goal:** WhatsApp 2 reaches its number after the gap, or is cancelled.
 - **Requirements:** R5, R6; KTD4.
-- **Dependencies:** U1–U3 merged; U8 of the email plan, whose Email 2 queue this mirrors.
+- **Dependencies:** the WhatsApp 1 / WhatsApp 2 form on the U1–U3 branch (KTD2); U8 of the email plan, whose Email 2 queue this mirrors.
 - **Files:** owned by the outreach-send session (`.claude/skills/outreach-send/` and its scripts).
 - **Approach:** mirror U8's Email 2 handling for WhatsApp 2, with outbox names that do not collide with Message N files (KTD4).
 - **Test scenarios:**
@@ -153,7 +153,7 @@ U1, U2 and U3 land in one PR. U4 starts after that merge in the outreach-send se
 
 - **Goal:** the two current packs with two usable numbers carry both.
 - **Requirements:** R8.
-- **Dependencies:** U1–U3 merged; step 2 also needs U4 merged.
+- **Dependencies:** U1–U4 merged.
 - **Files:** the two prospect folders in the workspace (`contacts.md`, `text-pack.md`, `workings.md`).
 - **Approach:**
   1. Rebuild each WhatsApp contacts list by R1 and R2 from the existing contacts.md findings.

@@ -44,7 +44,7 @@ Keep these separate, because each answers a different question for a later stage
 A short section, separate from collateral completion. Record only the checks that apply to the intended route, with actual status and a basis for any not-applicable conclusion. One channel's missing contact is not a blocker for another.
 
 - **Email:** intended mailbox/recipient, and the sender and platform requirements for the actual send.
-- **Calls/WhatsApp:** the WhatsApp contacts list, permission and platform requirements, and the sales plan's Outreach compliance.
+- **Calls/WhatsApp:** a suitable business phone route and the WhatsApp contacts list, permission and platform requirements, and the sales plan's Outreach compliance.
 - **LinkedIn:** an identified suitable recipient and account/platform requirements.
 - **Booking:** the decision-maker and PHP-attendance terms in the sales plan's Engagement and contractual measures section. There is no blanket audit-client screening step; audit-client boundaries are in business-model.md.
 
