@@ -343,8 +343,8 @@ function Invoke-DueSends {
         [scriptblock]$EmailCaller, [scriptblock]$WhatsAppCaller
     )
     Import-Module (Join-Path $PSScriptRoot 'MorningReport.psm1')   # here, not at load: it imports this module
-    Set-LastRun -WorkspaceDir $WorkspaceDir -Now $Now
     if (Test-Path -LiteralPath (Join-Path $WorkspaceDir 'send-stop')) { return 'stopped: send-stop file is present' }
+    Set-LastRun -WorkspaceDir $WorkspaceDir -Now $Now
     # Re-plan once a day, before the first send of the day.
     $marker = Join-Path $WorkspaceDir 'send-plan.day'; $today = $Now.ToString('yyyy-MM-dd')
     if (-not (Test-Path -LiteralPath $marker) -or (Get-Content -LiteralPath $marker -Raw).Trim() -ne $today) {

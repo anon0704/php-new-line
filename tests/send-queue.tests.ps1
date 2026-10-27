@@ -489,4 +489,10 @@ Assert-True ($null -ne (Read-SendQueue $dl.Lane | Where-Object channel -EQ 'port
 Assert-True (-not (Read-SendLog $dl.Lane 'portal')) 'Invoke-DueSends sends no portal item'
 Assert-True (Test-Path (Join-Path $wsD 'last-run')) 'Invoke-DueSends writes last-run'
 
+# A stopped sender does not stamp last-run
+$wsS = New-TestLane
+Set-Content (Join-Path $wsS 'send-stop') ''
+Invoke-DueSends $wsS -Now $planNow | Out-Null
+Assert-True (-not (Test-Path (Join-Path $wsS 'last-run'))) 'a stopped sender does not write last-run'
+
 Complete-Test
