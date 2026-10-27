@@ -1,11 +1,11 @@
 ---
 name: collateral-prep
-description: Independently find and verify one prospect from a lane's lead source, research it, build its selling case, and produce its complete, reviewed first-contact collateral pack (the items the lane selects plus a standalone image), then check the pack complete (component 1, version 3). Use whenever the user asks to prepare, build or check a prospect pack, make outreach collateral, write a selling case, or "run collateral" for a lane, even if they name no prospect. Do not use for researching a supplied company's contacts only (use contact-discovery), or for sending, calling, submitting or otherwise contacting anyone.
+description: Start from one prospect the prospect engine picked, research it, build its selling case, and produce its complete, reviewed first-contact collateral pack (the items the lane selects plus a standalone image), then check the pack complete (component 1, version 3). Use whenever the user asks to prepare, build or check a prospect pack, make outreach collateral, write a selling case, or "run collateral" for a lane, even if they name no prospect. Do not use for researching a supplied company's contacts only (use contact-discovery), or for sending, calling, submitting or otherwise contacting anyone.
 ---
 
 # Prospect research and first-contact collateral production
 
-Independently identify one suitable prospect and produce its complete, reviewed first-contact collateral pack, carrying the work through the standing owner-review points. The endpoint is collateral ready for the user's assessment.
+Start from one prospect the prospect engine picked and produce its complete, reviewed first-contact collateral pack, carrying the work through the standing owner-review points. The endpoint is collateral ready for the user's assessment.
 
 Never send, submit, call or otherwise contact the prospect: nothing goes out without a named human approval for that action.
 
@@ -31,7 +31,7 @@ These sources own their subjects; this skill supplies the task sequence, not a s
 
 Before substantive work, identify the host's native usage telemetry. Every run is measured so feedback can improve the engine between runs, but measurement never blocks production. Read `references/measurement.md` now for the fields and how runs are interpreted. Write the start time into the prospect's workings.md, a clock stamp at the start of each numbered step, and the end time after step 8, because times reconstructed afterwards are guesses.
 
-### 2. Identify and verify one prospect
+### 2. Confirm the prospect
 
 - Start from a prospect folder the prospect engine created for a kept pick (`identity.md`, `evidence.md`); the engine has already identified, deduplicated and ranked it. If none is supplied, ask for one or point the user to the prospect-engine skill; do not search for prospects here.
 - Confirm the identity against the folder's evidence and record the lead source, dates and selection reason from it.
