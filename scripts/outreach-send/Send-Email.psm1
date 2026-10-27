@@ -179,7 +179,6 @@ function Invoke-ImapConversation {
     # Bytes map one to one onto characters (Latin-1), so a literal's {N} stays an exact byte count.
     param([Parameter(Mandatory)][scriptblock]$Script)
     $imapHost = Get-OptionalSetting SENDER_IMAP_HOST (Get-SendSetting SENDER_SMTP_HOST)
-    $quote = { param($s) '"' + ($s -replace '(["\\])', '\$1') + '"' }
     $tcp = [Net.Sockets.TcpClient]::new()
     try {
         if (-not $tcp.ConnectAsync($imapHost, 993).Wait(60000)) { throw "No answer from $imapHost`:993." }
@@ -211,7 +210,7 @@ function Invoke-ImapConversation {
             @{ Lines = $lines.ToArray(); Literal = $lit }
         }
         if ($s.Reader.ReadLine() -notmatch '^\* OK') { throw 'The mail server did not greet.' }
-        & $call "LOGIN $(& $quote (Get-SendSetting SENDER_SMTP_USER)) $(& $quote (Get-SendSetting SENDER_SMTP_PASSWORD))" | Out-Null
+        & $call "LOGIN $(ConvertTo-ImapQuoted (Get-SendSetting SENDER_SMTP_USER)) $(ConvertTo-ImapQuoted (Get-SendSetting SENDER_SMTP_PASSWORD))" | Out-Null
         & $Script $call
         try { $s.Writer.WriteLine('tz LOGOUT') } catch { }
     } finally { $tcp.Dispose() }

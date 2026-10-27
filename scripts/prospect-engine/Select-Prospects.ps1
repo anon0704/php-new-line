@@ -26,10 +26,7 @@ if ($Confirm) {
     foreach ($k in $Skip) { Set-ProspectStatus $LaneDir $k 'qualified' -Actor runner -Reason 'skipped' }
     $made = @(); $existing = @()
     foreach ($r in Read-Register $LaneDir | Where-Object status -EQ 'selected') {
-        # The key makes the folder name unique even when two companies share a name.
-        $namePart = ("$($r.name)".ToLowerInvariant() -replace '\b(pte|ltd|private|limited)\b', '' -replace '[^a-z0-9]+', '-').Trim('-')
-        $keyPart = ($r.key.Substring($r.key.IndexOf(':') + 1).ToLowerInvariant() -replace '[^a-z0-9]+', '-').Trim('-')
-        $slug = if ($r.uen) { "$namePart-$keyPart".Trim('-') } elseif ($namePart) { $namePart } else { $keyPart }
+        $slug = Get-ProspectSlug $r
         $dir = Join-Path $LaneDir "prospects/$slug"
         if (Test-Path $dir) { $existing += $dir; continue }
         New-Item -ItemType Directory -Force $dir | Out-Null

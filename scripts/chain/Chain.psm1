@@ -19,10 +19,8 @@ function Invoke-WithLaneLock([string]$LaneDir, [scriptblock]$Body) {
 }
 
 function Get-ProspectFolder($LaneDir, $Row) {
-    # Same folder name Select-Prospects gives a pick; returned only if it exists.
-    $namePart = ("$($Row.name)".ToLowerInvariant() -replace '\b(pte|ltd|private|limited)\b', '' -replace '[^a-z0-9]+', '-').Trim('-')
-    $keyPart = ($Row.key.Substring($Row.key.IndexOf(':') + 1).ToLowerInvariant() -replace '[^a-z0-9]+', '-').Trim('-')
-    $slug = if ($Row.uen) { "$namePart-$keyPart".Trim('-') } elseif ($namePart) { $namePart } else { $keyPart }
+    # Returned only if the pick's folder exists.
+    $slug = Get-ProspectSlug $Row
     $dir = Join-Path $LaneDir "prospects/$slug"
     if (Test-Path -LiteralPath $dir) { $dir } else { '' }
 }
