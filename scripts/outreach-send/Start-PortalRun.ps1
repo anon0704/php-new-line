@@ -1,4 +1,4 @@
-# Run by the scheduled task hourly, 9:00-21:00: starts a headless Claude Code session that does the outreach-send skill's "portal run".
+# Not registered (owner, 2026-10-28): portal runs happen on request in an app session until hands-off submission is tested. Starts a headless Claude Code session that does the outreach-send skill's "portal run".
 param([string]$WorkspaceDir)
 Import-Module (Join-Path $PSScriptRoot 'SendLog.psm1')
 Import-Module (Join-Path $PSScriptRoot 'MorningReport.psm1')
