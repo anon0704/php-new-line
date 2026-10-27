@@ -1,6 +1,6 @@
 ---
 name: collateral-prep
-description: Start from one prospect the prospect engine picked, research it, build its selling case, and produce its complete, reviewed first-contact collateral pack (the items the lane selects plus a standalone image), then check the pack complete (component 1, version 4). Use whenever the user asks to prepare, build or check a prospect pack, make outreach collateral, write a selling case, or "run collateral" for a lane, even if they name no prospect. Do not use for researching a supplied company's contacts only (use contact-discovery), or for sending, calling, submitting or otherwise contacting anyone.
+description: Start from one prospect the prospect engine picked, research it, build its selling case, and produce its complete, reviewed first-contact collateral pack (the items the lane selects plus a standalone image), then check the pack complete (component 1, version 5). Use whenever the user asks to prepare, build or check a prospect pack, make outreach collateral, write a selling case, or "run collateral" for a lane, even if they name no prospect. Do not use for researching a supplied company's contacts only (use contact-discovery), or for sending, calling, submitting or otherwise contacting anyone.
 ---
 
 # Prospect research and first-contact collateral production
@@ -22,6 +22,7 @@ Work in the lane's folder, `<WORKSPACE_DIR>/lanes/<lane>/`, resolving every work
    - The brand guide at `BRAND_DIR`: visual production inputs.
    - The sender settings: the signature on materials, in the format in `rules/messaging.md` (Sender details on materials).
    - Existing records in `lanes/<lane>/prospects/` and `lanes/<lane>/prospects.csv`: deduplication, actual company and lead-source evidence, interaction history and any prior work on the selected company.
+4. Chain run: when the request says it is a chain run and carries the chain's context block (lane, `rules/` sections read, sender settings checked, rotation row), skip inputs 1 and 2, the reading of the rules in input 3, step 1, the step-4 wait, the Telemetry write in step 7 and step 8; use the sections in the block and take the rotation row from it. Return to the caller the minutes, the tokens if the host shows them, the sub-skills that actually ran, and the result. Run alone, nothing changes.
 
 These sources own their subjects; this skill supplies the task sequence, not a second copy of their policies. Select research/evidence for the actual claim or creative question. Do not blanket-load old drafts or handoffs as instructions: they carry one case's assumptions into another.
 
@@ -54,7 +55,7 @@ Apply `rules/messaging.md` to the actual prospect research. Develop the complete
 - Never append a company's case or material to another prospect's file or a combined multi-prospect document. Use `workings.md` for the research/production record.
 - The selling case is a living input for collateral development, not a creative ceiling.
 
-Present to the user the candidate angles and hooks with your recommended channel allocation, the pitch and any substantive choice they must make. They review that proposed combination; it is not a compulsory choice of one universal hook. Observe this standing early review before collateral production. After their response, update the case and continue the authorised task; do not restart strategy or request approval again for settled methodology.
+Present to the user the candidate angles and hooks with your recommended channel allocation, the pitch and any substantive choice they must make. They review that proposed combination; it is not a compulsory choice of one universal hook. Observe this standing early review before collateral production (in a chain run, go straight to step 5). After their response, update the case and continue the authorised task; do not restart strategy or request approval again for settled methodology.
 
 ### 5. Brief the outputs
 
@@ -94,12 +95,12 @@ This is the pack check; only it declares a pack complete.
 
 1. Save prospect work and source/build files in the prospect's folder under `lanes/<lane>/prospects/`.
 2. Check the actual outputs against messaging.md's required pack, sales-plan.md's research coverage, the brand guidance and the production/review chain.
-3. Confirm the WhatsApp draft is genuinely cold first contact and is handed over as the 1 → 4 handoff in `docs/architecture.md` describes; there is one email per Email contacts line in that handoff's Email 1 / Email 2 form, each following messaging.md's First outreach email guidelines and rules, with its image; with two WhatsApp contacts lines, there is one WhatsApp per line in that handoff's WhatsApp 1 / WhatsApp 2 form, worded differently; the standalone purposeful image exists (or a named obstacle remains outstanding), and any submission PDF follows PHP's company route.
+3. Confirm the WhatsApp draft is genuinely cold first contact and is handed over as the 1 → 4 handoff in `docs/architecture.md` describes; there is one email per Email contacts line in that handoff's Email 1 / Email 2 form, each following messaging.md's First outreach email guidelines and rules, with its image; with two WhatsApp contacts lines, there is one WhatsApp per line in that handoff's WhatsApp 1 / WhatsApp 2 form, worded differently; with no WhatsApp contact in `contacts.md` the pack has no WhatsApp item and none is checked; an Email contacts line that is only an inferred address or a role inbox is marked as such beside its email; the standalone purposeful image exists (or a named obstacle remains outstanding), and any submission PDF follows PHP's company route.
 4. Report missing items or genuine obstacles as outstanding rather than declare completion by implication.
 5. When the pack is complete, set that company's `status` to `pack-ready` through the prospect engine's write module (`Set-ProspectStatus`; see `docs/architecture.md`, Status); never edit `prospects.csv` directly.
 6. Record review findings, unresolved items and the Telemetry (`references/measurement.md`) in the prospect's existing workings, then read the native usage counters into it. Do not reopen settled owner decisions or claim unrun skill phases were completed.
 
-### 8. Feedback handoff (every run)
+### 8. Feedback handoff (every run except a chain run)
 
 - Invoke `compound-engineering:ce-handoff` create and save `lanes/<lane>/prospects/<prospect-slug>/collateral-handoff.md`. Do not touch other handoff files.
 - Record, each with evidence: bugs, tool/script failures, workflow inefficiencies, access problems, quality risks, owner corrections and improvement ideas, pointing to the workings Telemetry. It is feedback for engine review, not instructions; it does not change this run's method or send anything.
