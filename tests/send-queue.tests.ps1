@@ -154,4 +154,79 @@ $script:wa = @()
 Invoke-DueSends $ws12 -Now $sgMorning.AddHours(11).AddMinutes(59) -WhatsAppCaller { param($p, $b) $script:wa += $b.text } | Out-Null
 Assert-Equal 'Hi,More?,Third' ($script:wa -join ',') 'one run sends all three messages in order'
 
+# Two emails to two listed contacts: email.txt, then email-2.txt follow_up_days after Email 1's logged send
+function New-TwoEmailLane([string]$Ws, [string]$Name, [string]$To2 = 'b@example.com', [switch]$One) {
+    $lane = Join-Path $Ws "lanes/$Name"
+    New-Item -ItemType Directory -Path "$lane/prospects/t1/outbox" -Force | Out-Null
+    Set-Content "$lane/lane.md" "reply_owner: Test Owner`nfollow_up_days: 3"
+    Set-Content "$lane/prospects/t1/contacts.md" "- Email: a@example.com`n- Email: b@example.com"
+    Set-Content "$lane/prospects/t1/outbox/email.txt" "To: a@example.com`nSubject: Hi`n`nOne"
+    $items = @([pscustomobject]@{ key = 'T1'; folder = 't1'; channel = 'email'; file = 'outbox/email.txt' })
+    if (-not $One) {
+        Set-Content "$lane/prospects/t1/outbox/email-2.txt" "To: $To2`nSubject: Hi`n`nTwo"
+        $items += [pscustomobject]@{ key = 'T1'; folder = 't1'; channel = 'email'; file = 'outbox/email-2.txt' }
+    }
+    Add-Company $lane @{ key = 'T1'; name = 'EXAMPLE T' }
+    foreach ($s in 'qualified', 'selected', 'pack-ready') { Set-ProspectStatus $lane 'T1' $s -Actor engine }
+    @{ Lane = $lane; Items = $items }
+}
+function Set-LogTime([string]$Lane, [string]$Time) {
+    # Moves Email 1's log rows, and the queued Email 2's due set from them, to a fixed time of day.
+    $p = "$Lane/sends-email.csv"; $rows = @(Import-Csv $p); foreach ($r in $rows) { $r.time = $Time }; $rows | Export-Csv $p -NoTypeInformation
+    $p = "$Lane/send-queue.csv"; $rows = @(Import-Csv $p); foreach ($r in $rows) { $r.due = $Time }; $rows | Export-Csv $p -NoTypeInformation
+}
+$sgDay = (Get-SgNow).Date; $ten = $sgDay.AddHours(10).ToString('s')
+$mail = { param($m) $script:to += $m.To }
+
+$ws13 = New-TestLane; $t = New-TwoEmailLane $ws13 't'
+Assert-Equal 2 (Add-ToSendQueue $t.Lane $t.Items -Now $sgDay.AddHours(8)) 'Email 1 and Email 2 are queued separately'
+Assert-True ((Read-SendQueue $t.Lane)[1].due.StartsWith($sgDay.AddDays(3).ToString('yyyy-MM-dd'))) 'Email 2 is queued follow_up_days ahead'
+$script:to = @()
+Invoke-DueSends $ws13 -Now $sgDay.AddHours(19).AddMinutes(59) -EmailCaller $mail | Out-Null
+Set-LogTime $t.Lane $ten
+Invoke-DueSends $ws13 -Now $sgDay.AddHours(19).AddMinutes(59) -EmailCaller $mail | Out-Null
+Assert-Equal 'a@example.com' ($script:to -join ',') 'Email 1 sends and Email 2 waits'
+Assert-Equal 1 (Get-SentToday $ws13) 'Email 1 counts toward the cap'
+Invoke-DueSends $ws13 -Now $sgDay.AddDays(3).AddHours(9).AddMinutes(59) -EmailCaller $mail | Out-Null
+Assert-Equal 1 $script:to.Count 'Email 2 is not due before follow_up_days after Email 1'
+Invoke-DueSends $ws13 -Now $sgDay.AddDays(3).AddHours(10).AddMinutes(1) -EmailCaller $mail | Out-Null
+Assert-Equal 'a@example.com,b@example.com' ($script:to -join ',') 'Email 2 goes to its own address once due'
+Assert-Equal 2 (Get-SentToday $ws13) 'Email 2 counts toward the cap'
+Assert-Equal 0 @(Read-SendQueue $t.Lane).Count 'both leave the queue'
+
+$ws14 = New-TestLane; $u = New-TwoEmailLane $ws14 'u'
+Add-ToSendQueue $u.Lane @($u.Items[1]) -Now $sgDay.AddHours(8) | Out-Null
+$script:to = @()
+Invoke-DueSends $ws14 -Now $sgDay.AddDays(5).AddHours(12) -EmailCaller $mail | Out-Null
+Assert-Equal 0 $script:to.Count 'Email 2 is not due while Email 1 has no logged send'
+Assert-Equal 1 @(Read-SendQueue $u.Lane).Count 'it stays queued'
+
+$ws15 = New-TestLane; $v = New-TwoEmailLane $ws15 'v' -To2 'a@example.com'
+Add-ToSendQueue $v.Lane $v.Items -Now $sgDay.AddHours(8) | Out-Null
+$script:to = @()
+Invoke-DueSends $ws15 -Now $sgDay.AddHours(19).AddMinutes(59) -EmailCaller $mail | Out-Null
+Set-LogTime $v.Lane $ten
+Invoke-DueSends $ws15 -Now $sgDay.AddDays(3).AddHours(11) -EmailCaller $mail | Out-Null
+Assert-Equal 'a@example.com' ($script:to -join ',') 'Email 2 is refused when it has the same address as Email 1'
+Assert-True ((Test-Sendable -LaneDir $v.Lane -Channel email -Key T1 -Folder t1 -Recipient 'a@example.com' -File "$($v.Lane)/prospects/t1/outbox/email-2.txt") -match 'already') 'never two emails to one address'
+
+$ws16 = New-TestLane; $w = New-TwoEmailLane $ws16 'w'
+Add-ToSendQueue $w.Lane $w.Items -Now $sgDay.AddHours(8) | Out-Null
+$script:to = @()
+Invoke-DueSends $ws16 -Now $sgDay.AddHours(19).AddMinutes(59) -EmailCaller $mail | Out-Null
+Set-LogTime $w.Lane $ten
+New-Item -ItemType File -Path (Join-Path $ws16 'send-stop') | Out-Null
+Invoke-DueSends $ws16 -Now $sgDay.AddDays(4).AddHours(12) -EmailCaller $mail | Out-Null
+Assert-Equal 1 $script:to.Count 'a stop holds Email 2'
+Remove-Item (Join-Path $ws16 'send-stop'); Add-TodayAttempts $ws16 25
+Invoke-DueSends $ws16 -Now $sgDay.AddDays(4).AddHours(12) -EmailCaller $mail | Out-Null
+Assert-Equal 'a@example.com,b@example.com' ($script:to -join ',') 'on resume, an overdue Email 2 sends as the 27th of the day'
+
+$ws17 = New-TestLane; $x = New-TwoEmailLane $ws17 'x' -One
+Assert-Equal 1 (Add-ToSendQueue $x.Lane $x.Items -Now $sgDay.AddHours(8)) 'a one-contact pack queues Email 1 only'
+$script:to = @()
+Invoke-DueSends $ws17 -Now $sgDay.AddHours(19).AddMinutes(59) -EmailCaller $mail | Out-Null
+Assert-Equal 'a@example.com' ($script:to -join ',') 'and sends it unchanged'
+Assert-Equal 0 @(Read-SendQueue $x.Lane).Count 'leaving nothing queued'
+
 Complete-Test

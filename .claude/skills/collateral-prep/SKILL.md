@@ -7,7 +7,7 @@ description: Start from one prospect the prospect engine picked, research it, bu
 
 Start from one prospect the prospect engine picked and produce its complete, reviewed first-contact collateral pack, carrying the work through the standing owner-review points. The endpoint is collateral ready for the user's assessment.
 
-Never send, submit, call or otherwise contact the prospect: nothing goes out without a named human approval for that action.
+Never send, submit, call or otherwise contact the prospect: sending is outreach-send's job.
 
 Work in the lane's folder, `<WORKSPACE_DIR>/lanes/<lane>/`, resolving every workspace path from `WORKSPACE_DIR` (see `CLAUDE.md`). The lane's `lane.md` gives its settings and its Lane rules (need and angle, first-contact pack, research signals, segment hypothesis, however that lane sets them out).
 
