@@ -95,7 +95,7 @@ function Add-ToSendQueue {
         [Parameter(Mandatory)][string]$LaneDir, [Parameter(Mandatory)][object[]]$Items,
         [datetime]$Now = (Get-SgNow)
     )
-    foreach ($i in $Items) { if ($i.channel -notin @('email', 'whatsapp')) { throw "Only email and WhatsApp are queued; $($i.channel) is sent in the session." } }
+    foreach ($i in $Items) { if ($i.channel -notin @('email', 'whatsapp', 'portal')) { throw "Only email, WhatsApp and portal are queued; $($i.channel) is sent in the session." } }
     $ws = Split-Path (Split-Path $LaneDir -Parent) -Parent
     Invoke-WithQueueLock $ws {
         $queue = [Collections.Generic.List[object]]::new(); foreach ($q in Read-SendQueue $LaneDir) { $queue.Add($q) }
@@ -106,10 +106,131 @@ function Add-ToSendQueue {
         }
         foreach ($i in @($new)) {
             $day = if (Get-FirstFile $i.file) { $Now.Date.AddDays([int](Get-FollowUpDays $LaneDir)) } else { $Now.Date }
-            $queue.Add([pscustomobject]@{ key = $i.key; folder = $i.folder; channel = $i.channel; file = $i.file; due = $day.AddHours($script:StartHour).ToString('s'); note = '' })
+            # A portal row has no due until the planner gives a portal-only company a day.
+            $due = if ($i.channel -eq 'portal') { '' } else { $day.AddHours($script:StartHour).ToString('s') }
+            $queue.Add([pscustomobject]@{ key = $i.key; folder = $i.folder; channel = $i.channel; file = $i.file; due = $due; note = '' })
         }
         if (@($new).Count) { Write-SendQueue $LaneDir $queue; Update-SendPlan -WorkspaceDir $ws -Now $Now }
         @($new).Count
+    }
+}
+
+function Test-PortalOnly([string]$LaneDir, [string]$Key, $Rows) {
+    # A company with no queued or logged email or WhatsApp: its portal application takes a first-contact slot itself.
+    if (@($Rows | Where-Object { $_.key -eq $Key -and $_.channel -in 'email', 'whatsapp' }).Count) { return $false }
+    foreach ($ch in 'email', 'whatsapp') { if (@(Read-SendLog $LaneDir $ch | Where-Object key -EQ $Key).Count) { return $false } }
+    $true
+}
+
+function Get-SentFollowUpsToday([string]$WorkspaceDir) {
+    $sgToday = (Get-SgNow).ToString('yyyy-MM-dd'); $n = 0
+    foreach ($lane in Get-ChildItem -LiteralPath (Join-Path $WorkspaceDir 'lanes') -Directory -ErrorAction SilentlyContinue) {
+        foreach ($ch in 'email', 'whatsapp') {
+            $n += @(Read-SendLog $lane.FullName $ch | Where-Object { $_.result -eq 'attempting' -and $_.time.StartsWith($sgToday) -and "$($_.file)" -match '(^|[\\/])(email-\d+|whatsapp2(-\d+)?)\.txt$' }).Count
+        }
+    }
+    $n
+}
+
+function Get-RowId([string]$LaneDir, $Row) { "$LaneDir|$($Row.key)|$($Row.channel)|$($Row.file)" }
+
+function Get-DayLoad {
+    # Places and follow-ups already taken on a day: pinned rows due then, plus what went today when the day is today.
+    param([string]$WorkspaceDir, [datetime]$Day, [datetime]$Now, [string[]]$Exclude = @())
+    $w = 0; $fu = 0; $today = $Now.Date; $Day = $Day.Date
+    foreach ($lane in Get-ChildItem -LiteralPath (Join-Path $WorkspaceDir 'lanes') -Directory -ErrorAction SilentlyContinue) {
+        $rows = @(Read-SendQueue $lane.FullName)
+        foreach ($r in $rows) {
+            if ($r.note -ne 'pinned' -or -not $r.due -or $Exclude -contains (Get-RowId $lane.FullName $r) -or (Test-InLog $lane.FullName $r)) { continue }
+            if ($r.channel -eq 'portal' -and -not (Test-PortalOnly $lane.FullName $r.key $rows)) { continue }
+            $d = [datetime]::new([Math]::Max(([datetime]$r.due).Date.Ticks, $today.Ticks))
+            if ($d -ne $Day) { continue }
+            $rw = Get-RowWeight $lane.FullName $r; $w += $rw; if (Get-FirstFile $r.file) { $fu += $rw }
+        }
+    }
+    if ($Day -eq $today) { $w += Get-SentToday $WorkspaceDir; $fu += Get-SentFollowUpsToday $WorkspaceDir }
+    @{ W = $w; Fu = $fu }
+}
+
+function Assert-DayHasRoom([string]$WorkspaceDir, [datetime]$Day, [datetime]$Now, [string[]]$Exclude, [int]$AddW, [int]$AddFu) {
+    $load = Get-DayLoad -WorkspaceDir $WorkspaceDir -Day $Day -Now $Now -Exclude $Exclude
+    $d = $Day.ToString('yyyy-MM-dd')
+    if ($load.W + $AddW -gt $script:DailyCap) { throw "Refused: $d is full ($($load.W) of $script:DailyCap places taken, this item needs $AddW)." }
+    if ($AddFu -and $load.Fu + $AddFu -gt $script:FollowUpCap) { throw "Refused: $d already has $($load.Fu) of $script:FollowUpCap follow-ups, this item needs $AddFu." }
+}
+
+function Find-QueueRow($Rows, $Key, $Channel, $File) { $Rows | Where-Object { $_.key -eq $Key -and $_.channel -eq $Channel -and $_.file -eq $File } | Select-Object -First 1 }
+
+function Move-SendItem {
+    # Moves one queued item to another day and pins it so a re-plan keeps it. Refuses when that day's 27 or 7 follow-ups are taken.
+    param(
+        [Parameter(Mandatory)][string]$LaneDir, [Parameter(Mandatory)][string]$Key, [Parameter(Mandatory)][string]$Channel,
+        [Parameter(Mandatory)][string]$File, [Parameter(Mandatory)][datetime]$To, [datetime]$Now = (Get-SgNow)
+    )
+    $ws = Split-Path (Split-Path $LaneDir -Parent) -Parent
+    Invoke-WithQueueLock $ws {
+        $rows = @(Read-SendQueue $LaneDir)
+        $row = Find-QueueRow $rows $Key $Channel $File
+        if (-not $row) { throw "Refused: $Key $Channel $File is not in the queue." }
+        if (Test-InLog $LaneDir $row) { throw "Refused: $Key $Channel $File has already gone." }
+        if ($Channel -eq 'portal' -and -not (Test-PortalOnly $LaneDir $Key $rows)) { throw "Refused: a portal application follows its company's first email or WhatsApp; it has no day to move." }
+        $day = $To.Date
+        if ($day -lt $Now.Date) { throw "Refused: $($day.ToString('yyyy-MM-dd')) is in the past." }
+        $win = Get-Window $day $Now
+        if ($win[0] -ge $win[1]) { throw "Refused: no sending window is left on $($day.ToString('yyyy-MM-dd'))." }
+        $w = Get-RowWeight $LaneDir $row; $fuW = if (Get-FirstFile $File) { $w } else { 0 }
+        Assert-DayHasRoom $ws $day $Now @(Get-RowId $LaneDir $row) $w $fuW
+        $row.due = (Get-RandomTimes 1 $win[0] $win[1])[0].ToString('s'); $row.note = 'pinned'
+        Write-SendQueue $LaneDir $rows
+        Update-SendPlan -WorkspaceDir $ws -Now $Now
+        "moved: $Key $Channel to $($row.due)"
+    }
+}
+
+function Switch-SendItems {
+    # Swaps the days of two queued items (each: LaneDir, Key, Channel, File) and pins both. Refuses when either day would overflow.
+    param([Parameter(Mandatory)]$First, [Parameter(Mandatory)]$Second, [datetime]$Now = (Get-SgNow))
+    $ws = Split-Path (Split-Path $First.LaneDir -Parent) -Parent
+    if ((Split-Path (Split-Path $Second.LaneDir -Parent) -Parent) -ne $ws) { throw 'Refused: the two items are in different workspaces.' }
+    Invoke-WithQueueLock $ws {
+        $laneRows = @{}; $found = @()
+        foreach ($x in $First, $Second) {
+            if (-not $laneRows.ContainsKey($x.LaneDir)) { $laneRows[$x.LaneDir] = @(Read-SendQueue $x.LaneDir) }
+            $row = Find-QueueRow $laneRows[$x.LaneDir] $x.Key $x.Channel $x.File
+            if (-not $row) { throw "Refused: $($x.Key) $($x.Channel) $($x.File) is not in the queue." }
+            if (Test-InLog $x.LaneDir $row) { throw "Refused: $($x.Key) $($x.Channel) has already gone." }
+            if (-not $row.due -or ($x.Channel -eq 'portal' -and -not (Test-PortalOnly $x.LaneDir $x.Key $laneRows[$x.LaneDir]))) { throw "Refused: $($x.Key) $($x.Channel) has no day to swap." }
+            $found += , @{ Lane = $x.LaneDir; Row = $row; W = (Get-RowWeight $x.LaneDir $row); Fu = [bool](Get-FirstFile $x.File) }
+        }
+        $a = $found[0]; $b = $found[1]
+        if ([object]::ReferenceEquals($a.Row, $b.Row)) { throw 'Refused: that is the same item twice.' }
+        $exclude = @(Get-RowId $a.Lane $a.Row; Get-RowId $b.Lane $b.Row)
+        $dayA = ([datetime]$a.Row.due).Date; $dayB = ([datetime]$b.Row.due).Date
+        if ($dayA -lt $Now.Date) { $dayA = $Now.Date }; if ($dayB -lt $Now.Date) { $dayB = $Now.Date }
+        if ($dayA -ne $dayB) {
+            Assert-DayHasRoom $ws $dayB $Now $exclude $a.W $(if ($a.Fu) { $a.W } else { 0 })
+            Assert-DayHasRoom $ws $dayA $Now $exclude $b.W $(if ($b.Fu) { $b.W } else { 0 })
+        }
+        $dueA = $a.Row.due; $a.Row.due = $b.Row.due; $b.Row.due = $dueA
+        $a.Row.note = 'pinned'; $b.Row.note = 'pinned'
+        foreach ($l in $laneRows.Keys) { Write-SendQueue $l $laneRows[$l] }
+        Update-SendPlan -WorkspaceDir $ws -Now $Now
+        "swapped: $($a.Row.key) $($a.Row.channel) and $($b.Row.key) $($b.Row.channel)"
+    }
+}
+
+function Get-DuePortalItems {
+    # Portal rows the portal runner should submit now, across lanes. With an email or WhatsApp for the company (queued or logged)
+    # the application is due once one of them is logged sent; a portal-only company is due on the day the planner gave it.
+    param([Parameter(Mandatory)][string]$WorkspaceDir, [datetime]$Now = (Get-SgNow))
+    foreach ($lane in Get-ChildItem -LiteralPath (Join-Path $WorkspaceDir 'lanes') -Directory -ErrorAction SilentlyContinue) {
+        $rows = @(Read-SendQueue $lane.FullName)
+        foreach ($r in $rows) {
+            if ($r.channel -ne 'portal' -or (Test-InLog $lane.FullName $r)) { continue }
+            $due = if (Test-PortalOnly $lane.FullName $r.key $rows) { $r.due -and [datetime]$r.due -le $Now }
+            else { [bool](@('email', 'whatsapp' | ForEach-Object { Read-SendLog $lane.FullName $_ } | Where-Object { $_.key -eq $r.key -and $_.result -eq 'sent' }).Count) }
+            if ($due) { [pscustomobject]@{ LaneDir = $lane.FullName; key = $r.key; folder = $r.folder; channel = $r.channel; file = $r.file; due = $r.due } }
+        }
     }
 }
 
@@ -145,9 +266,10 @@ function Update-SendPlan {
             foreach ($r in $rows) {
                 $idx++
                 if (Test-InLog $lane.FullName $r) { continue }
+                if ($r.channel -eq 'portal' -and -not (Test-PortalOnly $lane.FullName $r.key $rows)) { continue }   # follows its company's first send; no day of its own
                 $w = Get-RowWeight $lane.FullName $r
                 $fu = Get-FirstFile $r.file
-                $due = [datetime]$r.due
+                $due = if ($r.due) { [datetime]$r.due } else { $today }
                 if ($r.note -eq 'pinned') {
                     $k = ([datetime]::new([Math]::Max($due.Date.Ticks, $today.Ticks))).ToString('yyyy-MM-dd')
                     $pinW[$k] += $w; if ($fu) { $pinFu[$k] += $w }
@@ -175,12 +297,7 @@ function Update-SendPlan {
             $perLane[$g.Name] = $qq
         }
         $sent = Get-SentToday $WorkspaceDir
-        $sentFu = 0; $sgToday = (Get-SgNow).ToString('yyyy-MM-dd')
-        foreach ($lane in Get-ChildItem -LiteralPath (Join-Path $WorkspaceDir 'lanes') -Directory -ErrorAction SilentlyContinue) {
-            foreach ($ch in 'email', 'whatsapp') {
-                $sentFu += @(Read-SendLog $lane.FullName $ch | Where-Object { $_.result -eq 'attempting' -and $_.time.StartsWith($sgToday) -and "$($_.file)" -match '(^|[\\/])(email-\d+|whatsapp2(-\d+)?)\.txt$' }).Count
-            }
-        }
+        $sentFu = Get-SentFollowUpsToday $WorkspaceDir
         for ($i = 0; $i -lt 366 -and ($fups.Count -or @($perLane.Values | Where-Object Count).Count); $i++) {
             $day = $today.AddDays($i); $k = $day.ToString('yyyy-MM-dd'); $win = Get-Window $day $Now
             $free = $script:DailyCap - [int]$pinW[$k]; $fuFree = $script:FollowUpCap - [int]$pinFu[$k]
@@ -225,6 +342,8 @@ function Invoke-DueSends {
         [Parameter(Mandatory)][string]$WorkspaceDir, [datetime]$Now = (Get-SgNow),
         [scriptblock]$EmailCaller, [scriptblock]$WhatsAppCaller
     )
+    Import-Module (Join-Path $PSScriptRoot 'MorningReport.psm1')   # here, not at load: it imports this module
+    Set-LastRun -WorkspaceDir $WorkspaceDir -Now $Now
     if (Test-Path -LiteralPath (Join-Path $WorkspaceDir 'send-stop')) { return 'stopped: send-stop file is present' }
     # Re-plan once a day, before the first send of the day.
     $marker = Join-Path $WorkspaceDir 'send-plan.day'; $today = $Now.ToString('yyyy-MM-dd')
@@ -247,6 +366,7 @@ function Invoke-LaneDue($WorkspaceDir, $lane, [datetime]$Now, $EmailCaller, $Wha
         $atOnce = (Get-SendSchedule $lane.FullName) -eq 'now'
         $keep = foreach ($q in $queue) {
             if (Test-InLog $lane.FullName $q) { continue }   # already went: drop it from the queue
+            if ($q.channel -eq 'portal') { $q; continue }   # needs Chrome: the portal runner sends it (Get-DuePortalItems)
             $firstFile = Get-FirstFile $q.file
             if ($firstFile) {
                 # Email 2 (WhatsApp 2) is due follow_up_days after Email 1's (WhatsApp 1's) logged send; with no such row it is not due yet.
@@ -280,4 +400,4 @@ function Invoke-LaneDue($WorkspaceDir, $lane, [datetime]$Now, $EmailCaller, $Wha
     }
 }
 
-Export-ModuleMember -Function Read-SendQueue, Add-ToSendQueue, Invoke-DueSends, Update-SendPlan
+Export-ModuleMember -Function Read-SendQueue, Add-ToSendQueue, Invoke-DueSends, Update-SendPlan, Move-SendItem, Switch-SendItems, Get-DuePortalItems
