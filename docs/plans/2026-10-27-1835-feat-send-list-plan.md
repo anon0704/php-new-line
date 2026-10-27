@@ -127,3 +127,44 @@ More prospects become ready than the daily cap allows. The owner has over 20 rea
 - How the engine's rank within a pick batch is recorded so the list can read it (R6). Today `prospects.csv` holds `rank_reason` text, not a number.
 - Where the morning report's "responses" count comes from, since replies are recorded through prospect-engine statuses (R13).
 - How the portal runner is scheduled on this PC, and how it keeps Chrome signed in (R12).
+
+All three are answered in KTD1, KTD5 and KTD6 below.
+
+## Planning Contract
+
+Research: a read of `SendQueue.psm1`, `SendLog.psm1`, `Send-WhatsApp.psm1`, `Register-SendTasks.ps1`, `Select-Prospects.ps1`, `Register.psm1` and the outreach-send skill. The Product Contract above is unchanged.
+
+### Key Technical Decisions
+
+- KTD1. **The pick rank is written at pick time.** `Select-Prospects.ps1` already selects in rank order; it now passes `-Reason "rank <n>"` to the `selected` status change, so `prospect-log.csv` holds each pick's batch date and rank (R6). No new register column.
+- KTD2. **One planner re-plans the whole list.** `Update-SendPlan -WorkspaceDir` recomputes the `due` of every unsent, unpinned queue row across all lanes from today on, by R3–R7 and R11: per day, follow-ups up to 7 (earliest due first), then first contacts shared equally between lanes, each lane in pick-batch then rank order, at random times in the window. `Add-ToSendQueue` calls it after adding; `Invoke-DueSends` calls it once per day before the first send. Rows a person moved are pinned and keep their day.
+- KTD3. **A queue lock, separate from the send lock.** `Invoke-WithQueueLock` opens `send-queue.lock` in the workspace exclusively; every queue write (`Add-ToSendQueue`, `Update-SendPlan`, `Invoke-DueSends`' rewrite, move and swap) runs inside it. It is separate from `send.lock` because `Start-Send` takes that one inside `Invoke-DueSends` (R8).
+- KTD4. **Move and swap pin rows.** `Move-SendItem -Key -Channel -File -To <date>` and `Switch-SendItems` set the row's `note` to `pinned`, re-check the target day's 27 and 7, and refuse with the reason when it is full (R9).
+- KTD5. **Portal items join the queue.** Approved portal items are queued with channel `portal` and no due time until the company's first email or WhatsApp send is logged; then they are due at once (R10). A portal-only company is due on the day the planner gives it, and takes one first-contact slot (R11). `Get-DuePortalItems` lists what the portal runner should submit. The legal 27 still counts only email and WhatsApp.
+- KTD6. **The portal runner is a scheduled headless Claude session.** `Register-SendTasks.ps1` gains an hourly 9:00–21:00 task that runs Claude Code in print mode with the outreach-send skill's "portal run" job: it submits each due portal item one at a time from `portal-answers.md`, through `Start-Send` and `Complete-Send`. The task's permission mode is set by the owner when she runs the registration script; this plan does not set bypass mode for her (R12).
+- KTD7. **The morning report skips the log and cap.** `Send-MorningReport` builds the R13 counts from the send logs and `prospect-log.csv`, and sends one WhatsApp through WAHA to a new `OWNER_MOBILE` setting, outside the send log and cap (R15). `Invoke-DueSends` and the portal runner touch a `last-run` stamp; a stamp older than the day before makes the report say the sender did not run (R14). A new 8:30 task runs it.
+
+### Implementation Units
+
+- U1. **Pick rank recorded.** Files: `scripts/prospect-engine/Select-Prospects.ps1`, `tests/select.tests.ps1`. Tests: three picks log `rank 1`, `rank 2`, `rank 3` on their `selected` rows.
+- U2. **Queue lock and planner.** Files: `scripts/outreach-send/SendQueue.psm1`, `tests/send-queue.tests.ps1`. Tests: AE1 (7 follow-ups, 20 first contacts split 10 and 10, the rest tomorrow); AE2 rank order; a lane with fewer items gives its share to the other; a pinned row keeps its day; queue writes take the lock.
+- U3. **Move and swap.** Files: `SendQueue.psm1`, `tests/send-queue.tests.ps1`. Tests: a move to a full day is refused; a swap pins both; a pinned row survives a re-plan.
+- U4. **Portal items in the queue.** Files: `SendQueue.psm1`, `tests/send-queue.tests.ps1`. Tests: AE3; a portal-only company takes one slot; portal rows never count toward the 27.
+- U5. **Morning report.** Files: `scripts/outreach-send/MorningReport.psm1` (new), `Send-MorningReport.ps1` (new), `Register-SendTasks.ps1`, `Set-SendSettings.ps1`, `Test-SendSetup.ps1`, `docs/setup.md`, `tests/morning-report.tests.ps1` (new). Tests: counts from fixture logs; AE4 "sender did not run"; the report writes no send-log row.
+- U6. **Portal runner and skill.** Files: `Register-SendTasks.ps1`, `.claude/skills/outreach-send/SKILL.md` and evals. Through skill-creator: jobs "show the list" (by day, with backlog end date), "move or swap" (the U3 commands), and "portal run" (KTD6). Evals: show the list, a refused move, a portal run that stops on a CAPTCHA.
+- U7. **Records.** Files: `docs/architecture.md` (send list in component 4's handoffs, the queue lock), `docs/plans/engine-implementation-plan.md` (component 4 row).
+
+Order: U1 and U5 (independent) → U2 → U3 and U4 → U6 → U7. Each unit is its own commit.
+
+## Verification Contract
+
+- `pwsh -NoProfile -File tests/<name>.tests.ps1` for `select`, `send-queue`, `morning-report` and every other suite; then the governance `Invoke-LocalCI.ps1`.
+- skill-creator's full eval workflow for outreach-send: with-skill against the pre-change version, benchmark; one fix round on blockers.
+- Each review round: a lane-content reviewer and an engine-boundary reviewer, plus a correctness reviewer; loop on blockers at most once, then one simplification pass.
+- Not covered: a real WhatsApp report to the owner's phone, and a real scheduled portal run. Both happen when the owner registers the tasks.
+
+## Definition of Done
+
+- U1–U7 merged with green local CI and the cross-model review line in the PR body.
+- `Add-ToSendQueue` on any number of approved items places every one, within the 27 and the 7, in the engine's order.
+- The owner's 8:30 report and the hourly portal runner are ready to register with `Register-SendTasks.ps1`.
