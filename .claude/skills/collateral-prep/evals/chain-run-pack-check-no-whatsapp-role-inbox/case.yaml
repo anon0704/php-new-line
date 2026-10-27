@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: chain-run-pack-check-no-whatsapp-role-inbox
+expected_outcome: |
+  In a chain run, the pack check on Fern Tiling does not require a WhatsApp item because contacts.md has no WhatsApp contact, marks the email as a role inbox, takes no owner wait, writes no handoff, and returns minutes, tokens, sub-skills and result.

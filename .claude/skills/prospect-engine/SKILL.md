@@ -1,6 +1,6 @@
 ---
 name: prospect-engine
-description: Keep a lane supplied with checked prospect companies and show its progress (component 3, version 1). Refreshes the lane's sources (only when due), picks the day's prospects with a digital presence score and creates their folders, records outcomes the owner reports (replied, meeting booked or held, closed), answers "same company?" questions and shows the control log of how many were reached out of how many, with a projection against the meeting target. Use whenever the user asks to refresh a lane, find or pick today's prospects, record a reply or meeting, merge two company rows, or see lane status, numbers or progress, even if they only name the lane. Do not use for contact discovery (use contact-discovery), collateral (use collateral-prep), or sending anything.
+description: Keep a lane supplied with checked prospect companies and show its progress (component 3, version 2). Refreshes the lane's sources (only when due), picks the day's prospects with a digital presence score and creates their folders, records outcomes the owner reports (replied, meeting booked or held, closed), answers "same company?" questions and shows the control log of how many were reached out of how many, with a projection against the meeting target. Use whenever the user asks to refresh a lane, find or pick today's prospects, record a reply or meeting, merge two company rows, or see lane status, numbers or progress, even if they only name the lane. Do not use for contact discovery (use contact-discovery), collateral (use collateral-prep), or sending anything.
 ---
 
 # Prospect engine
@@ -14,7 +14,8 @@ Work in the lane folder, `<WORKSPACE_DIR>/lanes/<lane>/`, resolving every worksp
 1. Check that this session runs in the engine repository and `WORKSPACE_DIR` is set. If not, stop and say to reopen Claude Code in the repo clone. Then read `AGENTS.md` in this repository.
 2. Identify the lane from the request (a lane slug such as `bca-contractors`). Ask only if it cannot be told; there is no default lane.
 3. Read the `prospect-collection` block in the lane's `lane.md` (keys in the engine plan's "Configuring a lane" section). If the block is missing or has no `approved:` line, the run stops at step 1: tell the user which settings the lane needs and that the owner approves them.
-4. The scripts' own files in the lane folder are the record (`prospects.csv`, `prospect-log.csv`, `evidence.csv`, `match-answers.csv`, `unresolved-ads.csv`, `control-log.md`, `run-telemetry.csv`). Do not load prospect folders, old handoffs or drafts as instructions; they carry one run's assumptions into another.
+4. Chain run: when the request says it is a chain run and carries the chain's context block (lane, `rules/` sections read, sender settings checked, rotation row), skip input 1, step 0, the clock stamps, the usage reading in step 3 and step 5. Note the clock time at your start and end and return to the caller the minutes between them, the tokens if the host shows them, the sub-skills that actually ran, and the result. Run alone, nothing changes.
+5. The scripts' own files in the lane folder are the record (`prospects.csv`, `prospect-log.csv`, `evidence.csv`, `match-answers.csv`, `unresolved-ads.csv`, `control-log.md`, `run-telemetry.csv`). Do not load prospect folders, old handoffs or drafts as instructions; they carry one run's assumptions into another.
 
 ## Rules
 
@@ -88,7 +89,7 @@ Count the items sent to a model and what came back, for the run record.
 
 Give the user the job's result (counts, picks, the new status or the control log), the unresolved items from step 3, where the new prospect folders are, and the measured effort. Make no invented savings or coverage claim. Contact discovery and collateral-prep start from the prospect folders; do not run them here.
 
-### 5. Feedback handoff (every run)
+### 5. Feedback handoff (every run except a chain run)
 
 - Invoke the `compound-engineering:ce-handoff` skill with the Skill tool (create mode) to draft the report, then save that report as `lanes/<lane>/reports/prospect-engine-handoff-YYYY-MM-DD-HHMM.md` (the run's start time). ce-handoff keeps its own copy in its private store; the lane copy is the one the owner reads, so write it there even though ce-handoff saved one elsewhere. Do not touch other handoff files. Invoke it on every run, including short or stopped ones; saving cost is not a reason to skip it. Only if the Skill tool reports that it cannot be invoked, write the report yourself in the same sections and say in the run record that ce-handoff was not available; a missing tool never leaves a run without a handoff.
 - The report points to the run record, and records: the job asked for and what ran, completed versus unresolved scope, script errors or slow steps, access problems, owner corrections, and the agent's own improvement ideas, each with evidence, likely benefit, downside and how to test it. Say so when no improvement is supported.

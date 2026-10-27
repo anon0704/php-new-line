@@ -61,5 +61,19 @@ Update-Company $old 'UEN:T1' @{ digital = '2/4: website, LinkedIn' }
 Assert-Equal '2/4: website, LinkedIn' (Get-Company $old 'UEN:T1').digital 'an old register gains the digital column'
 Remove-Item -Recurse -Force $old
 
+# contacts-found sits between selected and pack-ready.
+$cf = New-TestLane
+Add-Company $cf @{ key = 'UEN:T00CF1'; uen = 'T00CF1'; name = 'EXAMPLE CF ONE' }
+Add-Company $cf @{ key = 'UEN:T00CF2'; uen = 'T00CF2'; name = 'EXAMPLE CF TWO' }
+Assert-Throws { Set-ProspectStatus $cf 'UEN:T00CF1' 'contacts-found' -Actor agent } 'found -> contacts-found is refused'
+foreach ($s in 'qualified', 'selected', 'contacts-found', 'pack-ready') { Set-ProspectStatus $cf 'UEN:T00CF1' $s -Actor agent }
+Assert-Equal 'pack-ready' (Get-Company $cf 'UEN:T00CF1').status 'selected -> contacts-found -> pack-ready allowed'
+foreach ($s in 'qualified', 'selected', 'contacts-found') { Set-ProspectStatus $cf 'UEN:T00CF2' $s -Actor agent }
+Assert-Throws { Set-ProspectStatus $cf 'UEN:T00CF2' 'selected' -Actor agent } 'contacts-found -> selected is refused'
+Set-ProspectStatus $cf 'UEN:T00CF2' 'qualified' -Actor runner -Reason 'dropped'
+Assert-Equal 'qualified' (Get-Company $cf 'UEN:T00CF2').status 'contacts-found -> qualified allowed'
+Assert-Equal 'yes' (Get-Company $cf 'UEN:T00CF2').skipped 'a dropped contacts-found pick is marked skipped'
+Remove-Item -Recurse -Force $cf
+
 Remove-Item -Recurse -Force $lane
 Complete-Test

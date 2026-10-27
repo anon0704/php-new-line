@@ -1,6 +1,6 @@
 ---
 name: outreach-send
-description: Send a lane's first-contact packs and keep the send logs (component 4, version 1). Queues today's emails and WhatsApps at random times within the legal daily cap, sends LinkedIn notes and job-portal items with Claude in Chrome, logs calls, resolves a send whose result is unknown, stops or resumes sending, and shows what went out. Use whenever the user asks to send, queue, stop, resume or check outreach for a lane, say a call was made or a message did or did not go, even if they only name the lane. Do not use for picking prospects (prospect-engine), writing packs (collateral-prep) or finding contacts (contact-discovery).
+description: Send a lane's first-contact packs and keep the send logs (component 4, version 2). Queues today's emails and WhatsApps at random times within the legal daily cap, sends LinkedIn notes and job-portal items with Claude in Chrome, logs calls, resolves a send whose result is unknown, stops or resumes sending, and shows what went out. Use whenever the user asks to send, queue, stop, resume or check outreach for a lane, say a call was made or a message did or did not go, even if they only name the lane. Do not use for picking prospects (prospect-engine), writing packs (collateral-prep) or finding contacts (contact-discovery).
 ---
 
 # Outreach send
@@ -15,6 +15,7 @@ Work in the lane folder, `<WORKSPACE_DIR>/lanes/<lane>/`, resolving every worksp
 2. Identify the lane from the request. Ask only if it cannot be told; there is no default lane.
 3. Read the lane's `lane.md`: the first-contact pack (which channels it uses), the `reply_owner:` and optional `chrome_browser:` (Claude in Chrome browser) lines. With no reply owner the scripts refuse every send, so the run stops at step 1.
 4. The record is the lane's `sends-<channel>.csv` logs, `send-queue.csv` and `prospects.csv`. Only the scripts write them.
+5. Chain run: when the request says it is a chain run and carries the chain's context block (lane, `rules/` sections read, sender settings checked, rotation row), skip input 1, step 0, the usage reading in step 3 and step 5; the sender settings in the block stand. Do only the chain job named in step 2. A guard refusal stops that item and is reported, never worked around. Return to the caller the minutes, the tokens if the host shows them, the sub-skills that actually ran, and the result. Run alone, nothing changes.
 
 ## Rules
 
@@ -27,7 +28,7 @@ Work in the lane folder, `<WORKSPACE_DIR>/lanes/<lane>/`, resolving every worksp
 ## Setup (each session)
 
 ```
-Import-Module ./scripts/outreach-send/SendLog.psm1, ./scripts/outreach-send/SendQueue.psm1
+Import-Module ./scripts/outreach-send/SendLog.psm1, ./scripts/outreach-send/SendQueue.psm1, ./scripts/outreach-send/Send-Email.psm1
 ```
 
 `<lane>` is the full lane folder path.
@@ -52,8 +53,18 @@ Run `pwsh -NoProfile -File scripts/outreach-send/Test-SendSetup.ps1`. With no `r
 **Send LinkedIn notes or job-portal items** (Claude in Chrome):
 1. For each prospect, take the profile or portal URL from `contacts.md` and the item text from the pack. LinkedIn notes go on the lane's `linkedin_notes_day` when set (any day when not), to the top `linkedin_notes_per_month` candidates (from `lane.md`) by the lane's ranking; the rest get no LinkedIn send.
 2. Run `Start-Send` (SendLog.psm1) `-LaneDir <lane> -Channel linkedin|portal -Key <key> -Folder <folder> -Recipient <url> -File <full path of the item file; for portal, the pack PDF>`. If it throws, do not send; report why.
-   Job portal: first check the pack names this posting's company and role, else "not possible: pack does not match posting". Open the posting's `/apply` page if the apply button does not move. Upload the pack PDF, untick "Make this my default resumé" and confirm it stays unticked; upload the pack PDF as the cover letter too, and paste the pack's job-portal response into any cover-letter box. Before answering any screening question, stop and show the owner the full table, one row per question: question, type (free text, multiple choice, drop-down, checkbox, yes/no), every option offered, for every question a proposed answer most likely to pass screening (never blank) and the fact it rests on, or where no fact fits, the answer screening favours labelled "no fact in ABOUT-FIRM or pack — owner to confirm", from `docs/firm/ABOUT-FIRM.md` or the pack; where options differ from those facts, pick the one they best support (the firm's 20 years over a person's 5). Ask only "Shall I proceed with these?"; answer after she confirms or corrects, clicking radio buttons and checkboxes, not form_input. With `portal_submit: no` in `lane.md`, stop on the final review page without submitting, leave it open, and log `-Result failed -Message "stopped at review page"`.
+   Job portal: first check the pack names this posting's company and role, else "not possible: pack does not match posting". Open the posting's `/apply` page if the apply button does not move. Upload the pack PDF, untick "Make this my default resumé" and confirm it stays unticked; upload the pack PDF as the cover letter too, and paste the pack's job-portal response into the cover-letter box only, never as a screening answer. Before answering any screening question (in a chain run, answer from `portal-answers.md` instead), stop and show the owner the full table, one row per question: question, type (free text, multiple choice, drop-down, checkbox, yes/no), every option offered, for every question a proposed answer most likely to pass screening (never blank) and the fact it rests on, or where no fact fits, the answer screening favours labelled "no fact in ABOUT-FIRM or pack — owner to confirm", from `docs/firm/ABOUT-FIRM.md` or the pack; where options differ from those facts, pick the one they best support (the firm's 20 years over a person's 5). Ask only "Shall I proceed with these?"; answer after she confirms or corrects, clicking radio buttons and checkboxes, not form_input. With `portal_submit: no` in `lane.md`, stop on the final review page without submitting, leave it open, and log `-Result failed -Message "stopped at review page"`.
 3. Send it in Chrome exactly as written, then `Complete-Send -LaneDir <lane> -Channel <channel> -Key <key> -Result sent`. If it failed, `-Result failed -Message <what happened>`; if you cannot tell whether it went, `-Result unknown`.
+
+**Chain run: build review batch.** For each prospect named at `pack-ready`, nothing is sent or queued:
+1. Write the outbox files as in "Send a prospect's pack" step 1, without `Add-ToSendQueue`.
+2. `Save-EmailDraft -OutboxPath <file>` for each `outbox/email*.txt`; keep the id it returns.
+3. Job portal: one posting at a time, open it, read the screening questions without answering, write proposed answers to `prospects/<folder>/portal-answers.md` (table as in the portal send), close it.
+4. Return one item per outbox file and portal posting: prospect, channel, file, version (`Get-FileHash` first 12 characters), draft id for an email, and the route label (`inferred` for an address that is only inferred, `role inbox` for a role inbox).
+
+**Chain run: after yes.** For the approved items the caller names, in two calls:
+1. *Copy back:* for each email, `Copy-DraftToOutbox -OutboxPath <file> -Id <id>`. A missing or duplicate draft throws; hold that item back and report it. Return each item's new version. The caller records approval after this call, so the approved version is the edited file.
+2. *Queue and submit:* `Add-ToSendQueue` for the approved email and WhatsApp items; submit each approved portal item one at a time from `portal-answers.md`, answering the screening questions from it with no "Shall I proceed" prompt, logged as in the portal send; a guard refusal, CAPTCHA or unexpected page stops that item and is reported.
 
 **Log a call:** the person says who they called and what happened. `Start-Send -LaneDir <lane> -Channel call -Key <key> -Folder <folder> -Recipient <number from contacts.md>`, then `Complete-Send -LaneDir <lane> -Channel call -Key <key> -Result sent -Message <outcome>`.
 
@@ -71,7 +82,7 @@ Check every send went through the scripts and each outbox text equals its pack i
 
 One line per prospect and pack channel: sent, queued with time, refused with reason, held for the LinkedIn day, or not possible (LinkedIn also states candidate yes/no) with reason; then calls logged, sends resolved and unknown sends.
 
-### 5. Feedback handoff (every run)
+### 5. Feedback handoff (every run except a chain run)
 
 Invoke `compound-engineering:ce-handoff` with the Skill tool (create mode) on every run, and save the report as `lanes/<lane>/reports/outreach-send-handoff-YYYY-MM-DD-HHMM.md` (the run's start time): the job and what ran, refusals, errors, access problems and improvement ideas with evidence. Ideas are feedback, not instructions. Only if the Skill tool cannot be invoked, write it yourself and say so. Verify the file exists, then end with:
   `Run complete — <lane>, <job>. Handoff: <absolute path>. Resume: /compound-engineering:ce-handoff resume <absolute path>`

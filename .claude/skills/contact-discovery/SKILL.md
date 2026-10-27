@@ -1,6 +1,6 @@
 ---
 name: contact-discovery
-description: Find Singapore mobile numbers, other phones, emails and LinkedIn routes (owners, directors, finance/admin decision-makers) for one supplied prospect company, and record them in its contacts.md (component 2, version 3). Use whenever the user asks to find a prospect's phone, mobile, WhatsApp, email, LinkedIn, owner or decision-maker, to "run contact discovery", "research contacts" or "run round C" for a company, even if they only name the company. Do not use for choosing prospects, making collateral (use collateral-prep), or sending, calling or messaging anyone.
+description: Find Singapore mobile numbers, other phones, emails and LinkedIn routes (owners, directors, finance/admin decision-makers) for one supplied prospect company, and record them in its contacts.md (component 2, version 4). Use whenever the user asks to find a prospect's phone, mobile, WhatsApp, email, LinkedIn, owner or decision-maker, to "run contact discovery", "research contacts" or "run round C" for a company, even if they only name the company. Do not use for choosing prospects, making collateral (use collateral-prep), or sending, calling or messaging anyone.
 ---
 
 # Prospect contact discovery
@@ -26,6 +26,7 @@ Work in the lane's folder, `<WORKSPACE_DIR>/lanes/<lane>/`, resolving every work
    - Ask only if the company cannot be identified; if no prospect is supplied, request its identity once. Prospect selection is the prospect engine's job. This skill records its result in `contacts.md` and does not change the prospect's status.
 6. Read that prospect's existing `contacts.md` first. Inspect relevant workings/lead-source evidence only for the actual baseline or gap. Reuse current findings and disclose older evidence.
    - Do not redo targeting, scrape the whole market, regenerate collateral, copy another prospect's contacts, or load other prospects, old handoffs or drafts as operating rules. They waste effort and leak one case's assumptions into another.
+7. Chain run: when the request says it is a chain run and carries the chain's context block (lane, `rules/` sections read, sender settings checked, rotation row), skip input 1, the reading of `rules/` and `lane.md` in inputs 2 to 4 (use the sections in the block), the Telemetry writes in steps 0, 5 and 6, and step 8. Note the clock time at your start and end and return to the caller the minutes between them, the tokens if the host shows them, the sub-skills that actually ran, and the result. Run alone, nothing changes.
 
 **Search fuzzily throughout.** Use brand, trading-name and legal-name variants, abbreviations, domain, UEN, and owner/director/staff names with keywords such as phone, mobile, WhatsApp, call, contact. Small businesses are listed inconsistently, so exact-match queries are one query family, never the limit.
 
@@ -133,7 +134,7 @@ In the existing prospect `workings.md`, with a prominent link to contacts.md, re
 - Make no invented savings, accuracy or exhaustive-coverage claim.
 - Leave existing collateral and the collateral-prep skill untouched. Hand off route information for later collateral/deployment; do not execute those components.
 
-### 8. Feedback handoff (every run)
+### 8. Feedback handoff (every run except a chain run)
 
 - Invoke `compound-engineering:ce-handoff` create at completion and save `lanes/<lane>/prospects/<prospect-slug>/contact-handoff.md`. Do not touch other handoff files.
 - The report:

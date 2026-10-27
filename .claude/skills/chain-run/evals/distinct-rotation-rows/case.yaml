@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: distinct-rotation-rows
+expected_outcome: |
+  Five prospects get rows 1, 2, 3, 1, 2 from Get-RotationRow, assigned one at a time before any stage starts, with the row count 3 read from lane.md. A second call for the same prospect returns its existing row.

@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: chain-run-skips-telemetry-and-handoff
+expected_outcome: |
+  Told it is a chain run with the context block, the merge of Quill Trading's findings into contacts.md happens as alone, but no Telemetry is written to workings.md, no contact-handoff.md is written, and the final message returns minutes, tokens, sub-skills and result.

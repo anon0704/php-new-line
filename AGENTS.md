@@ -15,7 +15,7 @@ Shared rules for every agent come from the user-level AGENTS.md deployed from `a
   - Lanes share every workflow stage and differ only by `lane.md` and their lead source. Each lane has one runner at a time, and only the agent writes the lane's CSVs. See `docs/architecture.md`; its Organising principles decide any structure question.
   - Every engine change gets two independent reviewers each review round: one checks that lane-specific content sits only in `lane.md`, the other that each engine (prospects, contacts, collateral, sending) stays within its own job.
   - Never commit prospect or personal data, client names, contracts, fees, bank or payment details. See `docs/data-boundary.md`.
-  - Outreach sends on an audit basis: the outreach-send skill and its scripts send within the legal daily cap and log every send; the owner audits the logs and can stop sending at any time. Nothing buys or replies without a named human approval for that action.
+  - Outreach sends on an audit basis: the outreach-send skill and its scripts send within the legal daily cap and log every send; the owner audits the logs and can stop sending at any time. Nothing is sent without the owner's approval, given per item or as one "yes" to a chain run's review batch, and nothing buys or replies without a named human approval for that action.
   - Every figure carries its source or is marked as an estimate.
   - `docs/firm/ABOUT-FIRM.md` is a stamped copy of `anon0704/php-layer`; refresh it from there, never edit it here.
 - **Cross-model review:** uses the machine-level Codex rotation wrapper and the cross-model review gate in the shared rules; this repository adds no review setup of its own. A skipped review is recorded, not silent.
