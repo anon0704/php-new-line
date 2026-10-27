@@ -8,6 +8,7 @@ Import-Module (Join-Path $PSScriptRoot 'Send-WhatsApp.psm1')
 $script:DailyCap = Get-DailyCap
 $script:StartHour = 9
 $script:EndHour = 20
+$script:FollowUpEmail = 'email-\d+\.txt$'   # Email 2 (email-2.txt): due follow_up_days after Email 1
 
 function Get-QueuePath([string]$LaneDir) { Join-Path $LaneDir 'send-queue.csv' }
 
@@ -82,7 +83,7 @@ function Add-ToSendQueue {
     $ws = Split-Path (Split-Path $LaneDir -Parent) -Parent
     foreach ($i in @($new)) {
         $w = Get-RowWeight $LaneDir $i
-        $day = if ($i.file -match 'email-\d+\.txt$') { $Now.Date.AddDays([int](Get-FollowUpDays $LaneDir)) } else { $Now.Date }
+        $day = if ($i.file -match $script:FollowUpEmail) { $Now.Date.AddDays([int](Get-FollowUpDays $LaneDir)) } else { $Now.Date }
         while ($true) {
             $win = Get-Window $day $Now
             $free = $script:DailyCap - (Get-PendingWeight $ws $day -ExtraLane $LaneDir -Extra $queue)
@@ -129,7 +130,7 @@ function Invoke-DueSends {
         $atOnce = (Get-SendSchedule $lane.FullName) -eq 'now'
         $keep = foreach ($q in $queue) {
             if (Test-InLog $lane.FullName $q) { continue }   # already went: drop it from the queue
-            if ($q.file -match 'email-\d+\.txt$') {
+            if ($q.file -match $script:FollowUpEmail) {
                 # Email 2 is due follow_up_days after Email 1's logged send; with no Email 1 row it is not due yet.
                 $first = Get-LastSend $lane.FullName email $q.key 'email.txt'; $days = Get-FollowUpDays $lane.FullName
                 if (-not $first -or $null -eq $days) { $q; continue }
