@@ -61,5 +61,25 @@ Assert-Equal 2 @((& $select -LaneDir $bare).NeedsWebsite).Count 'website lookups
 & $select -LaneDir $bare -NoWebsiteKeys 'B1, B2' | Out-Null
 Assert-Equal 2 @(Read-Register $bare | Where-Object status -EQ 'not-qualified').Count 'a comma-joined list (as pwsh -File passes it) marks each company'
 
+
+# Facts the evidence rows carry reach identity.md: one bullet per fact present, none when absent.
+$facts = New-TestLane
+Set-Content (Join-Path $facts 'lane.md') -Encoding utf8 -Value (Get-Content (Join-Path $lane 'lane.md'))
+foreach ($u in 'F1', 'F2') {
+    Add-Company $facts @{ key = "UEN:$u"; uen = $u; name = "$u WORKS PTE. LTD."; sources = 'bca'; website = "$($u.ToLower()).invalid" }
+    Set-ProspectStatus $facts "UEN:$u" 'qualified' -Actor engine
+}
+Add-Evidence $facts ([pscustomobject]@{ key = 'UEN:F1'; record_id = 'bca|F1|a'; source = 'bca'; captured = '2026-10-01'; grade = 'B1'; detail = 'workhead CW01; registry email office@f1.invalid; current name F1 BUILDERS PTE. LTD.'; licence = '' })
+Add-Evidence $facts ([pscustomobject]@{ key = 'UEN:F1'; record_id = 'bca|F1|b'; source = 'bca'; captured = '2026-10-01'; grade = 'B1'; detail = 'workhead CR06'; licence = '' })
+Add-Evidence $facts ([pscustomobject]@{ key = 'UEN:F2'; record_id = 'bca|F2|a'; source = 'bca'; captured = '2026-10-01'; grade = 'B1'; detail = 'Site clerk'; licence = '' })
+& $select -LaneDir $facts | Out-Null
+& $select -LaneDir $facts -Confirm | Out-Null
+$id1 = Get-Content (Join-Path $facts 'prospects/f1-works-f1/identity.md') -Raw
+Assert-True ($id1 -like '*- Registry email: office@f1.invalid*') 'registry email in identity.md'
+Assert-True ($id1 -like '*- Workheads: CW01, CR06*') 'workheads from every evidence row, once each'
+Assert-True ($id1 -like '*- Current company name: F1 BUILDERS PTE. LTD.*') 'current company name in identity.md'
+$id2 = Get-Content (Join-Path $facts 'prospects/f2-works-f2/identity.md') -Raw
+Assert-True ($id2 -notmatch 'Registry email|Workheads|Current company name') 'no empty bullet when the evidence carries none'
+Remove-Item -Recurse -Force $facts
 Remove-Item -Recurse -Force $lane, $twin, $bare
 Complete-Test

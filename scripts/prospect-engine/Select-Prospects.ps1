@@ -33,10 +33,20 @@ if ($Confirm) {
         $dir = Join-Path $LaneDir "prospects/$slug"
         if (Test-Path $dir) { $existing += $dir; continue }
         New-Item -ItemType Directory -Force $dir | Out-Null
-        Set-Content (Join-Path $dir 'identity.md') -Encoding utf8 -Value @(
+        $evRows = @(Get-Evidence $LaneDir $r.key)
+        # Facts the refresh stored in evidence detail ("workhead CW01; registry email a@b; current name X").
+        $details = @($evRows | ForEach-Object { "$($_.detail)" -split '; ' })
+        $email = $details | ForEach-Object { if ($_ -match '^registry email (.+)$') { $Matches[1] } } | Select-Object -First 1
+        $workheads = @($details | ForEach-Object { if ($_ -match '^workhead (.+)$') { $Matches[1] } } | Select-Object -Unique)
+        $current = $details | ForEach-Object { if ($_ -match '^current name (.+)$') { $Matches[1] } } | Select-Object -First 1
+        $facts = @(
+            if ($email) { "- Registry email: $email" }
+            if ($workheads) { "- Workheads: $($workheads -join ', ')" }
+            if ($current) { "- Current company name: $current" })
+        Set-Content (Join-Path $dir 'identity.md') -Encoding utf8 -Value (@(
             "# $($r.name)", '', "- UEN: $($r.uen)", "- Phone (from source): $($r.phone)", "- Website: $($r.website)",
-            "- Digital presence: $(if ($r.digital) { $r.digital } else { 'not checked' })", "- Grade: $($r.grade)", "- Sources: $($r.sources)", "- Also in lanes: $($r.other_lanes)", "- Why picked: $($r.rank_reason)")
-        $ev = @(Get-Evidence $LaneDir $r.key | ForEach-Object { "- $($_.captured) $($_.source): $($_.detail) $($_.grade) $($_.licence)".TrimEnd() })
+            "- Digital presence: $(if ($r.digital) { $r.digital } else { 'not checked' })", "- Grade: $($r.grade)", "- Sources: $($r.sources)", "- Also in lanes: $($r.other_lanes)", "- Why picked: $($r.rank_reason)") + $facts)
+        $ev = @($evRows | ForEach-Object { "- $($_.captured) $($_.source): $($_.detail) $($_.grade) $($_.licence)".TrimEnd() })
         Set-Content (Join-Path $dir 'evidence.md') -Encoding utf8 -Value (@("# Source evidence: $($r.name)", '') + $ev)
         $made += $dir
     }

@@ -32,6 +32,10 @@ Assert-Equal 'qualified' $a.status 'live company with a phone is qualified'
 Assert-Equal 'examplebuilders.invalid' $a.website 'website taken from a company email domain'
 Assert-Equal 'no phone' ($reg | Where-Object key -EQ 'UEN:T00TEST2B').reasons 'missing phone recorded'
 Assert-Equal 'not live in ACRA' ($reg | Where-Object key -EQ 'UEN:T00TEST3C').reasons 'deregistered company recorded'
+$d1 = @(Get-Evidence $lane 'UEN:T00TEST1A' | ForEach-Object detail) -join '|'
+Assert-True ($d1 -like '*workhead CW01*') 'workhead kept in the evidence detail'
+Assert-True ($d1 -like '*registry email info@examplebuilders.invalid*') 'registry email kept in the evidence detail'
+Assert-True ((@(Get-Evidence $lane 'UEN:T00TEST2B' | ForEach-Object detail) -join '|') -notlike '*registry email*') 'no email detail when the dataset row has none'
 $evidenceCount = @(Get-Evidence $lane).Count
 $logCount = @(Get-StatusLog $lane).Count
 
@@ -70,6 +74,16 @@ Assert-Equal 2 @(Get-Evidence $lane 'UEN:T00TEST7G').Count 'its earlier evidence
 & $refresh -LaneDir $lane -AcraCache $cache -NoDownload | Out-Null
 Assert-True (-not (Read-Register $lane | Where-Object key -EQ 'NAME:SOLO WORKS')) 'merged row is not re-added on the next refresh'
 
+# A source name that differs from ACRA's name keeps ACRA's current name in the evidence detail.
+$cur = New-TestLane
+Copy-Item (Join-Path $lane 'lane.md') (Join-Path $cur 'lane.md')
+$d = Join-Path $cur 'raw/hdb'; New-Item -ItemType Directory -Force $d | Out-Null
+Set-Content (Join-Path $d '2026-10-01.csv') -Encoding utf8 -Value @('uen,name,tel_no,email', 'T00TEST9Z,Old Name Builders,61230000,')
+$curSrc = Join-Path $cur 'acra.csv'; $curCache = Join-Path $cur 'acra-live.csv'
+Set-Content $curSrc -Encoding utf8 -Value @('uen,entity_name,uen_status_desc', 'T00TEST9Z,NEW NAME CONSTRUCTION PTE. LTD.,Registered')
+Update-AcraCache -SourceCsv $curSrc -CachePath $curCache | Out-Null
+& $refresh -LaneDir $cur -AcraCache $curCache -NoDownload | Out-Null
+Assert-True ((@(Get-Evidence $cur 'UEN:T00TEST9Z' | ForEach-Object detail) -join '|') -like '*current name NEW NAME CONSTRUCTION PTE. LTD.*') 'ACRA current name kept when the source name differs'
 # A refresh runs only when due: the last completed refresh decides.
 $done = Join-Path $lane 'raw/last-refresh.txt'
 Assert-True (Test-Path $done) 'a refresh creates its date record'
@@ -94,5 +108,5 @@ Remove-Item $done
 Set-Content (Join-Path $lane 'raw/bca/2026-10-01.sha256') -Value 'abc'
 Assert-True (-not (& $refresh -LaneDir $lane -CheckDue).Due) 'a lane refreshed before the record existed falls back to its newest download'
 
-Remove-Item -Recurse -Force $lane, $other
+Remove-Item -Recurse -Force $lane, $other, $cur
 Complete-Test

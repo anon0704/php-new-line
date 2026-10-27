@@ -100,7 +100,10 @@ foreach ($e in $evidence) {
     if ($e.PSObject.Properties['agency'] -and $e.agency) { $fields.agency = $e.agency }
     if ($e.PSObject.Properties['staff'] -and $e.staff) { $fields.staff = $e.staff }
     if ($isNew) {
-        Add-Evidence $LaneDir ([pscustomobject]@{ key = $key; record_id = $e.record_id; source = $e.source; captured = $e.captured; grade = $e.grade; detail = $e.detail; licence = $e.licence })
+        # ACRA's current name is kept when the source names the company differently.
+        $acraName = if ($uen) { $acra.ByUen[$uen] } else { '' }
+        $detail = if ($acraName -and (ConvertTo-CleanName $acraName) -ne (ConvertTo-CleanName $e.name)) { (@($e.detail) + "current name $acraName" | Where-Object { $_ }) -join '; ' } else { $e.detail }
+        Add-Evidence $LaneDir ([pscustomobject]@{ key = $key; record_id = $e.record_id; source = $e.source; captured = $e.captured; grade = $e.grade; detail = $detail; licence = $e.licence })
         $seenIds[$e.record_id] = $true
         $current = Get-Company $LaneDir $key
         $fields.sources = (@($current.sources -split ';') + $e.source | Where-Object { $_ } | Select-Object -Unique) -join ';'

@@ -45,9 +45,9 @@ function Get-ContractorsEvidence {
         $file = Get-ChildItem -LiteralPath $raw -Filter '*.csv' -ErrorAction SilentlyContinue | Sort-Object Name | Select-Object -Last 1
         if (-not $file) { Write-Warning "No downloaded file for source '$source' in $raw."; continue }
         $licence = if (Test-Path "$($file.FullName).licence.txt") { (Get-Content "$($file.FullName).licence.txt" -Raw).Trim() } else { '' }
-        $map = $null
+        $map = $null; $detailLabel = ''
         foreach ($row in Import-Csv -LiteralPath $file.FullName) {
-            if (-not $map) { $map = Get-ColumnMap $row }
+            if (-not $map) { $map = Get-ColumnMap $row; $detailLabel = if (@($map.detail) -match 'workhead') { 'workhead ' } else { '' } }
             $f = @{}
             foreach ($k in $script:Fields.Keys) { $f[$k] = Get-Field $row $map[$k] }
             if (-not $f.uen -and -not $f.name) { continue }
@@ -59,7 +59,8 @@ function Get-ContractorsEvidence {
                 phone     = ($f.phone -replace '\s', '')
                 website   = if ($f.website) { $f.website } elseif ($f.email -match '@([\w.-]+)$' -and $Matches[1] -notmatch '^(gmail|yahoo|hotmail|outlook|live|singnet|icloud)\.') { $Matches[1] } else { '' }
                 grade     = $f.grade
-                detail    = $f.detail
+                # Facts later stages need, kept in the detail so no one re-reads the raw file: "workhead CW01; registry email a@b".
+                detail    = (@(if ($f.detail) { "$detailLabel$($f.detail)" }) + @(if ($f.email) { "registry email $($f.email)" })) -join '; '
                 captured  = $file.BaseName
                 licence   = $licence
             }
