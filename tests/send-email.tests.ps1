@@ -85,4 +85,73 @@ Assert-Equal $m.Body ([Net.WebUtility]::HtmlDecode(($html -replace '^<html><body
 Assert-True ($cid -and $parts[2] -match 'image/png; name="card.png"' -and $parts[2] -match 'Content-Disposition: inline; filename="card.png"') 'the image is inline with a Content-ID'
 Assert-Equal ([Convert]::ToBase64String([byte[]](1..200))) ((($parts[2] -split "`r`n`r`n", 2)[1]) -replace '\s', '') 'image bytes round-trip'
 Assert-True (-not ($mt -match '(?<!\r)\n')) 'every line ends in CRLF'
+
+# --- Mailbox drafts (U3): the IMAP conversation is recorded and replayed by a mock -Caller ---
+$dl = Join-Path (New-TestLane) 'prospects/example'
+New-Item -ItemType Directory -Path "$dl/outbox" -Force | Out-Null
+[IO.File]::WriteAllBytes("$dl/card.png", [byte[]](1..200))
+$ob = "$dl/outbox/email.txt"
+Set-Content $ob "To: boss@example.com`nSubject: A quicker month-end`nAttachment: card.png`n`nHello,`nBody text."
+$script:calls = [Collections.Generic.List[hashtable]]::new()
+$script:fetched = $null; $script:searchHits = '7'; $script:atStore = $null
+$imap = {
+    param($cmd, $lit)
+    $script:calls.Add(@{ Cmd = $cmd; Lit = $lit })
+    if ($cmd -like 'UID SEARCH*') { return @{ Lines = @("* SEARCH $script:searchHits"); Literal = $null } }
+    if ($cmd -like 'UID FETCH*') { return @{ Lines = @('* 1 FETCH (UID 7 BODY[] {1}', ')'); Literal = $script:fetched } }
+    if ($cmd -like 'UID STORE*') { $script:atStore = Get-Content -LiteralPath $ob -Raw }
+    @{ Lines = @(); Literal = $null }
+}
+$id = Save-EmailDraft -OutboxPath $ob -Caller $imap
+Assert-True ($id -match '^[0-9a-f]{16,}$') 'a draft id is returned'
+Assert-Equal $id (Save-EmailDraft -OutboxPath $ob -Caller $imap) 'the same outbox file gives the same id'
+$app = $script:calls[0]
+Assert-True ($app.Cmd -match '^APPEND "Drafts" \(\\Draft\) \{\d+\}$') 'APPEND goes to Drafts with the \Draft flag'
+Assert-Equal ([int][regex]::Match($app.Cmd, '\{(\d+)\}').Groups[1].Value) ([Text.Encoding]::ASCII.GetByteCount($app.Lit)) 'the {N} count is the exact byte count of the message'
+Assert-True ($app.Lit -match "(?m)^X-PHP-Outreach-Id: $id\r$") 'the message carries the X-PHP-Outreach-Id header'
+Assert-True ($app.Lit -match 'multipart/related' -and $app.Lit -match '(?m)^To: <boss@example.com>\r$') 'the draft is the message the sender would send, image included'
+Assert-True (-not ($app.Lit -match '(?<!\r)\n')) 'the draft uses CRLF only'
+
+# The owner edits subject and body in the mailbox; the fetched message is the same shape with new text.
+$edited = ConvertTo-MimeMessage @{ From = 'sender@example.com'; FromName = 'Test Sender'; To = 'boss@example.com'; Subject = 'A faster month-end — edited'; Body = "Hello Boss,`nEdited body.`nCafé line."; Attachment = "$dl/card.png"; OutreachId = $id }
+$script:fetched = $edited; $script:calls.Clear()
+$res = Copy-DraftToOutbox -OutboxPath $ob -Id $id -Caller $imap
+$o = Read-Outbox $ob
+Assert-Equal 'A faster month-end — edited' $o.Subject 'the edited subject is copied back'
+Assert-Equal "Hello Boss,`nEdited body.`nCafé line." $o.Body 'the edited body is copied back'
+Assert-Equal 'boss@example.com' $o.To 'the recipient is copied back'
+Assert-True ((Get-Content -LiteralPath $ob) -contains 'Attachment: card.png') 'the Attachment line is kept'
+$cmds = @($script:calls.Cmd)
+Assert-True ($cmds[0] -match '^SELECT "Drafts"$') 'it selects the Drafts folder'
+Assert-True ($cmds[1] -eq "UID SEARCH HEADER X-PHP-Outreach-Id $id") 'it searches by the id header'
+Assert-True ($cmds[2] -eq 'UID FETCH 7 (BODY.PEEK[])') 'it fetches without setting \Seen'
+Assert-True ($cmds[3] -eq 'UID STORE 7 +FLAGS.SILENT (\Deleted)' -and $cmds[4] -eq 'UID EXPUNGE 7') 'it deletes the draft by UID last'
+Assert-True ($script:atStore -match 'Edited body') 'the file is rewritten before the draft is deleted'
+Assert-True ($res -match '^[0-9A-F]{12}$') 'the new 12-character content hash is returned'
+
+# Quoted-printable text/plain, and a recipient edited in the mailbox.
+$qp = "From: Test Sender <sender@example.com>`r`nTo: Other Person <other@example.com>`r`nSubject: =?utf-8?Q?Caf=C3=A9_plan?=`r`nMIME-Version: 1.0`r`nContent-Type: text/plain; charset=utf-8`r`nContent-Transfer-Encoding: quoted-printable`r`n`r`nCaf=C3=A9 and a very long line that is soft wrapped =`r`nhere.`r`n"
+$script:fetched = $qp
+Copy-DraftToOutbox -OutboxPath $ob -Id $id -Caller $imap | Out-Null
+$o = Read-Outbox $ob
+Assert-Equal 'other@example.com' $o.To 'an edited recipient is copied back'
+Assert-Equal 'Café plan' $o.Subject 'a Q-encoded subject decodes'
+Assert-Equal 'Café and a very long line that is soft wrapped here.' $o.Body 'quoted-printable text decodes with soft breaks joined'
+
+# HTML-only message: text is the stripped HTML.
+$script:fetched = "To: <boss@example.com>`r`nSubject: Html only`r`nContent-Type: text/html; charset=utf-8`r`n`r`n<html><body>Hi &amp; hello<br>`r`nline two</body></html>"
+Copy-DraftToOutbox -OutboxPath $ob -Id $id -Caller $imap | Out-Null
+Assert-Equal "Hi & hello`nline two" (Read-Outbox $ob).Body 'an html-only draft is stripped to text'
+
+# Zero or two matches change nothing and delete nothing.
+Set-Content $ob "To: boss@example.com`nSubject: Keep me`n`nOriginal"
+$before = Get-Content -LiteralPath $ob -Raw
+$script:fetched = $edited; $script:calls.Clear(); $script:searchHits = ''
+Assert-Throws { Copy-DraftToOutbox -OutboxPath $ob -Id $id -Caller $imap } 'no matching draft throws'
+Assert-Equal $before (Get-Content -LiteralPath $ob -Raw) 'no match leaves the outbox unchanged'
+Assert-True (-not (@($script:calls.Cmd) -match 'FETCH|STORE|EXPUNGE')) 'no match fetches and deletes nothing'
+$script:searchHits = '7 9'; $script:calls.Clear()
+Assert-Throws { Copy-DraftToOutbox -OutboxPath $ob -Id $id -Caller $imap } 'two matching drafts throw'
+Assert-Equal $before (Get-Content -LiteralPath $ob -Raw) 'two matches leave the outbox unchanged'
+Assert-True (-not (@($script:calls.Cmd) -match 'FETCH|STORE|EXPUNGE')) 'two matches fetch and delete nothing'
 Complete-Test
