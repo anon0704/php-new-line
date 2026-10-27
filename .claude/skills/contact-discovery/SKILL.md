@@ -7,7 +7,7 @@ description: Find Singapore mobile numbers, other phones, emails and LinkedIn ro
 
 For one supplied prospect, find Singapore mobile numbers (as defined by the sales plan's Contact research policy), plus other phones, emails and LinkedIn routes. Consolidate current findings in `contacts.md` and return an actionable summary with unresolved limits.
 
-This skill never sends messages, submits applications, calls, or produces collateral: nothing goes out without a named human approval, and collateral has its own skill.
+This skill never sends messages, submits applications, calls, or produces collateral: sending is outreach-send's job, and collateral has its own skill.
 
 Work in the lane's folder, `<WORKSPACE_DIR>/lanes/<lane>/`, resolving every workspace path from `WORKSPACE_DIR` (see `CLAUDE.md`).
 

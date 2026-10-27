@@ -5,7 +5,7 @@ description: Send a lane's first-contact packs and keep the send logs (component
 
 # Outreach send
 
-Scripts in `scripts/outreach-send/` do the checks, logging, queueing and sending; this skill decides which to run and does the two things a script cannot: copying each pack item into its outbox file, and the LinkedIn and job-portal sends in Chrome. Sending works on an audit basis: no per-send approval; the owner reads the logs and says stop when she sees a problem.
+Scripts in `scripts/outreach-send/` do the checks, logging, queueing and sending; this skill decides which to run and does the two things a script cannot: copying each pack item into its outbox file, and the LinkedIn and job-portal sends in Chrome. Sending works on the audit basis in `AGENTS.md`.
 
 Work in the lane folder, `<WORKSPACE_DIR>/lanes/<lane>/`, resolving every workspace path from `WORKSPACE_DIR`.
 
