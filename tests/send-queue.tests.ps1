@@ -288,4 +288,98 @@ Remove-Item (Join-Path $ws21 'send-stop'); Add-TodayAttempts $ws21 23
 Invoke-DueSends $ws21 -Now $sgDay.AddDays(4).AddHours(12) -WhatsAppCaller $waSend | Out-Null
 Assert-Equal 4 $script:wa.Count 'and sends as the 26th and 27th of the day'
 
+# The send list plan (U2): 27 a day across lanes, at most 7 follow-ups, equal lane shares, the engine's pick order
+function New-PlanLane([string]$Ws, [string]$Name, [int]$Count, [switch]$Reverse, [switch]$LastUnranked) {
+    # Count prospects K1..Kn with email.txt. Rank n (or Count+1-n with -Reverse) in one pick batch; with -LastUnranked the final one has no rank row.
+    $lane = Join-Path $Ws "lanes/$Name"
+    New-Item -ItemType Directory -Path $lane -Force | Out-Null
+    Set-Content "$lane/lane.md" "reply_owner: Test Owner`nfollow_up_days: 3"
+    $items = foreach ($n in 1..$Count) {
+        $f = "p$n"; New-Item -ItemType Directory -Path "$lane/prospects/$f" -Force | Out-Null
+        Set-Content "$lane/prospects/$f/email.txt" "To: p$n@example.com`nSubject: Hi`n`nBody $n"
+        Add-Company $lane @{ key = "K$n"; name = "EXAMPLE $n" }
+        $rank = if ($Reverse) { $Count + 1 - $n } else { $n }
+        Set-ProspectStatus $lane "K$n" 'qualified' -Actor engine
+        if ($LastUnranked -and $n -eq $Count) { Set-ProspectStatus $lane "K$n" 'selected' -Actor engine } else { Set-ProspectStatus $lane "K$n" 'selected' -Actor engine -Reason "rank $rank" }
+        Set-ProspectStatus $lane "K$n" 'pack-ready' -Actor engine
+        [pscustomobject]@{ key = "K$n"; folder = $f; channel = 'email'; file = 'email.txt' }
+    }
+    @{ Lane = $lane; Items = @($items) }
+}
+function New-FollowUps([string]$Lane, [int]$Count, [datetime]$FirstSent) {
+    # Count prospects F1..Fn whose Email 1 went at $FirstSent; returns their Email 2 items.
+    $logs = foreach ($n in 1..$Count) {
+        $f = "f$n"; New-Item -ItemType Directory -Path "$Lane/prospects/$f" -Force | Out-Null
+        Set-Content "$Lane/prospects/$f/email.txt" "To: f$n@example.com`nSubject: Hi`n`nOne"
+        Set-Content "$Lane/prospects/$f/email-2.txt" "To: g$n@example.com`nSubject: Hi`n`nTwo"
+        [pscustomobject]@{ time = $FirstSent.ToString('s'); key = "F$n"; folder = $f; account = ''; recipient = "f$n@example.com"; file = 'email.txt'; hash = ''; result = 'sent'; error = '' }
+    }
+    $logs | Export-Csv "$Lane/sends-email.csv" -NoTypeInformation
+    @(1..$Count | ForEach-Object { [pscustomobject]@{ key = "F$_"; folder = "f$_"; channel = 'email'; file = 'email-2.txt' } })
+}
+function Get-DueDay($Row) { $Row.due.Substring(0, 10) }
+$planNow = [datetime]'2026-11-02T08:00:00'; $d0 = '2026-11-02'; $d1 = '2026-11-03'
+
+# AE1: 30 and 10 first contacts, 9 follow-ups due today: 7 follow-ups + 20 first contacts (10 and 10); the rest later
+$wsP = New-TestLane
+$pa = New-PlanLane $wsP 'a' 30; $pb = New-PlanLane $wsP 'b' 10
+$fu = New-FollowUps $pa.Lane 9 ([datetime]'2026-10-29T10:00:00')
+Add-ToSendQueue $pa.Lane ($pa.Items + $fu) -Now $planNow | Out-Null
+Add-ToSendQueue $pb.Lane $pb.Items -Now $planNow | Out-Null
+$qa = Read-SendQueue $pa.Lane; $qb = Read-SendQueue $pb.Lane
+$todayA = @($qa | Where-Object { (Get-DueDay $_) -eq $d0 }); $todayB = @($qb | Where-Object { (Get-DueDay $_) -eq $d0 })
+Assert-Equal 7 @($todayA | Where-Object { $_.file -eq 'email-2.txt' }).Count 'AE1: 7 follow-ups go today'
+Assert-Equal 10 @($todayA | Where-Object { $_.file -eq 'email.txt' }).Count 'AE1: 10 first contacts from lane a go today'
+Assert-Equal 10 $todayB.Count 'AE1: 10 first contacts from lane b go today'
+Assert-Equal 2 @($qa | Where-Object { $_.file -eq 'email-2.txt' -and (Get-DueDay $_) -eq $d1 }).Count 'AE1: the other 2 follow-ups go tomorrow'
+Assert-Equal 20 @($qa | Where-Object { $_.file -eq 'email.txt' -and (Get-DueDay $_) -gt $d0 }).Count 'AE1: 20 first contacts wait for later'
+Assert-True (-not ($qa + $qb | Where-Object { ([datetime]$_.due).Hour -lt 9 -or ([datetime]$_.due).Hour -ge 20 })) 'planned times stay between 9:00 and 20:00'
+
+# AE2: the engine's order within a lane: batch, then rank; no rank row goes last
+$wsR = New-TestLane
+$r = New-PlanLane $wsR 'r' 31 -Reverse -LastUnranked
+Add-ToSendQueue $r.Lane $r.Items -Now $planNow | Out-Null
+$qr = @{}; foreach ($row in Read-SendQueue $r.Lane) { $qr[$row.key] = $row }
+Assert-Equal $d0 (Get-DueDay $qr['K30']) 'AE2: rank 1 goes today'
+Assert-Equal $d0 (Get-DueDay $qr['K29']) 'AE2: rank 2 goes today'
+Assert-Equal $d0 (Get-DueDay $qr['K4']) 'AE2: rank 27 goes today'
+Assert-Equal $d1 (Get-DueDay $qr['K3']) 'AE2: rank 28 goes tomorrow'
+Assert-Equal $d1 (Get-DueDay $qr['K1']) 'AE2: rank 30 goes tomorrow'
+Assert-Equal $d1 (Get-DueDay $qr['K31']) 'a prospect with no rank row goes last'
+Assert-Equal 27 @($qr.Values | Where-Object { (Get-DueDay $_) -eq $d0 }).Count 'the rest of the cap is full today'
+
+# A lane with fewer items gives its unused share to the other lane
+$wsS = New-TestLane
+$sa = New-PlanLane $wsS 'a' 30; $sb = New-PlanLane $wsS 'b' 3
+Add-ToSendQueue $sa.Lane $sa.Items -Now $planNow | Out-Null
+Add-ToSendQueue $sb.Lane $sb.Items -Now $planNow | Out-Null
+Assert-Equal 3 @(Read-SendQueue $sb.Lane | Where-Object { (Get-DueDay $_) -eq $d0 }).Count 'the small lane sends all 3 today'
+Assert-Equal 24 @(Read-SendQueue $sa.Lane | Where-Object { (Get-DueDay $_) -eq $d0 }).Count 'the big lane takes the unused share: 24 today'
+
+# A pinned row keeps its day and counts toward that day's 27
+$wsQ = New-TestLane
+$q1 = New-PlanLane $wsQ 'a' 30
+Add-ToSendQueue $q1.Lane $q1.Items -Now $planNow | Out-Null
+$rows = @(Read-SendQueue $q1.Lane)
+$rows | Where-Object key -EQ 'K1' | ForEach-Object { $_.due = '2026-11-03T15:00:00'; $_.note = 'pinned' }
+$rows | Where-Object key -EQ 'K2' | ForEach-Object { $_.due = '2026-11-02T15:00:00'; $_.note = 'pinned' }
+$rows | Export-Csv (Join-Path $q1.Lane 'send-queue.csv') -NoTypeInformation
+Update-SendPlan -WorkspaceDir $wsQ -Now $planNow
+$qq = @{}; foreach ($row in Read-SendQueue $q1.Lane) { $qq[$row.key] = $row }
+Assert-Equal '2026-11-03T15:00:00' $qq['K1'].due 'a pinned row keeps its due (tomorrow)'
+Assert-Equal '2026-11-02T15:00:00' $qq['K2'].due 'a pinned row keeps its due (today)'
+Assert-Equal 27 @($qq.Values | Where-Object { (Get-DueDay $_) -eq $d0 }).Count 'a pinned row counts toward today''s 27'
+Assert-Equal 3 @($qq.Values | Where-Object { (Get-DueDay $_) -eq $d1 }).Count 'pinned and unpinned fill tomorrow'
+
+# Queue writes take the lock
+$wsL = New-TestLane
+$l1 = New-PlanLane $wsL 'a' 1
+$fs = [IO.File]::Open((Join-Path $wsL 'send-queue.lock'), 'OpenOrCreate', 'ReadWrite', 'None')
+$job = Start-Job -ScriptBlock { param($m, $lane, $items, $now) Import-Module $m; Add-ToSendQueue $lane $items -Now $now } -ArgumentList (Join-Path $PSScriptRoot '..\scripts\outreach-send\SendQueue.psm1'), $l1.Lane, $l1.Items, $planNow
+Start-Sleep -Seconds 3
+Assert-Equal 0 @(Read-SendQueue $l1.Lane).Count 'a queue write waits while the lock is held'
+$fs.Dispose()
+Wait-Job $job -Timeout 60 | Out-Null; Receive-Job $job | Out-Null; Remove-Job $job -Force
+Assert-Equal 1 @(Read-SendQueue $l1.Lane).Count 'it goes ahead once the lock is free'
+
 Complete-Test
