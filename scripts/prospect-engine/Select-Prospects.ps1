@@ -90,7 +90,7 @@ foreach ($c in $ranked) {
     if ($picked.Count -ge $open) { break }
     if ($needWebsite -and -not $c.Row.website) { if ($needsWebsite.Count -lt $open) { $needsWebsite += $c.Row.key }; continue }
     Update-Company $LaneDir $c.Row.key @{ rank_reason = (Get-Reason $c.Row $c.Points) }
-    Set-ProspectStatus $LaneDir $c.Row.key 'selected' -Actor engine
+    Set-ProspectStatus $LaneDir $c.Row.key 'selected' -Actor engine -Reason "rank $($picked.Count + 1)"
     $picked += $c.Row.key
 }
 [pscustomobject]@{ Picked = $picked; AlreadySelected = $waiting; NeedsWebsite = $needsWebsite }

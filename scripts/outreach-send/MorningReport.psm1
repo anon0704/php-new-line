@@ -1,0 +1,84 @@
+# The owner's 8:30 morning WhatsApp: what the sender did yesterday and what is waiting (send list U5, R13-R15).
+# It reads the send logs and prospect-log.csv, and writes no send-log row, so it never counts toward the daily cap.
+
+Import-Module (Join-Path $PSScriptRoot 'SendLog.psm1')
+Import-Module (Join-Path $PSScriptRoot 'Send-WhatsApp.psm1')
+Import-Module (Join-Path $PSScriptRoot 'SendQueue.psm1')
+
+$script:Channels = 'email', 'whatsapp', 'linkedin', 'portal', 'call'
+$script:Culture = [Globalization.CultureInfo]::InvariantCulture
+
+function Get-LastRunPath([string]$WorkspaceDir, [string]$Name = 'last-run') { Join-Path $WorkspaceDir $Name }
+
+function Set-LastRun {
+    # Stamps the workspace so the report can tell a runner ran: 'last-run' by the sender, 'last-portal-run' by the portal runner.
+    param([Parameter(Mandatory)][string]$WorkspaceDir, [datetime]$Now = (Get-SgNow), [string]$Name = 'last-run')
+    Set-Content -LiteralPath (Get-LastRunPath $WorkspaceDir $Name) -Value $Now.ToString('s') -Encoding utf8
+}
+
+function Get-RunStamp([string]$WorkspaceDir, [string]$Name) {
+    $p = Get-LastRunPath $WorkspaceDir $Name
+    if (Test-Path -LiteralPath $p) { ([string](Get-Content -LiteralPath $p -Raw)).Trim() -as [datetime] }
+}
+
+function Get-MorningReport {
+    # Returns the report text for the day before $Now, across every lane.
+    param([Parameter(Mandatory)][string]$WorkspaceDir, [datetime]$Now = (Get-SgNow))
+    $day = $Now.Date.AddDays(-1)
+    $dayName = $day.ToString('d MMM yyyy', $script:Culture)
+
+    $stamp = Get-RunStamp $WorkspaceDir 'last-run'
+    if (-not $stamp -or $stamp -lt $day) {
+        return "Outreach report for ${dayName}: the sender did not run. Nothing went out. Check that the PC was on and the scheduled tasks are registered."
+    }
+
+    $reached = @{}; $emails = 0; $whatsapps = 0; $followUps = 0; $portal = 0; $replies = 0; $waiting = 0; $last = $null
+    foreach ($lane in Get-ChildItem -LiteralPath (Join-Path $WorkspaceDir 'lanes') -Directory -ErrorAction SilentlyContinue) {
+        foreach ($ch in $script:Channels) {
+            foreach ($r in Read-SendLog $lane.FullName $ch) {
+                if ($r.result -ne 'sent' -or ([datetime]$r.time).Date -ne $day) { continue }
+                $leaf = Split-Path "$($r.file)" -Leaf
+                $isFollowUp = $leaf -match '^email-\d+\.txt$' -or $leaf -eq 'whatsapp2.txt'
+                if ($isFollowUp) { $followUps++ } else { $reached["$($lane.Name)|$($r.key)"] = $true }
+                switch ($ch) { 'email' { $emails++ } 'whatsapp' { $whatsapps++ } 'portal' { $portal++ } }
+            }
+        }
+        $log = Join-Path $lane.FullName 'prospect-log.csv'
+        if (Test-Path -LiteralPath $log) {
+            $replies += @(Import-Csv -LiteralPath $log | Where-Object { $_.to -eq 'replied' -and ([datetime]$_.time).Date -eq $day }).Count
+        }
+        foreach ($q in Read-SendQueue $lane.FullName) {
+            $waiting++
+            $due = $q.due -as [datetime]
+            if ($due -and (-not $last -or $due -gt $last)) { $last = $due }
+        }
+    }
+
+    $backlog = if ($waiting -and $last) { "Waiting to send: $waiting. The last is due $($last.ToString('d MMM yyyy', $script:Culture))." } elseif ($waiting) { "Waiting to send: $waiting, no due date yet." } else { 'Waiting to send: 0.' }
+    $portalStamp = Get-RunStamp $WorkspaceDir 'last-portal-run'
+    $portalLine = if (-not $portalStamp -or $portalStamp -lt $day) { "The portal runner did not run on ${dayName}. Check that the hourly portal task is registered." }
+    (@(
+        "Outreach report for ${dayName}"
+        "Companies reached: $($reached.Count)"
+        "Emails sent: $emails"
+        "WhatsApps sent: $whatsapps"
+        "Follow-ups sent: $followUps (included above)"
+        "Portal applications submitted: $portal"
+        "Responses: $replies"
+        $backlog
+        $portalLine
+    ) | Where-Object { $_ }) -join "`n"
+}
+
+function Send-MorningReport {
+    # Sends the report to OWNER_MOBILE through WAHA; returns the text. Not logged, not counted toward the cap.
+    param(
+        [Parameter(Mandatory)][string]$WorkspaceDir, [datetime]$Now = (Get-SgNow),
+        [scriptblock]$Caller = { param($path, $body) Invoke-Waha $path $body }
+    )
+    $text = Get-MorningReport -WorkspaceDir $WorkspaceDir -Now $Now
+    & $Caller '/api/sendText' @{ chatId = (ConvertTo-ChatId (Get-SendSetting OWNER_MOBILE)); text = $text } | Out-Null
+    $text
+}
+
+Export-ModuleMember -Function Get-MorningReport, Send-MorningReport, Set-LastRun

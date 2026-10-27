@@ -84,5 +84,21 @@ Assert-True ($id1 -like '*- Trade: piling*') 'the next fact after a "; " value i
 $id2 = Get-Content (Join-Path $facts 'prospects/f2-works-f2/identity.md') -Raw
 Assert-True ($id2 -notmatch 'Registry email|Workheads|Current company name') 'no empty bullet when the evidence carries none'
 Remove-Item -Recurse -Force $facts
+
+# The pick rank (1-based, in the run's pick order) is logged on each selected row.
+$rk = New-TestLane
+Set-Content (Join-Path $rk 'lane.md') -Encoding utf8 -Value (Get-Content (Join-Path $lane 'lane.md') | ForEach-Object { $_ -replace '^daily_target: 2', 'daily_target: 3' })
+foreach ($u in 'K1', 'K2', 'K3') {
+    Add-Company $rk @{ key = $u; uen = $u; name = "$u PTE. LTD."; sources = 'bca'; grade = 'B1'; website = "$($u.ToLower()).invalid" }
+    Set-ProspectStatus $rk $u 'qualified' -Actor engine
+}
+$rr = & $select -LaneDir $rk
+$sel = @(Get-StatusLog $rk | Where-Object to -EQ 'selected')
+Assert-Equal 3 $sel.Count 'three picks logged as selected'
+foreach ($i in 0..2) {
+    $k = $rr.Picked[$i]
+    Assert-Equal "rank $($i + 1)" ($sel | Where-Object key -EQ $k).reason "pick $($i + 1) logs its rank on the selected row"
+}
+Remove-Item -Recurse -Force $rk
 Remove-Item -Recurse -Force $lane, $twin, $bare
 Complete-Test

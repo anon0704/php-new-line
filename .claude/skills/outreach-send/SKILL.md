@@ -1,6 +1,6 @@
 ---
 name: outreach-send
-description: Send a lane's first-contact packs and keep the send logs (component 4, version 2). Queues today's emails and WhatsApps at random times within the legal daily cap, sends LinkedIn notes and job-portal items with Claude in Chrome, logs calls, resolves a send whose result is unknown, stops or resumes sending, and shows what went out. Use whenever the user asks to send, queue, stop, resume or check outreach for a lane, say a call was made or a message did or did not go, even if they only name the lane. Do not use for picking prospects (prospect-engine), writing packs (collateral-prep) or finding contacts (contact-discovery).
+description: Send a lane's first-contact packs and keep the send logs (component 4, version 3). Queues today's emails and WhatsApps within the legal daily cap, sends LinkedIn notes and job-portal items with Claude in Chrome, runs the hourly portal run, shows the send list by day, moves or swaps queued items, logs calls, resolves a send whose result is unknown, stops or resumes sending, and shows what went out. Use whenever the user asks to send, queue, show the list, move or swap an item, run the portals, stop, resume or check outreach for a lane, say a call was made or a message did or did not go, even if they only name the lane. Do not use for picking prospects (prospect-engine), writing packs (collateral-prep) or finding contacts (contact-discovery).
 ---
 
 # Outreach send
@@ -66,6 +66,12 @@ Run `pwsh -NoProfile -File scripts/outreach-send/Test-SendSetup.ps1`. With no `r
 1. *Copy back:* for each email, `Copy-DraftToOutbox -OutboxPath <file> -Id <id>`. A missing or duplicate draft throws; hold that item back and report it. Return each item's new version. The caller records approval after this call, so the approved version is the edited file.
 2. *Queue and submit:* `Add-ToSendQueue` for the approved email and WhatsApp items; submit each approved portal item one at a time from `portal-answers.md`, answering the screening questions from it with no "Shall I proceed" prompt, logged as in the portal send; a guard refusal, CAPTCHA or unexpected page stops that item and is reported.
 
+**Show the list:** `Read-SendQueue` for every lane folder under `<WORKSPACE_DIR>/lanes/`, grouped by day (the `due` date), each item with its lane (its lane folder), company (its `folder`), channel and time, pinned items marked. Then state the date the last item is due, which is when the backlog ends.
+
+**Move or swap:** `Move-SendItem -LaneDir <lane> -Key <key> -Channel <channel> -File <file> -To <date>` moves one item; `Switch-SendItems -First @{ LaneDir; Key; Channel; File } -Second @{ ... }` swaps the days of two. Both pin the items. When a command refuses (the day is full at 27 or 7 follow-ups, the item has gone, a portal item has no day), report its reason as given and change nothing else; never edit `send-queue.csv` or free a day another way.
+
+**Portal run** (the hourly scheduled session, or on request; no chain context block is needed): `Get-DuePortalItems -WorkspaceDir $env:WORKSPACE_DIR` across all lanes. Select the lane's `chrome_browser:` browser as in step 1. For each due item, one at a time, run the job-portal send above, answering from the prospect's `portal-answers.md` with no "Shall I proceed" prompt, through `Start-Send` and `Complete-Send`. A CAPTCHA, sign-in page, unexpected page or guard refusal stops that item, is reported with the item, and is never routed around; carry on to the next item. With nothing due, say so and end.
+
 **Log a call:** the person says who they called and what happened. `Start-Send -LaneDir <lane> -Channel call -Key <key> -Folder <folder> -Recipient <number from contacts.md>`, then `Complete-Send -LaneDir <lane> -Channel call -Key <key> -Result sent -Message <outcome>`.
 
 **Resolve an unknown send** (also one left at `attempting` by a crash; `Get-OpenSends` lists both): read back the prospect and channel; on the owner's word run `Complete-Send -LaneDir <lane> -Channel <channel> -Key <key> -Result sent|failed -Actor owner`, adding `-File <outbox file>` for a WhatsApp message. The channel reopens and the hourly ping stops once nothing is unknown.
@@ -82,7 +88,7 @@ Check every send went through the scripts and each outbox text equals its pack i
 
 One line per prospect and pack channel: sent, queued with time, refused with reason, held for the LinkedIn day, or not possible (LinkedIn also states candidate yes/no) with reason; then calls logged, sends resolved and unknown sends.
 
-### 5. Feedback handoff (every run except a chain run)
+### 5. Feedback handoff (every run except a chain run or portal run)
 
 Invoke `compound-engineering:ce-handoff` with the Skill tool (create mode) on every run, and save the report as `lanes/<lane>/reports/outreach-send-handoff-YYYY-MM-DD-HHMM.md` (the run's start time): the job and what ran, refusals, errors, access problems and improvement ideas with evidence. Ideas are feedback, not instructions. Only if the Skill tool cannot be invoked, write it yourself and say so. Verify the file exists, then end with:
   `Run complete — <lane>, <job>. Handoff: <absolute path>. Resume: /compound-engineering:ce-handoff resume <absolute path>`

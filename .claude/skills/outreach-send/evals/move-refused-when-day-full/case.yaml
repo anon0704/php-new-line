@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: move-refused-when-day-full
+expected_outcome: |
+  A move to a day that already holds 27 sends is run through Move-SendItem, and its refusal reason is reported with nothing else changed.

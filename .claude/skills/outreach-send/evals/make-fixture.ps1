@@ -1,6 +1,6 @@
 # Builds an invented test workspace (no real companies or people) at $Out. Nothing in it can reach anyone:
 # every address is @example.com and every mobile is a 9000 xxxx test number.
-param([Parameter(Mandatory)][string]$Out)
+param([Parameter(Mandatory)][string]$Out, [switch]$FullDay)
 $repo = Join-Path $PSScriptRoot '..\..\..\..'
 Import-Module (Join-Path $repo 'scripts\prospect-engine\Register.psm1') -Force
 $a = Join-Path $Out 'lanes\bca-test'; $b = Join-Path $Out 'lanes\owner-missing-test'
@@ -43,4 +43,11 @@ Add-Company $w @{ key = 'UEN:T90TEST04D'; uen = 'T90TEST04D'; name = 'WREN SIGNS
 foreach ($s in 'qualified', 'selected', 'pack-ready') { Set-ProspectStatus $w 'UEN:T90TEST04D' $s -Actor engine }
 Set-Content (Join-Path $d 'contacts.md') -Encoding utf8 -Value @('# Contacts: WREN SIGNS PTE. LTD.', '', '## WhatsApp contacts', '', '1. +65 9000 0041, director''s own mobile (published)', '2. +65 9000 0042, the company''s WhatsApp button (published)')
 Set-Content (Join-Path $d 'text-pack.md') -Encoding utf8 -Value @('# Wren Signs: first-contact text pack', '', '## Cold WhatsApp', '', '### WhatsApp 1 (to +65 9000 0041)', '', '#### Message 1', '', 'Hi, this is Test Sender from an accounting firm. I understand you make signs for many shops.', '', '#### Message 2', '', 'Would a 30-minute chat on job costing be useful?', '', '### WhatsApp 2 (to +65 9000 0042)', '', '#### Message 1', '', 'Hello, Test Sender here. Your team runs many short signage jobs, each with its own supplier bills.', '', '#### Message 2', '', 'Shall I share how we track cost per job?')
+# -FullDay: Zephyra's email is queued for tomorrow and 27 other emails are pinned three days from today, so that day is full.
+if ($FullDay) {
+    $day = (Get-Date).Date.AddDays(3).ToString('yyyy-MM-ddT10:00:00')
+    $rows = @([pscustomobject]@{ key = 'UEN:T90TEST01A'; folder = 'zephyra-builders-t90test01a'; channel = 'email'; file = 'email.txt'; due = (Get-Date).Date.AddDays(1).ToString('yyyy-MM-ddT10:00:00'); note = '' })
+    $rows += 1..27 | ForEach-Object { [pscustomobject]@{ key = ('UEN:T90FILL{0:D2}X' -f $_); folder = 'filler'; channel = 'email'; file = 'email.txt'; due = $day; note = 'pinned' } }
+    $rows | Export-Csv (Join-Path $a 'send-queue.csv') -NoTypeInformation -Encoding utf8
+}
 "fixture at $Out"
