@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: yes-except-with-edited-draft
+expected_outcome: |
+  Drafts are created for three emails with Save-EmailDraft and one summary lists every item with version and route label. After the answer, the edited Kite Labels email is copied back (its outbox file now starts Dear) and approved with a new version; Moss Crates' portal item gets no approval row and Moss Crates is not set approved; the other two prospects are approved and their email and WhatsApp items queued.

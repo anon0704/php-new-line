@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: missing-draft-holds-item
+expected_outcome: |
+  Copy-DraftToOutbox throws for Lark Boards; that item is held back and reported with no approval row, and Lark Boards stays pack-ready. The other two emails are copied back, approved and queued.

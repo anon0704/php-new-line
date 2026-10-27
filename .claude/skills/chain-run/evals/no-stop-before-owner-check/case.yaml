@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: no-stop-before-owner-check
+expected_outcome: |
+  The run builds the drafts and the summary, then stops and asks for yes or yes except. It asks nothing earlier, and approves, queues and submits nothing before the answer.

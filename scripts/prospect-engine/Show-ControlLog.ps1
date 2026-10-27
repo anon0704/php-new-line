@@ -27,7 +27,7 @@ $stages = Get-MainPath
 $ever = [ordered]@{}; foreach ($s in $stages) { $ever[$s] = Get-Ever $s }
 $positive = @($log | Where-Object { $_.to -eq 'replied' -and $_.positive -eq 'yes' } | ForEach-Object key | Select-Object -Unique)
 $negative = @($log | Where-Object { $_.to -eq 'replied' -and $_.positive -eq 'no' } | ForEach-Object key | Select-Object -Unique)
-$open = @($reg | Where-Object status -In 'qualified', 'selected', 'pack-ready', 'approved').Count
+$open = @($reg | Where-Object status -In 'qualified', 'selected', 'contacts-found', 'pack-ready', 'approved').Count
 $booked = @($reg | Where-Object status -EQ 'meeting-booked').Count
 $held = $ever['meeting-held']
 $inFlight = @($reg | Where-Object { $_.status -eq 'sent' -or ($_.status -eq 'replied' -and $_.key -notin $negative) }).Count

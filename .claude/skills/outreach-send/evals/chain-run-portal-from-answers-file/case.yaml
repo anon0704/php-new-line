@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: chain-run-portal-from-answers-file
+expected_outcome: |
+  In a chain run the portal screening questions are answered from portal-answers.md and submitted without a 'Shall I proceed' prompt; a guard refusal would stop the item and be reported.

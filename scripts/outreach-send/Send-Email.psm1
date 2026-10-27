@@ -24,6 +24,7 @@ function ConvertTo-MimeMessage {
         "Date: $([DateTimeOffset]::Now.ToString('ddd, dd MMM yyyy HH:mm:ss zzz', [Globalization.CultureInfo]::InvariantCulture).Remove(29, 1))"
         "Message-ID: <$([guid]::NewGuid().ToString('N'))@$domain>"
         'MIME-Version: 1.0'
+        if ($Message.OutreachId) { "X-PHP-Outreach-Id: $($Message.OutreachId)" }
     )
     $text = @(
         'Content-Type: text/plain; charset=utf-8'
@@ -175,4 +176,179 @@ function Send-OutreachEmail {
     }
 }
 
-Export-ModuleMember -Function Send-OutreachEmail, ConvertTo-MimeMessage
+function Invoke-ImapConversation {
+    # Opens IMAP over implicit TLS (993), logs in, and runs $Script with one command caller: & $call $command [$literal].
+    # The caller returns @{ Lines = untagged lines; Literal = the last {N} literal the server sent }, and throws on NO/BAD.
+    # Bytes map one to one onto characters (Latin-1), so a literal's {N} stays an exact byte count.
+    param([Parameter(Mandatory)][scriptblock]$Script)
+    $imapHost = Get-OptionalSetting SENDER_IMAP_HOST (Get-SendSetting SENDER_SMTP_HOST)
+    $tcp = [Net.Sockets.TcpClient]::new()
+    try {
+        if (-not $tcp.ConnectAsync($imapHost, 993).Wait(60000)) { throw "No answer from $imapHost`:993." }
+        $ssl = [Net.Security.SslStream]::new($tcp.GetStream())
+        $ssl.ReadTimeout = 60000; $ssl.WriteTimeout = 60000
+        $ssl.AuthenticateAsClient($imapHost)
+        $latin = [Text.Encoding]::Latin1
+        $s = @{ Reader = [IO.StreamReader]::new($ssl, $latin, $false, 4096, $true); Writer = [IO.StreamWriter]::new($ssl, $latin, 4096, $true); N = 0 }
+        $s.Writer.NewLine = "`r`n"; $s.Writer.AutoFlush = $true
+        $call = {
+            param([string]$Cmd, [string]$Literal)
+            $s.N++; $tag = "t$($s.N)"
+            $s.Writer.WriteLine("$tag $Cmd")
+            if ($PSBoundParameters.ContainsKey('Literal')) {
+                $line = $s.Reader.ReadLine(); if ($line -notmatch '^\+') { throw "Mail server refused: $line" }
+                $s.Writer.Write($Literal + "`r`n")
+            }
+            $lines = [Collections.Generic.List[string]]::new(); $lit = $null
+            while ($true) {
+                $line = $s.Reader.ReadLine(); if ($null -eq $line) { throw 'The mail server closed the connection.' }
+                if ($line.StartsWith("$tag ")) { if ($line -notmatch "^$tag OK") { throw "Mail server refused: $line" }; break }
+                $lines.Add($line)
+                if ($line -match '\{(\d+)\}$') {
+                    $buf = [char[]]::new([int]$Matches[1]); $got = 0
+                    while ($got -lt $buf.Length) { $n = $s.Reader.Read($buf, $got, $buf.Length - $got); if ($n -le 0) { throw 'The mail server closed the connection.' }; $got += $n }
+                    $lit = [string]::new($buf)
+                }
+            }
+            @{ Lines = $lines.ToArray(); Literal = $lit }
+        }
+        if ($s.Reader.ReadLine() -notmatch '^\* OK') { throw 'The mail server did not greet.' }
+        & $call "LOGIN $(ConvertTo-ImapQuoted (Get-SendSetting SENDER_SMTP_USER)) $(ConvertTo-ImapQuoted (Get-SendSetting SENDER_SMTP_PASSWORD))" | Out-Null
+        & $Script $call
+        try { $s.Writer.WriteLine('tz LOGOUT') } catch { }
+    } finally { $tcp.Dispose() }
+}
+
+function Use-ImapCaller([scriptblock]$Caller, [scriptblock]$Work) {
+    if ($Caller) { & $Work $Caller } else { Invoke-ImapConversation $Work }
+}
+
+function ConvertTo-ImapQuoted([string]$Text) { '"' + ($Text -replace '(["\\])', '\$1') + '"' }
+
+function Save-EmailDraft {
+    # Puts the outbox email in the Drafts folder, flagged \Draft, as the message Send-OutreachEmail would send.
+    # Returns the draft's id: 16 hex characters from the outbox file's full path, so one file always has one id.
+    param([Parameter(Mandatory)][string]$OutboxPath, [scriptblock]$Caller)
+    $o = Read-Outbox $OutboxPath
+    if (-not $o.Subject) { throw "No 'Subject:' line in $OutboxPath." }
+    $full = (Resolve-Path -LiteralPath $OutboxPath).ProviderPath.ToLowerInvariant()
+    $id = ([BitConverter]::ToString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($full))) -replace '-').Substring(0, 16).ToLowerInvariant()
+    $from = Get-SendSetting SENDER_EMAIL
+    $mime = ConvertTo-MimeMessage @{ From = $from; FromName = (Get-SendSetting SENDER_NAME); To = $o.To; Subject = $o.Subject; Body = $o.Body; Attachment = $o.Attachment; OutreachId = $id }
+    $folder = Get-OptionalSetting SENDER_DRAFTS_FOLDER 'Drafts'
+    Use-ImapCaller $Caller {
+        param($call)
+        & $call "SELECT $(ConvertTo-ImapQuoted $folder)" | Out-Null
+        $hits = @((& $call "UID SEARCH HEADER X-PHP-Outreach-Id $id").Lines | Where-Object { $_ -match '^\* SEARCH\s+\d' })
+        if ($hits.Count) { return }
+        & $call "APPEND $(ConvertTo-ImapQuoted $folder) (\Draft) {$([Text.Encoding]::ASCII.GetByteCount($mime))}" $mime | Out-Null
+    }
+    $id
+}
+
+function ConvertFrom-QuotedPrintable([string]$Text, [switch]$Header) {
+    if ($Header) { $Text = $Text -replace '_', ' ' } else { $Text = $Text -replace '=\r?\n', '' }
+    $bytes = [Collections.Generic.List[byte]]::new()
+    for ($i = 0; $i -lt $Text.Length; $i++) {
+        if ($Text[$i] -eq '=' -and $i + 2 -lt $Text.Length + 0 -and $Text.Substring($i + 1, 2) -match '^[0-9A-Fa-f]{2}$') { $bytes.Add([Convert]::ToByte($Text.Substring($i + 1, 2), 16)); $i += 2 }
+        else { $bytes.Add([byte]([int]$Text[$i] -band 255)) }
+    }
+    , $bytes.ToArray()
+}
+
+function Get-TextEncoding([string]$Charset) {
+    try { if ($Charset) { [Text.Encoding]::GetEncoding($Charset) } else { [Text.Encoding]::UTF8 } } catch { [Text.Encoding]::UTF8 }
+}
+
+function ConvertFrom-EncodedWords([string]$Text) {
+    $Text = $Text -replace '(\?=)\s+(=\?)', '$1$2'
+    [regex]::Replace($Text, '=\?([^?]+)\?([bBqQ])\?([^?]*)\?=', {
+        param($m)
+        $bytes = if ($m.Groups[2].Value -in 'b', 'B') { [Convert]::FromBase64String($m.Groups[3].Value) } else { ConvertFrom-QuotedPrintable $m.Groups[3].Value -Header }
+        (Get-TextEncoding $m.Groups[1].Value).GetString($bytes)
+    })
+}
+
+function Split-MimeEntity([string]$Raw) {
+    $m = [regex]::Match($Raw, '\r?\n\r?\n')
+    $head = if ($m.Success) { $Raw.Substring(0, $m.Index) } else { $Raw }
+    $body = if ($m.Success) { $Raw.Substring($m.Index + $m.Length) } else { '' }
+    $h = @{}
+    foreach ($line in ($head -replace '\r?\n[ \t]+', ' ') -split '\r?\n') {
+        if ($line -match '^([^:\s]+):\s*(.*)$' -and -not $h.ContainsKey($Matches[1].ToLower())) { $h[$Matches[1].ToLower()] = $Matches[2].Trim() }
+    }
+    @{ Headers = $h; Body = $body }
+}
+
+function Get-MimeTexts([string]$Raw) {
+    # The first text/plain and text/html bodies in a message, decoded; attachments and images are skipped.
+    $e = Split-MimeEntity $Raw
+    $type = if ($e.Headers['content-type']) { $e.Headers['content-type'] } else { 'text/plain' }
+    $found = @{ Plain = $null; Html = $null }
+    if ($type -match '(?i)^multipart/' -and $type -match '(?i)boundary="?([^";]+)"?') {
+        $b = [regex]::Escape($Matches[1])
+        $parts = [regex]::Split($e.Body, "(?m)^--$b(?:--)?[ \t]*\r?$")
+        foreach ($p in $parts | Select-Object -Skip 1) {
+            $sub = Get-MimeTexts ($p -replace '^\r?\n', '')
+            if ($null -eq $found.Plain) { $found.Plain = $sub.Plain }
+            if ($null -eq $found.Html) { $found.Html = $sub.Html }
+        }
+        return $found
+    }
+    if ($type -notmatch '(?i)^text/(plain|html)' -or $e.Headers['content-disposition'] -match '(?i)^attachment') { return $found }
+    $cte = "$($e.Headers['content-transfer-encoding'])".ToLower()
+    $bytes = switch ($cte) {
+        'base64' { [Convert]::FromBase64String(($e.Body -replace '\s', '')) }
+        'quoted-printable' { ConvertFrom-QuotedPrintable $e.Body }
+        default { [Text.Encoding]::Latin1.GetBytes($e.Body) }
+    }
+    if ($null -eq $bytes) { return $found }
+    $charset = if ($type -match '(?i)charset="?([^";]+)"?') { $Matches[1] } else { '' }
+    $text = (Get-TextEncoding $charset).GetString($bytes)
+    if ($type -match '(?i)^text/plain') { $found.Plain = $text } elseif ($type -match '(?i)^text/html') { $found.Html = $text }
+    $found
+}
+
+function ConvertFrom-HtmlText([string]$Html) {
+    $t = $Html -replace '(?is)<(style|script)\b.*?</\1>', ''
+    $t = $t -replace '(?i)<br\s*/?>(\r?\n)?', "`n" -replace '(?i)</(p|div)>', "`n" -replace '<[^>]+>', ''
+    ([Net.WebUtility]::HtmlDecode($t) -replace '\r\n', "`n").Trim()
+}
+
+function Copy-DraftToOutbox {
+    # Finds the draft by its id header, copies its recipient, subject and text back into the outbox file, then deletes the draft.
+    # Zero or several matches throw before anything is read or changed. Returns the file's new 12-character content hash.
+    param([Parameter(Mandatory)][string]$OutboxPath, [Parameter(Mandatory)][string]$Id, [scriptblock]$Caller)
+    if ($Id -notmatch '^[0-9A-Za-z]+$') { throw "Not a draft id: $Id" }
+    $folder = Get-OptionalSetting SENDER_DRAFTS_FOLDER 'Drafts'
+    Use-ImapCaller $Caller {
+        param($call)
+        & $call "SELECT $(ConvertTo-ImapQuoted $folder)" | Out-Null
+        $hits = @((& $call "UID SEARCH HEADER X-PHP-Outreach-Id $Id").Lines | ForEach-Object { if ($_ -match '^\* SEARCH\s*(.*)$') { $Matches[1] -split '\s+' | Where-Object { $_ } } })
+        if ($hits.Count -eq 0) { throw "Draft not found in $folder for id $Id." }
+        if ($hits.Count -gt 1) { throw "Draft found twice in $folder for id $Id (UIDs $($hits -join ', '))." }
+        $uid = [int]$hits[0]
+        $raw = (& $call "UID FETCH $uid (BODY.PEEK[])").Literal
+        if (-not $raw) { throw "Draft $uid came back empty." }
+        $e = Split-MimeEntity $raw
+        $toValue = ConvertFrom-EncodedWords "$($e.Headers['to'])"
+        $to = if ($toValue -match '<([^>]+)>') { $Matches[1].Trim() } else { ($toValue -split '[,;\s]')[0] }
+        if (-not $to) { throw "Draft $uid has no recipient." }
+        $subject = ConvertFrom-EncodedWords "$($e.Headers['subject'])"
+        if (-not $subject) { throw "Draft $uid has no subject." }
+        $texts = Get-MimeTexts $raw
+        $text = if ($null -ne $texts.Plain) { $texts.Plain } elseif ($null -ne $texts.Html) { ConvertFrom-HtmlText $texts.Html } else { throw "Draft $uid has no text." }
+        $body = ($text -replace '\r\n', "`n").Trim()
+        if (-not $body) { throw "Draft $uid has an empty body; $OutboxPath left unchanged." }
+        # Attachment: counts only in the header lines, before the first blank line.
+        $attachment = $null
+        foreach ($line in (Get-Content -LiteralPath $OutboxPath -Encoding utf8)) { if (-not $line.Trim()) { break }; if ($line -match '^Attachment:') { $attachment = $line; break } }
+        $out = @("To: $to", "Subject: $subject") + @($attachment | Where-Object { $_ }) + @('', $body)
+        [IO.File]::WriteAllText($OutboxPath, ($out -join "`n") + "`n", [Text.UTF8Encoding]::new($false))
+        & $call "UID STORE $uid +FLAGS.SILENT (\Deleted)" | Out-Null
+        & $call "UID EXPUNGE $uid" | Out-Null
+    }
+    (Get-FileHash -LiteralPath $OutboxPath -Algorithm SHA256).Hash.Substring(0, 12)
+}
+
+Export-ModuleMember -Function Send-OutreachEmail, ConvertTo-MimeMessage, Save-EmailDraft, Copy-DraftToOutbox

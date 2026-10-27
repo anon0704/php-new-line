@@ -107,4 +107,13 @@ New-WaProspect 'brook-doors-t93test02b' 'Brook Doors' $two $w1
 New-WaProspect 'cedar-glass-t93test03c' 'Cedar Glass' $two ($w1 + @('') + ($w1 -replace '9000 0101', '8000 0102' -replace 'WhatsApp 1', 'WhatsApp 2'))
 New-WaProspect 'delta-grilles-t93test04d' 'Delta Grilles' @('1. +65 9000 0104, director''s own mobile, published on the company site') @('### Message 1', '', 'Hi, this is Letitia from Paul Hype Page, an accounting firm. I understand you make window grilles for many homes.', '', '### Message 2 (with workflow-image.png)', '', 'This is how AI would read each supplier invoice and match it to the job. Would you like to know more?')
 
+# Chain-run case: lane chain-test, one prospect with only a role-inbox Email contact and no WhatsApp contact.
+$ch = Join-Path $Out 'lanes\chain-test'; New-Item -ItemType Directory -Force $ch | Out-Null
+Set-Content (Join-Path $ch 'lane.md') -Encoding utf8 -Value @('# chain-test (invented test lane)', '', '| Row | WhatsApp | Email |', '|---|---|---|', "| 1 | Keying and matching | Seeing what's owed |", "| 2 | Chasing late payers | Job-by-job margins |", '', 'First-contact pack: cold WhatsApp, email and the standalone image (items as defined in rules/messaging.md).', '', 'reply_owner: Test Owner', 'follow_up_days: 3')
+$fd = Join-Path $ch 'prospects\fern-tiling-t92test06f'; New-Item -ItemType Directory -Force $fd | Out-Null
+Set-Content (Join-Path $fd 'identity.md') -Encoding utf8 -Value @('# Fern Tiling', '', 'Invented test company. Rotation row: 2.')
+Set-Content (Join-Path $fd 'contacts.md') -Encoding utf8 -Value @('# Fern Tiling contacts', '', '## Email contacts', '', '1. info@ferntiling.test, role inbox (dns-valid-only)')
+Set-Content (Join-Path $fd 'text-pack.md') -Encoding utf8 -Value (@('# Fern Tiling: first-contact text pack', '', '## First outreach email', '', '### Email 1 (to info@ferntiling.test, with email-image.png)', '', 'Subject: Fern Tiling: job-by-job margins', '', 'Hi there,', '', 'I noticed Fern Tiling quotes tiling jobs for several contractors at once.', '', 'We set up AI that shows the margin on every job as supplier bills arrive.', '', 'Would a no-charge 30-minute review of your accounting processes, with suggestions on which AI automations would help, be worth a look?') + $sig)
+[IO.File]::WriteAllBytes((Join-Path $fd 'email-image.png'), $png)
+
 "fixture at $Out"

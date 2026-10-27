@@ -2,7 +2,7 @@
 # through Set-ProspectStatus, which checks the move and appends the log row.
 # Files live in the lane folder (lanes/<lane>/) in the workspace, never in git.
 
-$script:MainPath = @('found', 'qualified', 'selected', 'pack-ready', 'approved', 'sent', 'replied', 'meeting-booked', 'meeting-held')
+$script:MainPath = @('found', 'qualified', 'selected', 'contacts-found', 'pack-ready', 'approved', 'sent', 'replied', 'meeting-booked', 'meeting-held')
 $script:OffPath = @('not-qualified', 'closed')
 $script:RegisterColumns = @('key', 'uen', 'name', 'status', 'reasons', 'first_seen', 'last_seen', 'phone', 'website', 'grade', 'sources', 'other_lanes', 'rank_reason', 'skipped', 'digital', 'agency', 'staff')
 
@@ -116,9 +116,17 @@ function Test-StatusMove {
     if ($To -eq 'not-qualified') { return $From -in @('found', 'qualified') }
     if ($From -eq 'not-qualified') { return $To -eq 'qualified' }
     # Two returns the plan allows: a skipped pick, and a rejected pack.
-    if ($From -eq 'selected' -and $To -eq 'qualified') { return $true }
+    if ($From -in @('selected', 'contacts-found') -and $To -eq 'qualified') { return $true }
     if ($From -eq 'approved' -and $To -eq 'pack-ready') { return $true }
+    if ($To -eq 'contacts-found') { return $From -eq 'selected' }
     $script:MainPath.IndexOf($To) -gt $script:MainPath.IndexOf($From)
+}
+
+function Get-ProspectSlug($Row) {
+    # Folder name under prospects/. The key makes it unique even when two companies share a name.
+    $namePart = ("$($Row.name)".ToLowerInvariant() -replace '\b(pte|ltd|private|limited)\b', '' -replace '[^a-z0-9]+', '-').Trim('-')
+    $keyPart = ($Row.key.Substring($Row.key.IndexOf(':') + 1).ToLowerInvariant() -replace '[^a-z0-9]+', '-').Trim('-')
+    if ($Row.uen) { "$namePart-$keyPart".Trim('-') } elseif ($namePart) { $namePart } else { $keyPart }
 }
 
 function Get-MainPath { $script:MainPath }
@@ -145,7 +153,7 @@ function Set-ProspectStatus {
         }
         $row.status = $To
         if ($To -eq 'not-qualified') { $row.reasons = $Reason } elseif ($To -eq 'qualified') { $row.reasons = '' }
-        if ($from -eq 'selected' -and $To -eq 'qualified') { $row.skipped = 'yes' }
+        if ($from -in @('selected', 'contacts-found') -and $To -eq 'qualified') { $row.skipped = 'yes' }
         $script:Batch.Dirty = $true
         Add-Row $log ([pscustomobject]@{ time = $now; key = $Key; from = $from; to = $To; actor = $Actor; reason = $Reason; positive = $Positive })
     }
@@ -265,4 +273,4 @@ function Resolve-UnresolvedAd {
     Add-Row (Get-LaneFiles $LaneDir).Unresolved $copy
 }
 
-Export-ModuleMember -Function Get-MergedInto, Get-LaneFiles, Start-RegisterBatch, Complete-RegisterBatch, Stop-RegisterBatch, Read-Register, Get-Company, Get-MainPath, Test-StatusMove, Set-ProspectStatus, Add-Company, Update-Company, Merge-Company, Add-Evidence, Get-Evidence, Get-StatusLog, Add-MatchAnswer, Get-MatchAnswer, Add-UnresolvedAd, Get-UnresolvedAd, Resolve-UnresolvedAd
+Export-ModuleMember -Function Get-MergedInto, Get-LaneFiles, Start-RegisterBatch, Complete-RegisterBatch, Stop-RegisterBatch, Read-Register, Get-Company, Get-MainPath, Get-ProspectSlug, Test-StatusMove, Set-ProspectStatus, Add-Company, Update-Company, Merge-Company, Add-Evidence, Get-Evidence, Get-StatusLog, Add-MatchAnswer, Get-MatchAnswer, Add-UnresolvedAd, Get-UnresolvedAd, Resolve-UnresolvedAd

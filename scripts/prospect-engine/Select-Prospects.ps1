@@ -26,17 +26,23 @@ if ($Confirm) {
     foreach ($k in $Skip) { Set-ProspectStatus $LaneDir $k 'qualified' -Actor runner -Reason 'skipped' }
     $made = @(); $existing = @()
     foreach ($r in Read-Register $LaneDir | Where-Object status -EQ 'selected') {
-        # The key makes the folder name unique even when two companies share a name.
-        $namePart = ("$($r.name)".ToLowerInvariant() -replace '\b(pte|ltd|private|limited)\b', '' -replace '[^a-z0-9]+', '-').Trim('-')
-        $keyPart = ($r.key.Substring($r.key.IndexOf(':') + 1).ToLowerInvariant() -replace '[^a-z0-9]+', '-').Trim('-')
-        $slug = if ($r.uen) { "$namePart-$keyPart".Trim('-') } elseif ($namePart) { $namePart } else { $keyPart }
+        $slug = Get-ProspectSlug $r
         $dir = Join-Path $LaneDir "prospects/$slug"
         if (Test-Path $dir) { $existing += $dir; continue }
         New-Item -ItemType Directory -Force $dir | Out-Null
-        Set-Content (Join-Path $dir 'identity.md') -Encoding utf8 -Value @(
+        $evRows = @(Get-Evidence $LaneDir $r.key)
+        # Labelled facts the sources stored in evidence detail ("fact <Label>: <value>"), one bullet per label.
+        $labelled = [ordered]@{}
+        foreach ($m in @($evRows | ForEach-Object { [regex]::Matches("$($_.detail)", '(?:^|; )fact ([^:;]+): (.+?)(?=; fact [^:;]+: |$)') })) {
+            $label = $m.Groups[1].Value; $value = $m.Groups[2].Value
+            if (-not $labelled.Contains($label)) { $labelled[$label] = [Collections.Generic.List[string]]::new() }
+            if (-not $labelled[$label].Contains($value)) { $labelled[$label].Add($value) }
+        }
+        $facts = @(foreach ($l in $labelled.Keys) { "- ${l}: $($labelled[$l] -join ', ')" })
+        Set-Content (Join-Path $dir 'identity.md') -Encoding utf8 -Value (@(
             "# $($r.name)", '', "- UEN: $($r.uen)", "- Phone (from source): $($r.phone)", "- Website: $($r.website)",
-            "- Digital presence: $(if ($r.digital) { $r.digital } else { 'not checked' })", "- Grade: $($r.grade)", "- Sources: $($r.sources)", "- Also in lanes: $($r.other_lanes)", "- Why picked: $($r.rank_reason)")
-        $ev = @(Get-Evidence $LaneDir $r.key | ForEach-Object { "- $($_.captured) $($_.source): $($_.detail) $($_.grade) $($_.licence)".TrimEnd() })
+            "- Digital presence: $(if ($r.digital) { $r.digital } else { 'not checked' })", "- Grade: $($r.grade)", "- Sources: $($r.sources)", "- Also in lanes: $($r.other_lanes)", "- Why picked: $($r.rank_reason)") + $facts)
+        $ev = @($evRows | ForEach-Object { "- $($_.captured) $($_.source): $($_.detail) $($_.grade) $($_.licence)".TrimEnd() })
         Set-Content (Join-Path $dir 'evidence.md') -Encoding utf8 -Value (@("# Source evidence: $($r.name)", '') + $ev)
         $made += $dir
     }
