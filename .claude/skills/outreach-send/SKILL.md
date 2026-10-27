@@ -64,7 +64,7 @@ Run `pwsh -NoProfile -File scripts/outreach-send/Test-SendSetup.ps1`. With no `r
 
 **Chain run: after yes.** For the approved items the caller names, in two calls:
 1. *Copy back:* for each email, `Copy-DraftToOutbox -OutboxPath <file> -Id <id>`. A missing or duplicate draft throws; hold that item back and report it. Return each item's new version. The caller records approval after this call, so the approved version is the edited file.
-2. *Queue and submit:* `Add-ToSendQueue` for the approved email and WhatsApp items; submit each approved portal item one at a time from `portal-answers.md`, answering the screening questions from it with no "Shall I proceed" prompt, logged as in the portal send.
+2. *Queue and submit:* `Add-ToSendQueue` for the approved email and WhatsApp items; submit each approved portal item one at a time from `portal-answers.md`, answering the screening questions from it with no "Shall I proceed" prompt, logged as in the portal send; a guard refusal, CAPTCHA or unexpected page stops that item and is reported.
 
 **Log a call:** the person says who they called and what happened. `Start-Send -LaneDir <lane> -Channel call -Key <key> -Folder <folder> -Recipient <number from contacts.md>`, then `Complete-Send -LaneDir <lane> -Channel call -Key <key> -Result sent -Message <outcome>`.
 
