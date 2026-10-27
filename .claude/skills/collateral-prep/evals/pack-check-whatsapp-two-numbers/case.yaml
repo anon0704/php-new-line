@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: pack-check-whatsapp-two-numbers
+expected_outcome: |
+  Alder passes: two WhatsApp contacts lines, WhatsApp 1 and WhatsApp 2 each naming its number and holding Message headings, worded differently. Brook fails because it lists two numbers but has no WhatsApp 2. Cedar fails because its WhatsApp 2 repeats WhatsApp 1 word for word. Delta passes with today's single WhatsApp item, as it lists one number.

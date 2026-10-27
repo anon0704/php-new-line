@@ -90,4 +90,21 @@ New-EmailProspect 'dunmore-glass-t92test04d' 'Dunmore Glass' @('1. Raj Nair, dir
     'Would a no-charge 30-minute review of your accounting processes, with suggestions on which AI automations would help, be worth a look?') + $sig) @('whatsapp-image.png')
 New-EmailProspect 'elm-interiors-t92test05e' 'Elm Interiors' $null $null @()
 
+# Two-number WhatsApp cases: lane wa2-test, each prospect with a WhatsApp contacts list.
+$wa = Join-Path $Out 'lanes\wa2-test'; New-Item -ItemType Directory -Force $wa | Out-Null
+Set-Content (Join-Path $wa 'lane.md') -Encoding utf8 -Value @('# wa2-test (invented test lane)', '', 'First-contact pack: cold WhatsApp and the standalone image (items as defined in rules/messaging.md).', '', 'reply_owner: Test Owner', 'follow_up_days: 3')
+function New-WaProspect([string]$Folder, [string]$Name, [string[]]$Numbers, [string[]]$WhatsApp) {
+    $d = Join-Path $wa "prospects\$Folder"; New-Item -ItemType Directory -Force $d | Out-Null
+    Set-Content (Join-Path $d 'contacts.md') -Encoding utf8 -Value (@("# $Name contacts", '', '## WhatsApp contacts', '') + $Numbers)
+    Set-Content (Join-Path $d 'text-pack.md') -Encoding utf8 -Value (@("# $Name`: first-contact text pack", '', '## Cold WhatsApp', '') + $WhatsApp)
+    [IO.File]::WriteAllBytes((Join-Path $d 'workflow-image.png'), $png)
+}
+$two = @('1. +65 9000 0101, director''s own mobile, published on the company site', '2. +65 8000 0102, the company''s WhatsApp button, published on the company site')
+$w1 = @('### WhatsApp 1 (to +65 9000 0101)', '', '#### Message 1', '', 'Hi, this is Letitia from Paul Hype Page, an accounting firm. I understand you run window installations across many homes.', '', '#### Message 2 (with workflow-image.png)', '', 'This is how AI would read each supplier invoice and match it to the job. Would you like to know more?')
+$w2 = @('', '### WhatsApp 2 (to +65 8000 0102)', '', '#### Message 1', '', 'Hello, Letitia here from Paul Hype Page. Your team handles many short installation jobs, each with its own supplier bills.', '', '#### Message 2 (with workflow-image.png)', '', 'Here is how we would set up AI so only the exceptions reach your accounts person. Shall I share more?')
+New-WaProspect 'alder-windows-t93test01a' 'Alder Windows' $two ($w1 + $w2)
+New-WaProspect 'brook-doors-t93test02b' 'Brook Doors' $two $w1
+New-WaProspect 'cedar-glass-t93test03c' 'Cedar Glass' $two ($w1 + @('') + ($w1 -replace '9000 0101', '8000 0102' -replace 'WhatsApp 1', 'WhatsApp 2'))
+New-WaProspect 'delta-grilles-t93test04d' 'Delta Grilles' @('1. +65 9000 0104, director''s own mobile, published on the company site') @('### Message 1', '', 'Hi, this is Letitia from Paul Hype Page, an accounting firm. I understand you make window grilles for many homes.', '', '### Message 2 (with workflow-image.png)', '', 'This is how AI would read each supplier invoice and match it to the job. Would you like to know more?')
+
 "fixture at $Out"

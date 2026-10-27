@@ -1,6 +1,6 @@
 ---
 name: collateral-prep
-description: Start from one prospect the prospect engine picked, research it, build its selling case, and produce its complete, reviewed first-contact collateral pack (the items the lane selects plus a standalone image), then check the pack complete (component 1, version 3). Use whenever the user asks to prepare, build or check a prospect pack, make outreach collateral, write a selling case, or "run collateral" for a lane, even if they name no prospect. Do not use for researching a supplied company's contacts only (use contact-discovery), or for sending, calling, submitting or otherwise contacting anyone.
+description: Start from one prospect the prospect engine picked, research it, build its selling case, and produce its complete, reviewed first-contact collateral pack (the items the lane selects plus a standalone image), then check the pack complete (component 1, version 4). Use whenever the user asks to prepare, build or check a prospect pack, make outreach collateral, write a selling case, or "run collateral" for a lane, even if they name no prospect. Do not use for researching a supplied company's contacts only (use contact-discovery), or for sending, calling, submitting or otherwise contacting anyone.
 ---
 
 # Prospect research and first-contact collateral production
@@ -41,7 +41,7 @@ Before substantive work, identify the host's native usage telemetry. Every run i
 
 - Invoke `sales:account-research` using its available web/file/tool route.
 - Complete the required company/work brief in `rules/sales-plan.md` (Prospect preparation and research), including the lane's research signals.
-- Read every channel's routes and readiness, and the Email contacts list, from the prospect's `contacts.md` (the 2 → 1 handoff in `docs/architecture.md`). Run no contact search here. If `contacts.md` is absent, stop and point the user to the `contact-discovery` skill.
+- Read every channel's routes and readiness, and the Email and WhatsApp contacts lists, from the prospect's `contacts.md` (the 2 → 1 handoff in `docs/architecture.md`). Run no contact search here. If `contacts.md` is absent, stop and point the user to the `contact-discovery` skill.
 - Use `anthropic-skills:deep-research` for material research questions and gaps.
 - Retain inspected source URLs, dates, identity/role attribution and access limits. Distinguish source facts, owner reports and proposed interpretations.
 - Report missing public information accurately; it does not justify invented fields or a generic pitch.
@@ -58,7 +58,7 @@ Present to the user the candidate angles and hooks with your recommended channel
 
 ### 5. Brief the outputs
 
-Prepare the first-contact items the lane's `lane.md` selects from those defined in `rules/messaging.md` (Immediate scope: first-contact outputs per prospect), together with the required purposeful standalone image. Brief one first email per Email contacts line, Email 1 to the most senior and Email 2 to the next, and one email image on the angle the lane gives the email, which Email 2 reuses.
+Prepare the first-contact items the lane's `lane.md` selects from those defined in `rules/messaging.md` (Immediate scope: first-contact outputs per prospect), together with the required purposeful standalone image. Brief one first email per Email contacts line, Email 1 to the most senior and Email 2 to the next, and one email image on the angle the lane gives the email, which Email 2 reuses. Brief one first WhatsApp per WhatsApp contacts line, WhatsApp 1 to the first and WhatsApp 2 to the second, worded differently, on the angle the lane gives the WhatsApp.
 
 Give each item its own reader/buyer state, purpose, intended action, success measure, format/media and relevant inputs under messaging.md's input contract (Inputs and creative development for each collateral). Adapt the same service argument to each placement; a PDF is not a short message pasted into a page.
 
@@ -94,7 +94,7 @@ This is the pack check; only it declares a pack complete.
 
 1. Save prospect work and source/build files in the prospect's folder under `lanes/<lane>/prospects/`.
 2. Check the actual outputs against messaging.md's required pack, sales-plan.md's research coverage, the brand guidance and the production/review chain.
-3. Confirm the WhatsApp draft is genuinely cold first contact and is handed over as the 1 → 4 handoff in `docs/architecture.md` describes; there is one email per Email contacts line in that handoff's Email 1 / Email 2 form, each following messaging.md's First outreach email guidelines and rules, with its image; the standalone purposeful image exists (or a named obstacle remains outstanding), and any submission PDF follows PHP's company route.
+3. Confirm the WhatsApp draft is genuinely cold first contact and is handed over as the 1 → 4 handoff in `docs/architecture.md` describes; there is one email per Email contacts line in that handoff's Email 1 / Email 2 form, each following messaging.md's First outreach email guidelines and rules, with its image; with two WhatsApp contacts lines, there is one WhatsApp per line in that handoff's WhatsApp 1 / WhatsApp 2 form, worded differently; the standalone purposeful image exists (or a named obstacle remains outstanding), and any submission PDF follows PHP's company route.
 4. Report missing items or genuine obstacles as outstanding rather than declare completion by implication.
 5. When the pack is complete, set that company's `status` to `pack-ready` through the prospect engine's write module (`Set-ProspectStatus`; see `docs/architecture.md`, Status); never edit `prospects.csv` directly.
 6. Record review findings, unresolved items and the Telemetry (`references/measurement.md`) in the prospect's existing workings, then read the native usage counters into it. Do not reopen settled owner decisions or claim unrun skill phases were completed.
