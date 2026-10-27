@@ -72,4 +72,4 @@ function Send-OutreachWhatsApp {
     $result
 }
 
-Export-ModuleMember -Function Send-OutreachWhatsApp, ConvertTo-ChatId, Get-WhatsAppMessages, Get-UnsentWhatsApp
+Export-ModuleMember -Function Send-OutreachWhatsApp, ConvertTo-ChatId, Get-WhatsAppMessages, Get-UnsentWhatsApp, Invoke-Waha

@@ -16,6 +16,7 @@ $fields = @(
     @{ Name = 'WAHA_URL'; Ask = 'WAHA address (e.g. http://127.0.0.1:3002)' }
     @{ Name = 'WAHA_API_KEY'; Ask = 'WAHA API key'; Secret = $true }
     @{ Name = 'WAHA_SESSION'; Ask = 'WAHA session name of the sending number' }
+    @{ Name = 'OWNER_MOBILE'; Ask = 'Your mobile number for the 8:30 morning report (Singapore, e.g. 91234567)' }
     @{ Name = 'TELEGRAM_BOT_TOKEN'; Ask = 'Telegram bot token (from @BotFather)'; Secret = $true }
     @{ Name = 'TELEGRAM_CHAT_ID'; Ask = 'Telegram chat id for the pings' }
 )

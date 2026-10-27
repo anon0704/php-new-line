@@ -1,0 +1,71 @@
+# Tests for scripts/outreach-send/MorningReport.psm1 with fixture logs and a mocked sender. Nothing is sent.
+. (Join-Path $PSScriptRoot 'TestHelpers.ps1')
+Import-Module (Join-Path $PSScriptRoot '..\scripts\outreach-send\MorningReport.psm1') -Force
+Import-Module (Join-Path $PSScriptRoot '..\scripts\outreach-send\SendLog.psm1') -Force
+
+$env:OWNER_MOBILE = '91234567'
+
+function Add-Csv([string]$Path, $Row) { $Row | Export-Csv -LiteralPath $Path -NoTypeInformation -Encoding utf8 -Append }
+function Add-SendRow([string]$Lane, [string]$Channel, [string]$Key, [string]$File, [string]$Time, [string]$Result = 'sent') {
+    Add-Csv (Join-Path $Lane "sends-$Channel.csv") ([pscustomobject]@{ time = $Time; key = $Key; folder = "f-$Key"; account = 'a'; recipient = 'r'; file = $File; hash = 'h'; result = $Result; error = '' })
+}
+
+$now = [datetime]'2026-11-03T08:30:00'
+$y = '2026-11-02T'
+$ws = New-TestLane
+$a = Join-Path $ws 'lanes/a'; $b = Join-Path $ws 'lanes/b'
+New-Item -ItemType Directory -Path $a, $b | Out-Null
+
+# Lane a: K1 email + whatsapp first contact; K2 email first contact; K1 email-2 follow-up; K3 failed email; K4 sent the day before yesterday
+Add-SendRow $a email K1 email.txt "${y}10:00:00"
+Add-SendRow $a whatsapp K1 whatsapp.txt "${y}10:30:00"
+Add-SendRow $a email K2 email.txt "${y}11:00:00"
+Add-SendRow $a email K1 email-2.txt "${y}12:00:00"
+Add-SendRow $a email K3 email.txt "${y}13:00:00" 'failed'
+Add-SendRow $a email K4 email.txt '2026-11-01T10:00:00'
+# Lane b: K5 whatsapp first contact, K6 whatsapp2 follow-up, K7 portal application
+Add-SendRow $b whatsapp K5 whatsapp.txt "${y}09:15:00"
+Add-SendRow $b whatsapp K6 whatsapp2.txt "${y}09:45:00"
+Add-SendRow $b portal K7 application.md "${y}14:00:00"
+# Replies: one yesterday, one earlier
+Add-Csv (Join-Path $a 'prospect-log.csv') ([pscustomobject]@{ time = "${y}15:00:00"; key = 'K1'; from = 'contacted'; to = 'replied'; actor = 'owner'; reason = ''; positive = '' })
+Add-Csv (Join-Path $a 'prospect-log.csv') ([pscustomobject]@{ time = '2026-10-30T15:00:00'; key = 'K4'; from = 'contacted'; to = 'replied'; actor = 'owner'; reason = ''; positive = '' })
+# Backlog: 3 unsent queue rows, latest due 2026-11-09
+Add-Csv (Join-Path $a 'send-queue.csv') ([pscustomobject]@{ key = 'K8'; folder = 'f8'; channel = 'email'; file = 'email.txt'; due = '2026-11-04T10:00:00'; note = '' })
+Add-Csv (Join-Path $a 'send-queue.csv') ([pscustomobject]@{ key = 'K9'; folder = 'f9'; channel = 'email'; file = 'email.txt'; due = '2026-11-09T10:00:00'; note = '' })
+Add-Csv (Join-Path $b 'send-queue.csv') ([pscustomobject]@{ key = 'K10'; folder = 'f10'; channel = 'whatsapp'; file = 'whatsapp.txt'; due = '2026-11-05T10:00:00'; note = '' })
+
+Set-LastRun -WorkspaceDir $ws -Now ([datetime]'2026-11-02T19:50:00')
+$t = Get-MorningReport -WorkspaceDir $ws -Now $now
+Assert-True ($t -match 'Companies reached: 4\b') "companies reached counts distinct first-contact keys incl. portal ($t)"
+Assert-True ($t -match 'Emails sent: 3\b') 'emails sent counts sent rows only'
+Assert-True ($t -match 'WhatsApps sent: 3\b') 'whatsapps sent'
+Assert-True ($t -match 'Follow-ups sent: 2\b') 'follow-ups are email-N and whatsapp2'
+Assert-True ($t -match 'Portal applications submitted: 1\b') 'portal applications'
+Assert-True ($t -match 'Responses: 1\b') 'only yesterday''s replies'
+Assert-True ($t -match 'Waiting to send: 3\b') 'backlog count'
+Assert-True ($t -match '9 Nov 2026') 'last due date'
+Assert-True ($t -notmatch 'did not run') 'ran, so no warning'
+
+# AE4: the sender did not run
+$ws2 = New-TestLane
+New-Item -ItemType Directory -Path (Join-Path $ws2 'lanes/a') | Out-Null
+$t2 = Get-MorningReport -WorkspaceDir $ws2 -Now $now
+Assert-True ($t2 -match 'did not run') 'missing stamp says the sender did not run'
+Assert-True ($t2 -notmatch 'Emails sent') 'no zeros shown'
+Set-LastRun -WorkspaceDir $ws2 -Now ([datetime]'2026-11-01T20:00:00')
+Assert-True ((Get-MorningReport -WorkspaceDir $ws2 -Now $now) -match 'did not run') 'stamp before the previous day says it did not run'
+
+# Sending: one WhatsApp to the owner, no send-log row, nothing counted
+$before = @(Get-ChildItem -LiteralPath $ws -Recurse -File | ForEach-Object FullName | Sort-Object)
+$script:calls = @()
+$text = Send-MorningReport -WorkspaceDir $ws -Now $now -Caller { param($p, $b) $script:calls += , @($p, $b) }
+$after = @(Get-ChildItem -LiteralPath $ws -Recurse -File | ForEach-Object FullName | Sort-Object)
+Assert-Equal 1 $script:calls.Count 'one message sent'
+Assert-Equal '/api/sendText' $script:calls[0][0] 'sent as text'
+Assert-Equal '6591234567@c.us' $script:calls[0][1].chatId 'goes to OWNER_MOBILE'
+Assert-Equal $text $script:calls[0][1].text 'the message is the report'
+Assert-Equal 0 @(Compare-Object $before $after).Count 'no send-log or other file written'
+Assert-Equal 0 (Get-SentToday $ws) 'does not count toward the cap'
+
+Complete-Test

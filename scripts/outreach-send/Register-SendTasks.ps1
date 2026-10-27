@@ -1,4 +1,5 @@
-# Registers this machine's two outreach tasks for the current user (run once in setup; see docs/setup.md):
+# Registers this machine's three outreach tasks for the current user (run once in setup; see docs/setup.md):
+#   'Outreach morning report' daily 8:30: WhatsApps the owner yesterday's report
 #   'Outreach due sends'      every 10 minutes, 9:00-20:00: sends queued emails and WhatsApps that are due
 #   'Outreach timeout pings'  every hour, 9:00-24:00: Telegram ping while any send's result is unknown
 # Times are this PC's clock, which must be on Singapore time. Remove with Unregister-ScheduledTask.
@@ -13,3 +14,8 @@ function New-Repeating([string]$Name, [string]$Script, [int]$EveryMinutes, [int]
 }
 New-Repeating 'Outreach due sends' 'Invoke-DueSends.ps1' 10 11
 New-Repeating 'Outreach timeout pings' 'Send-TimeoutPings.ps1' 60 15
+
+$action = New-ScheduledTaskAction -Execute $pwsh -Argument "-NoProfile -WindowStyle Hidden -File `"$(Join-Path $PSScriptRoot 'Send-MorningReport.ps1')`""
+$settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Minutes 10)
+Register-ScheduledTask -TaskName 'Outreach morning report' -Action $action -Trigger (New-ScheduledTaskTrigger -Daily -At '08:30') -Settings $settings -Force | Out-Null
+'registered: Outreach morning report'
