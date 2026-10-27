@@ -25,7 +25,7 @@ Order the file as:
 - Label related-company, group, former and overseas findings as such.
 - Record each number's source page. A number from a personal profile goes under a **"Read before calling"** line (see the sales plan's Outreach compliance).
 
-Keep these separate, because each answers a different question for a later stage: publication, deliverability, current employment, buyer authority and send approval.
+Keep these separate, because each answers a different question for a later stage: publication, deliverability, current employment and buyer authority.
 
 ## Sources and history
 
@@ -47,4 +47,4 @@ A short section, separate from collateral completion. Record only the checks tha
 - **LinkedIn:** an identified suitable recipient and account/platform requirements.
 - **Booking:** the decision-maker and PHP-attendance terms in the sales plan's Engagement and contractual measures section. There is no blanket audit-client screening step; audit-client boundaries are in business-model.md.
 
-A missing recipient can stay outstanding while the draft is complete; an email or PDF does not need a WhatsApp mobile or LinkedIn recipient. Record send approval separately; preparing or approving collateral is not a send.
+A missing recipient can stay outstanding while the draft is complete; an email or PDF does not need a WhatsApp mobile or LinkedIn recipient.
