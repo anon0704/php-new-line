@@ -33,11 +33,10 @@ if ($Confirm) {
         $evRows = @(Get-Evidence $LaneDir $r.key)
         # Labelled facts the sources stored in evidence detail ("fact <Label>: <value>"), one bullet per label.
         $labelled = [ordered]@{}
-        foreach ($d in @($evRows | ForEach-Object { "$($_.detail)" -split '; ' })) {
-            if ($d -match '^fact ([^:]+): (.+)$') {
-                if (-not $labelled.Contains($Matches[1])) { $labelled[$Matches[1]] = [Collections.Generic.List[string]]::new() }
-                if (-not $labelled[$Matches[1]].Contains($Matches[2])) { $labelled[$Matches[1]].Add($Matches[2]) }
-            }
+        foreach ($m in @($evRows | ForEach-Object { [regex]::Matches("$($_.detail)", '(?:^|; )fact ([^:;]+): (.+?)(?=; fact [^:;]+: |$)') })) {
+            $label = $m.Groups[1].Value; $value = $m.Groups[2].Value
+            if (-not $labelled.Contains($label)) { $labelled[$label] = [Collections.Generic.List[string]]::new() }
+            if (-not $labelled[$label].Contains($value)) { $labelled[$label].Add($value) }
         }
         $facts = @(foreach ($l in $labelled.Keys) { "- ${l}: $($labelled[$l] -join ', ')" })
         Set-Content (Join-Path $dir 'identity.md') -Encoding utf8 -Value (@(

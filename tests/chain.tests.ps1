@@ -17,6 +17,7 @@ $lane = New-ChainLane 8
 foreach ($k in 'A', 'B', 'C', 'D', 'E', 'F') { Add-Company $lane @{ key = $k; name = "Co $k" }; Set-ProspectStatus $lane $k 'qualified' -Actor engine }
 foreach ($k in 'A', 'B', 'C', 'D', 'E') { Set-ProspectStatus $lane $k 'selected' -Actor engine }
 foreach ($k in 'A', 'B', 'C') { Set-ProspectStatus $lane $k 'contacts-found' -Actor chain }
+foreach ($k in 'A', 'B', 'C', 'D', 'E') { New-Item -ItemType Directory -Force (Join-Path $lane "prospects/co-$($k.ToLower())") | Out-Null }
 $batch = Get-ChainBatch $lane
 Assert-Equal 5 @($batch.Prospects).Count 'batch lists all five part-way prospects'
 Assert-Equal 'collateral-prep' (@($batch.Prospects | Where-Object key -EQ 'A')[0].NextStage) 'contacts-found continues at collateral-prep'
@@ -28,7 +29,11 @@ $b2 = Get-ChainBatch $lane
 Assert-Equal 'review' (@($b2.Prospects | Where-Object key -EQ 'A')[0].NextStage) 'pack-ready goes to review'
 $lane2 = New-ChainLane 2
 foreach ($k in 'A', 'B', 'C') { Add-Company $lane2 @{ key = $k; name = $k }; Set-ProspectStatus $lane2 $k 'qualified' -Actor engine; Set-ProspectStatus $lane2 $k 'selected' -Actor engine }
+foreach ($k in 'a', 'b', 'c') { New-Item -ItemType Directory -Force (Join-Path $lane2 "prospects/$k") | Out-Null }
 Assert-Equal 0 (Get-ChainBatch $lane2).NewPicksNeeded 'never negative'
+Remove-Item -Recurse -Force (Join-Path $lane2 'prospects')
+$err = try { Get-ChainBatch $lane2 | Out-Null; '' } catch { $_.Exception.Message }
+Assert-True ($err -match 'No prospect folder' -and $err -match 'A' -and $err -match 'C') 'a part-way prospect with no folder throws, naming its key'
 
 # AE2: rotation rows in call order, wrapping, stable on repeat.
 $rot = New-TestLane

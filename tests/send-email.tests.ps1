@@ -93,7 +93,7 @@ New-Item -ItemType Directory -Path "$dl/outbox" -Force | Out-Null
 $ob = "$dl/outbox/email.txt"
 Set-Content $ob "To: boss@example.com`nSubject: A quicker month-end`nAttachment: card.png`n`nHello,`nBody text."
 $script:calls = [Collections.Generic.List[hashtable]]::new()
-$script:fetched = $null; $script:searchHits = '7'; $script:atStore = $null
+$script:fetched = $null; $script:searchHits = ''; $script:atStore = $null
 $imap = {
     param($cmd, $lit)
     $script:calls.Add(@{ Cmd = $cmd; Lit = $lit })
@@ -104,8 +104,10 @@ $imap = {
 }
 $id = Save-EmailDraft -OutboxPath $ob -Caller $imap
 Assert-True ($id -match '^[0-9a-f]{16,}$') 'a draft id is returned'
+$app = @($script:calls | Where-Object { $_.Cmd -like 'APPEND*' })[0]
+$script:searchHits = '7'; $script:calls.Clear()
 Assert-Equal $id (Save-EmailDraft -OutboxPath $ob -Caller $imap) 'the same outbox file gives the same id'
-$app = $script:calls[0]
+Assert-Equal 0 @($script:calls | Where-Object { $_.Cmd -like 'APPEND*' }).Count 'a retried save finds the existing draft and appends nothing'
 Assert-True ($app.Cmd -match '^APPEND "Drafts" \(\\Draft\) \{\d+\}$') 'APPEND goes to Drafts with the \Draft flag'
 Assert-Equal ([int][regex]::Match($app.Cmd, '\{(\d+)\}').Groups[1].Value) ([Text.Encoding]::ASCII.GetByteCount($app.Lit)) 'the {N} count is the exact byte count of the message'
 Assert-True ($app.Lit -match "(?m)^X-PHP-Outreach-Id: $id\r$") 'the message carries the X-PHP-Outreach-Id header'

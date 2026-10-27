@@ -71,6 +71,7 @@ foreach ($u in 'F1', 'F2') {
 }
 Add-Evidence $facts ([pscustomobject]@{ key = 'UEN:F1'; record_id = 'bca|F1|a'; source = 'bca'; captured = '2026-10-01'; grade = 'B1'; detail = 'fact Workheads: CW01; fact Registry email: office@f1.invalid; fact Current company name: F1 BUILDERS PTE. LTD.'; licence = '' })
 Add-Evidence $facts ([pscustomobject]@{ key = 'UEN:F1'; record_id = 'bca|F1|b'; source = 'bca'; captured = '2026-10-01'; grade = 'B1'; detail = 'fact Workheads: CR06'; licence = '' })
+Add-Evidence $facts ([pscustomobject]@{ key = 'UEN:F1'; record_id = 'bca|F1|c'; source = 'bca'; captured = '2026-10-01'; grade = 'B1'; detail = 'fact Remarks: lorem; ipsum; fact Trade: piling'; licence = '' })
 Add-Evidence $facts ([pscustomobject]@{ key = 'UEN:F2'; record_id = 'bca|F2|a'; source = 'bca'; captured = '2026-10-01'; grade = 'B1'; detail = 'Site clerk'; licence = '' })
 & $select -LaneDir $facts | Out-Null
 & $select -LaneDir $facts -Confirm | Out-Null
@@ -78,6 +79,8 @@ $id1 = Get-Content (Join-Path $facts 'prospects/f1-works-f1/identity.md') -Raw
 Assert-True ($id1 -like '*- Registry email: office@f1.invalid*') 'registry email in identity.md'
 Assert-True ($id1 -like '*- Workheads: CW01, CR06*') 'workheads from every evidence row, once each'
 Assert-True ($id1 -like '*- Current company name: F1 BUILDERS PTE. LTD.*') 'current company name in identity.md'
+Assert-True ($id1 -like '*- Remarks: lorem; ipsum*') 'a fact value containing "; " stays whole'
+Assert-True ($id1 -like '*- Trade: piling*') 'the next fact after a "; " value is still read'
 $id2 = Get-Content (Join-Path $facts 'prospects/f2-works-f2/identity.md') -Raw
 Assert-True ($id2 -notmatch 'Registry email|Workheads|Current company name') 'no empty bullet when the evidence carries none'
 Remove-Item -Recurse -Force $facts

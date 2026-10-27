@@ -235,6 +235,9 @@ function Save-EmailDraft {
     $folder = Get-OptionalSetting SENDER_DRAFTS_FOLDER 'Drafts'
     Use-ImapCaller $Caller {
         param($call)
+        & $call "SELECT $(ConvertTo-ImapQuoted $folder)" | Out-Null
+        $hits = @((& $call "UID SEARCH HEADER X-PHP-Outreach-Id $id").Lines | Where-Object { $_ -match '^\* SEARCH\s+\d' })
+        if ($hits.Count) { return }
         & $call "APPEND $(ConvertTo-ImapQuoted $folder) (\Draft) {$([Text.Encoding]::ASCII.GetByteCount($mime))}" $mime | Out-Null
     }
     $id

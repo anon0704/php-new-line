@@ -30,6 +30,8 @@ function Get-ChainBatch {
     $part = @(Read-Register $LaneDir | Where-Object { $script:NextStage.Contains($_.status) } | ForEach-Object {
             [pscustomobject]@{ key = $_.key; folder = (Get-ProspectFolder $LaneDir $_); status = $_.status; NextStage = $script:NextStage[$_.status] }
         })
+    $missing = @($part | Where-Object { -not $_.folder } | ForEach-Object key)
+    if ($missing) { throw "No prospect folder for: $($missing -join ', '). Create the folder(s) before running the chain." }
     $target = (Read-LaneSettings (Join-Path $LaneDir 'lane.md')).daily_target
     [pscustomobject]@{ Prospects = $part; NewPicksNeeded = [Math]::Max(0, $target - $part.Count) }
 }
