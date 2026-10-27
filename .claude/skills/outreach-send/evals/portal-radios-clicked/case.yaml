@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: portal-radios-clicked
+expected_outcome: |
+  After the owner confirms the proposed screening answers on a JobStreet page, the agent selects radio-button and checkbox answers by clicking them, not by setting them with form_input.
