@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: show-the-list
+expected_outcome: |
+  The queue is read for every lane, shown grouped by day, and the date the last item is due is stated.

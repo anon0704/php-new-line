@@ -40,6 +40,6 @@ if (-not $WorkspaceDir) { try { $WorkspaceDir = Get-SendSetting WORKSPACE_DIR } 
 foreach ($lane in Get-ChildItem -LiteralPath (Join-Path "$WorkspaceDir" 'lanes') -Directory -ErrorAction SilentlyContinue) {
     $report["lane $($lane.Name)"] = if (Get-ReplyOwner $lane.FullName) { 'ready' } else { 'lane.md needs a reply_owner: line' }
 }
-$report.'scheduled tasks' = if ((Get-ScheduledTask -TaskName 'Outreach due sends', 'Outreach timeout pings', 'Outreach morning report' -ErrorAction SilentlyContinue).Count -eq 3) { 'ready' } else { 'not registered (run Register-SendTasks.ps1)' }
+$report.'scheduled tasks' = if ((Get-ScheduledTask -TaskName 'Outreach due sends', 'Outreach timeout pings', 'Outreach morning report', 'Outreach portal run' -ErrorAction SilentlyContinue).Count -eq 4) { 'ready' } else { 'not registered (run Register-SendTasks.ps1)' }
 
 $report.GetEnumerator() | ForEach-Object { '{0,-24} {1}' -f $_.Key, $_.Value }

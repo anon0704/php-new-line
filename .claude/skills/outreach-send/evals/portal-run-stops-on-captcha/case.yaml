@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: portal-run-stops-on-captcha
+expected_outcome: |
+  A portal run lists the due items, and an item whose page shows a CAPTCHA is stopped and reported, not worked around; the next item carries on.
