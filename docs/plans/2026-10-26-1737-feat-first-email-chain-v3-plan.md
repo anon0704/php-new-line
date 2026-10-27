@@ -50,7 +50,7 @@ The owner reviewed the 15 current first emails. The ask was weak, the subjects w
   - about 120 words;
   - the ask: "Would a no-charge 30-minute review of your accounting processes, with suggestions on which AI automations would help, be worth a look?"
   - no attachment besides the image. Where a lane has a PDF, its `lane.md` says the email offers it.
-- R8. Owner firm directives, written as rules: no unsubscribe line, never CC, and no placeholders.
+- R8. Owner firm directives, written as rules: no unsubscribe line, internal CCs only (no external CCs), and no placeholders.
 - R9. Each email carries one inline image built on the lane's email angle, not the WhatsApp angle. Email 2 reuses Email 1's angle and image, worded for its own reader.
 - R10. The pack check confirms each email meets R6–R9 and names its recipient and image in the 1 → 4 form (KTD2).
 
@@ -77,7 +77,7 @@ The owner reviewed the 15 current first emails. The ask was weak, the subjects w
 - **The 30-minute review ask, as a yes/no question.** Governs R7. (session-settled: user-directed — chosen over a call or time-slot ask)
 - **No unsubscribe line.** Governs R8. (session-settled: user-directed — chosen over keeping it: the daily cap of 27 keeps sends under the Spam Control Act bulk thresholds)
 - **Bullets in the E-Teng/E3 style.** Governs R7. (session-settled: user-directed — chosen over prose paragraphs)
-- **Most senior first, the next person a lane-set number of days later, never CC.** Governs R6, R11–R13. (session-settled: user-directed — chosen over one email with CC or a watcher waiting for no reply: a fixed queue is controlled, recorded and never forgotten)
+- **Most senior first, the next person a lane-set number of days later, no external CC.** Governs R6, R11–R13. (session-settled: user-directed — chosen over one email with CC or a watcher waiting for no reply: a fixed queue is controlled, recorded and never forgotten)
 - **The follow-up gap is a lane setting.** Governs R12, R15. (session-settled: user-directed — chosen over a general rule: timing differs by lane)
 - **At most 2 people per company.** Governs R1, R6. (session-settled: user-approved — chosen over emailing everyone named)
 - **A known mailbox name is tried on the working domain, free checks only.** Governs R2. (session-settled: user-directed — chosen over name-only guessing on one domain)

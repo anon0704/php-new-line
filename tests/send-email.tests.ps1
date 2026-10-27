@@ -27,6 +27,14 @@ Assert-Equal "Hello,`nBody text." $script:seen.Body 'sends the body exactly'
 Assert-Equal 'sender@example.com' $script:seen.From 'from the sender mailbox'
 Assert-Equal 'Test Sender' $script:seen.FromName 'with the sender name'
 Assert-Equal $script:seen.Mime $script:copy 'the exact message is copied to Sent after the send'
+Assert-Equal 'eio@php-cpa.com.sg' ($script:seen.Cc -join ',') 'every email is CC''d to eio@php-cpa.com.sg by default'
+Assert-True ($script:seen.Mime -match "(?m)^Cc: <eio@php-cpa\.com\.sg>\r$") 'the message has a Cc header'
+$env:SENDER_CC = 'a@example.com, b@example.com'
+$lc = New-EmailLane 'cc'
+Send-OutreachEmail $lc K1 example "$lc/prospects/example/email.txt" -Caller { param($m) $script:seen = $m } | Out-Null
+Assert-Equal 'a@example.com,b@example.com' ($script:seen.Cc -join ',') 'SENDER_CC overrides the default and takes several addresses'
+Assert-True ($script:seen.Mime -match "(?m)^Cc: <a@example\.com>, <b@example\.com>\r$") 'several CCs share one Cc header'
+Remove-Item Env:SENDER_CC
 Assert-Equal '' (Read-SendLog $lane email)[-1].error 'a good copy logs no warning'
 Assert-Throws { Send-OutreachEmail $lane K1 example "$lane/prospects/example/email.txt" -Caller { } } 'a second send is refused'
 
@@ -54,6 +62,7 @@ $m = @{ From = 'sender@example.com'; FromName = 'Tést Sender'; To = 'boss@examp
 $mt = ConvertTo-MimeMessage $m
 Assert-Equal "=?utf-8?B?$([Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes('Tést Sender')))?= <sender@example.com>" (Read-Part $mt 'From') 'MIME From has the display name'
 Assert-Equal '<boss@example.com>' (Read-Part $mt 'To') 'MIME To'
+Assert-Equal '' (Read-Part $mt 'Cc') 'no Cc header when there is no CC'
 Assert-Equal 'Month-end — quicker' (Read-B64 ((Read-Part $mt 'Subject') -replace '^=\?utf-8\?B\?|\?=$')) 'MIME Subject round-trips'
 Assert-True ((Read-Part $mt 'Date') -and (Read-Part $mt 'Message-ID') -and (Read-Part $mt 'MIME-Version') -eq '1.0') 'MIME has Date, Message-ID and MIME-Version'
 Assert-Equal "Hello,`n.dot line`nBody" (Read-B64 ($mt -split "`r`n`r`n", 2)[1]) 'MIME body round-trips'
