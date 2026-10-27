@@ -116,6 +116,8 @@ function Get-LinkedInMonthly {
     [pscustomobject]@{ Limit = $limit; Used = $n }
 }
 
+function ConvertTo-Digits([string]$Mobile) { ($Mobile -replace '[^\d]', '') -replace '^65(?=\d{8}$)', '' }
+
 function Test-Sendable {
     # Returns '' when the send may go, otherwise the reason it may not (R6, R8, R10, R13, and R5 for email and WhatsApp).
     param(
@@ -150,6 +152,9 @@ function Test-Sendable {
     if ($last -and $last.result -ne 'failed') { return "already $($last.result) on $Channel" }
     $part = Get-SendPart $Channel $File
     if ($Channel -eq 'email' -and (Read-SendLog $LaneDir email | Where-Object { $_.key -eq $Key -and $_.recipient -ieq $Recipient -and (Get-SendPart email $_.file) -ne $part })) { return "already emailed $Recipient" }
+    # WhatsApp 2 (whatsapp2*.txt) never goes to WhatsApp 1's number (whatsapp*.txt), nor the other way round.
+    $contact = $part -replace '-\d+(?=\.txt$)', ''
+    if ($Channel -eq 'whatsapp' -and (Read-SendLog $LaneDir whatsapp | Where-Object { $_.key -eq $Key -and (ConvertTo-Digits $_.recipient) -eq (ConvertTo-Digits $Recipient) -and ((Get-SendPart whatsapp $_.file) -replace '-\d+(?=\.txt$)', '') -ne $contact })) { return "already sent a WhatsApp to $Recipient" }
     if (@(Get-OpenSends $LaneDir $Channel).Count) { return "$Channel is stopped until an unknown send is resolved" }
     if ($Channel -in $script:Capped) {
         if ((Get-SentToday $ws) + $Count -gt $script:DailyCap) { return "today's cap of $script:DailyCap is reached" }

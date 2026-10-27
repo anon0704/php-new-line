@@ -8,7 +8,7 @@ Import-Module (Join-Path $PSScriptRoot 'Send-WhatsApp.psm1')
 $script:DailyCap = Get-DailyCap
 $script:StartHour = 9
 $script:EndHour = 20
-$script:FollowUpEmail = 'email-\d+\.txt$'   # Email 2 (email-2.txt): due follow_up_days after Email 1
+$script:FollowUp = @{ 'email-\d+\.txt$' = 'email.txt'; 'whatsapp2\.txt$' = 'whatsapp.txt' }   # Email 2 / WhatsApp 2: due follow_up_days after the first's logged send
 
 function Get-QueuePath([string]$LaneDir) { Join-Path $LaneDir 'send-queue.csv' }
 
@@ -42,10 +42,15 @@ function Get-SendSchedule([string]$LaneDir) {
 }
 
 function Get-FollowUpDays([string]$LaneDir) {
-    # lane.md follow_up_days: the days from Email 1's logged send to Email 2.
+    # lane.md follow_up_days: the days from Email 1's (WhatsApp 1's) logged send to Email 2 (WhatsApp 2).
     $md = Join-Path $LaneDir 'lane.md'
     $m = if (Test-Path -LiteralPath $md) { Select-String -LiteralPath $md -Pattern '^\s*follow_up_days:\s*(\d+)\s*$' | Select-Object -First 1 }
     if ($m) { [int]$m.Matches[0].Groups[1].Value }
+}
+
+function Get-FirstFile([string]$File) {
+    # For an Email 2 or WhatsApp 2 outbox file, the leaf name of the first one it follows; otherwise nothing.
+    foreach ($k in $script:FollowUp.Keys) { if ($File -match $k) { return $script:FollowUp[$k] } }
 }
 
 function Get-RowFile([string]$LaneDir, $Row) { Join-Path $LaneDir "prospects/$($Row.folder)/$($Row.file)" }
@@ -83,7 +88,7 @@ function Add-ToSendQueue {
     $ws = Split-Path (Split-Path $LaneDir -Parent) -Parent
     foreach ($i in @($new)) {
         $w = Get-RowWeight $LaneDir $i
-        $day = if ($i.file -match $script:FollowUpEmail) { $Now.Date.AddDays([int](Get-FollowUpDays $LaneDir)) } else { $Now.Date }
+        $day = if (Get-FirstFile $i.file) { $Now.Date.AddDays([int](Get-FollowUpDays $LaneDir)) } else { $Now.Date }
         while ($true) {
             $win = Get-Window $day $Now
             $free = $script:DailyCap - (Get-PendingWeight $ws $day -ExtraLane $LaneDir -Extra $queue)
@@ -130,9 +135,9 @@ function Invoke-DueSends {
         $atOnce = (Get-SendSchedule $lane.FullName) -eq 'now'
         $keep = foreach ($q in $queue) {
             if (Test-InLog $lane.FullName $q) { continue }   # already went: drop it from the queue
-            if ($q.file -match $script:FollowUpEmail) {
-                # Email 2 is due follow_up_days after Email 1's logged send; with no Email 1 row it is not due yet.
-                $first = Get-LastSend $lane.FullName email $q.key 'email.txt'; $days = Get-FollowUpDays $lane.FullName
+            if ($firstFile = Get-FirstFile $q.file) {
+                # Email 2 (WhatsApp 2) is due follow_up_days after Email 1's (WhatsApp 1's) logged send; with no such row it is not due yet.
+                $first = Get-LastSend $lane.FullName $q.channel $q.key $firstFile; $days = Get-FollowUpDays $lane.FullName
                 if (-not $first -or $null -eq $days) { $q; continue }
                 $at = ([datetime]$first.time).AddDays($days)
                 if ($at -gt [datetime]$q.due) { $q.due = $at.ToString('s') }
