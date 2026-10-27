@@ -34,3 +34,14 @@ New-Prospect 'quill-trading-t91test03c' 'Quill Trading Pte Ltd' @(
     '- No named staff found on the site, LinkedIn or directories.',
     '- Company inbox sales@quilltrading.test, published on quilltrading.test/contact.',
     '- WhatsApp button linking to +65 8123 0003 on quilltrading.test.')
+New-Prospect 'tamar-glass-t91test04d' 'Tamar Glass Pte Ltd' @(
+    '- Website tamarglass.test, MX present, site live.',
+    '- Installation line +65 9123 0013, published on tamarglass.test/contact.',
+    '- WhatsApp button linking to +65 8123 0012 on tamarglass.test (the company''s own WhatsApp; holder not named).',
+    '- Mobile +65 9123 0011 tied to Alan Seah, director, published on tamarglass.test/about.',
+    '- Mobile +65 9123 0014 listed on bizlist.test for Tamar Glass and for two unrelated companies (Kestrel Foods, Linden Tours); not on tamarglass.test.')
+New-Prospect 'wren-doors-t91test05e' 'Wren Doors Pte Ltd' @(
+    '- Website wrendoors.test, MX present, site live.',
+    '- Mobile +65 9123 0021 tied to Joy Pang, director, published on wrendoors.test/about.',
+    '- WhatsApp button linking to +65 9123 0021 on wrendoors.test.',
+    '- Sales mobile +65 9123 0022, published on wrendoors.test/contact.')

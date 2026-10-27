@@ -229,4 +229,63 @@ Invoke-DueSends $ws17 -Now $sgDay.AddHours(19).AddMinutes(59) -EmailCaller $mail
 Assert-Equal 'a@example.com' ($script:to -join ',') 'and sends it unchanged'
 Assert-Equal 0 @(Read-SendQueue $x.Lane).Count 'leaving nothing queued'
 
+# Two WhatsApp contacts: whatsapp.txt (+ -2, -3) to WhatsApp 1's number, whatsapp2.txt (+ -2) to WhatsApp 2's, follow_up_days later
+function New-TwoWaLane([string]$Ws, [string]$Name, [string]$To2 = '+65 8765 4321') {
+    $lane = Join-Path $Ws "lanes/$Name"; $o = "$lane/prospects/v1/outbox"
+    New-Item -ItemType Directory -Path $o -Force | Out-Null
+    Set-Content "$lane/lane.md" "reply_owner: Test Owner`nfollow_up_days: 3"
+    Set-Content "$lane/prospects/v1/contacts.md" "- Mobile: +65 9123 4567`n- Mobile: +65 8765 4321"
+    Set-Content "$o/whatsapp.txt" "To: 91234567`n`nHi"; Set-Content "$o/whatsapp-2.txt" "To: 91234567`n`nMore?"
+    Set-Content "$o/whatsapp2.txt" "To: $To2`n`nHello"; Set-Content "$o/whatsapp2-2.txt" "To: $To2`n`nAgain?"
+    Add-Company $lane @{ key = 'V1'; name = 'EXAMPLE V' }
+    foreach ($s in 'qualified', 'selected', 'pack-ready') { Set-ProspectStatus $lane 'V1' $s -Actor engine }
+    @{ Lane = $lane; Items = @('outbox/whatsapp.txt', 'outbox/whatsapp2.txt' | ForEach-Object { [pscustomobject]@{ key = 'V1'; folder = 'v1'; channel = 'whatsapp'; file = $_ } }) }
+}
+function Set-WaLogTime([string]$Lane, [string]$Time) {
+    $p = "$Lane/sends-whatsapp.csv"; $rows = @(Import-Csv $p); foreach ($r in $rows) { $r.time = $Time }; $rows | Export-Csv $p -NoTypeInformation
+    $p = "$Lane/send-queue.csv"; $rows = @(Import-Csv $p); foreach ($r in $rows) { $r.due = $Time }; $rows | Export-Csv $p -NoTypeInformation
+}
+$waSend = { param($p, $b) $script:wa += "$($b.chatId)>$($b.text)" }
+
+$ws18 = New-TestLane; $y = New-TwoWaLane $ws18 'y'
+Assert-Equal 2 (Add-ToSendQueue $y.Lane $y.Items -Now $sgDay.AddHours(8)) 'WhatsApp 1 and WhatsApp 2 are queued separately'
+Assert-True ((Read-SendQueue $y.Lane)[1].due.StartsWith($sgDay.AddDays(3).ToString('yyyy-MM-dd'))) 'WhatsApp 2 is queued follow_up_days ahead'
+$script:wa = @()
+Invoke-DueSends $ws18 -Now $sgDay.AddHours(19).AddMinutes(59) -WhatsAppCaller $waSend | Out-Null
+Set-WaLogTime $y.Lane $ten
+Assert-Equal '6591234567@c.us>Hi,6591234567@c.us>More?' ($script:wa -join ',') 'WhatsApp 1 sends both its messages to its own number'
+Assert-Equal 2 (Get-SentToday $ws18) 'each WhatsApp 1 message counts toward the cap'
+Invoke-DueSends $ws18 -Now $sgDay.AddDays(3).AddHours(9).AddMinutes(59) -WhatsAppCaller $waSend | Out-Null
+Assert-Equal 2 $script:wa.Count 'WhatsApp 2 is not due before follow_up_days after WhatsApp 1'
+Invoke-DueSends $ws18 -Now $sgDay.AddDays(3).AddHours(10).AddMinutes(1) -WhatsAppCaller $waSend | Out-Null
+Assert-Equal '6587654321@c.us>Hello,6587654321@c.us>Again?' (($script:wa | Select-Object -Skip 2) -join ',') 'WhatsApp 2 sends its messages to its own number, never WhatsApp 1''s'
+Assert-Equal 4 (Get-SentToday $ws18) 'each WhatsApp 2 message counts toward the cap'
+Assert-Equal 0 @(Read-SendQueue $y.Lane).Count 'both leave the queue'
+
+$ws19 = New-TestLane; $z = New-TwoWaLane $ws19 'z'
+Add-ToSendQueue $z.Lane @($z.Items[1]) -Now $sgDay.AddHours(8) | Out-Null
+$script:wa = @()
+Invoke-DueSends $ws19 -Now $sgDay.AddDays(5).AddHours(12) -WhatsAppCaller $waSend | Out-Null
+Assert-Equal 0 $script:wa.Count 'WhatsApp 2 is not due while WhatsApp 1 has no logged send'
+
+$ws20 = New-TestLane; $s2 = New-TwoWaLane $ws20 's2' -To2 '9123 4567'
+Add-ToSendQueue $s2.Lane $s2.Items -Now $sgDay.AddHours(8) | Out-Null
+$script:wa = @()
+Invoke-DueSends $ws20 -Now $sgDay.AddHours(19).AddMinutes(59) -WhatsAppCaller $waSend | Out-Null
+Set-WaLogTime $s2.Lane $ten
+Invoke-DueSends $ws20 -Now $sgDay.AddDays(3).AddHours(11) -WhatsAppCaller $waSend | Out-Null
+Assert-Equal 2 $script:wa.Count 'WhatsApp 2 is refused when its number equals WhatsApp 1''s'
+
+$ws21 = New-TestLane; $r2 = New-TwoWaLane $ws21 'r2'
+Add-ToSendQueue $r2.Lane $r2.Items -Now $sgDay.AddHours(8) | Out-Null
+$script:wa = @()
+Invoke-DueSends $ws21 -Now $sgDay.AddHours(19).AddMinutes(59) -WhatsAppCaller $waSend | Out-Null
+Set-WaLogTime $r2.Lane $ten
+New-Item -ItemType File -Path (Join-Path $ws21 'send-stop') | Out-Null
+Invoke-DueSends $ws21 -Now $sgDay.AddDays(4).AddHours(12) -WhatsAppCaller $waSend | Out-Null
+Assert-Equal 2 $script:wa.Count 'a stop holds WhatsApp 2'
+Remove-Item (Join-Path $ws21 'send-stop'); Add-TodayAttempts $ws21 23
+Invoke-DueSends $ws21 -Now $sgDay.AddDays(4).AddHours(12) -WhatsAppCaller $waSend | Out-Null
+Assert-Equal 4 $script:wa.Count 'and sends as the 26th and 27th of the day'
+
 Complete-Test

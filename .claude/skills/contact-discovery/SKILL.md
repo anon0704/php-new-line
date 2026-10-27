@@ -1,6 +1,6 @@
 ---
 name: contact-discovery
-description: Find Singapore mobile numbers, other phones, emails and LinkedIn routes (owners, directors, finance/admin decision-makers) for one supplied prospect company, and record them in its contacts.md (component 2, version 2). Use whenever the user asks to find a prospect's phone, mobile, WhatsApp, email, LinkedIn, owner or decision-maker, to "run contact discovery", "research contacts" or "run round C" for a company, even if they only name the company. Do not use for choosing prospects, making collateral (use collateral-prep), or sending, calling or messaging anyone.
+description: Find Singapore mobile numbers, other phones, emails and LinkedIn routes (owners, directors, finance/admin decision-makers) for one supplied prospect company, and record them in its contacts.md (component 2, version 3). Use whenever the user asks to find a prospect's phone, mobile, WhatsApp, email, LinkedIn, owner or decision-maker, to "run contact discovery", "research contacts" or "run round C" for a company, even if they only name the company. Do not use for choosing prospects, making collateral (use collateral-prep), or sending, calling or messaging anyone.
 ---
 
 # Prospect contact discovery
@@ -107,7 +107,7 @@ Record in workings.md which of these ran for each person and what each found, or
 
 - Search each Singapore mobile found in quotes in the browser (Claude in Chrome), never through a search tool or an AI summary, in three formats (shown for a 9-prefixed number; 8xxx numbers alike): `9xxx xxxx`, `9xxxxxxx` and `+65 9xxx xxxx`.
 - Accept a hit only when the result page names a company or person and shows the number in context (catalogue and part numbers cause false hits).
-- Label it published when it is on the company's own page or a directory; inferred when it appears only on a sister site, social post or video description. Note sister sites that share the number.
+- Label it published when it is on the company's own page or a directory; inferred when it appears only on a sister site, social post or video description. Note sister sites that share the number, and any unrelated company listed with it; these results set the number's place on the WhatsApp contacts list (`references/contacts-record.md`).
 - Within the Contact research policy's spending limits, use company sites, directories and any open datasets the lane's `lane.md` names (join on UEN, company or telephone).
 - RecordOwl phone pages are not an owner lookup. A number nobody publishes returns nothing; say so.
 
