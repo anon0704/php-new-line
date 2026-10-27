@@ -489,6 +489,20 @@ Assert-True ($null -ne (Read-SendQueue $dl.Lane | Where-Object channel -EQ 'port
 Assert-True (-not (Read-SendLog $dl.Lane 'portal')) 'Invoke-DueSends sends no portal item'
 Assert-True (Test-Path (Join-Path $wsD 'last-run')) 'Invoke-DueSends writes last-run'
 
+# The network send runs outside the queue lock; a row added meanwhile survives the write-back
+$wsL = New-TestLane
+$ll = New-PlanLane $wsL 'a' 1
+Set-Content "$($ll.Lane)/prospects/p1/contacts.md" '- Email: p1@example.com'
+Add-ToSendQueue $ll.Lane $ll.Items -Now $planNow | Out-Null
+$script:lockFree = $false
+Invoke-DueSends $wsL -Now ([datetime]'2026-11-02T19:59:00') -EmailCaller {
+    param($m)
+    try { $fs = [IO.File]::Open((Join-Path $wsL 'send-queue.lock'), 'OpenOrCreate', 'ReadWrite', 'None'); $fs.Dispose(); $script:lockFree = $true } catch { }
+    Add-Content (Join-Path $ll.Lane 'send-queue.csv') 'NEWKEY,pn,email,email.txt,2026-11-05T10:00:00,'
+} | Out-Null
+Assert-True $script:lockFree 'the queue lock is free while an email is being sent'
+Assert-Equal 'NEWKEY' (@(Read-SendQueue $ll.Lane)[0].key) 'a row added during the send survives the write-back, the sent row is gone'
+
 # A stopped sender does not stamp last-run
 $wsS = New-TestLane
 Set-Content (Join-Path $wsS 'send-stop') ''

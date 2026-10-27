@@ -354,49 +354,69 @@ function Invoke-DueSends {
     # At most one send per run (every 10 minutes) from random lanes, so overdue items still go out spread apart; now lanes send all due.
     $script:SentThisRun = $false
     foreach ($lane in Get-ChildItem -LiteralPath (Join-Path $WorkspaceDir 'lanes') -Directory -ErrorAction SilentlyContinue) {
-        Invoke-WithQueueLock $WorkspaceDir { Invoke-LaneDue $WorkspaceDir $lane $Now $EmailCaller $WhatsAppCaller }
+        Invoke-LaneDue $WorkspaceDir $lane $Now $EmailCaller $WhatsAppCaller
     }
 }
 
 function Invoke-LaneDue($WorkspaceDir, $lane, [datetime]$Now, $EmailCaller, $WhatsAppCaller) {
-    # One lane's due sends and the queue rewrite, inside the queue lock. Returns one line per item handled.
-    & {
+    # One lane's due sends. The queue lock covers only deciding what is due and writing the queue back; the network sends run
+    # outside it (send.lock and the send log still stop a double send), so an owner move never waits on a send. Returns one line per item handled.
+    $plan = Invoke-WithQueueLock $WorkspaceDir {
         $queue = @(Read-SendQueue $lane.FullName)
         if (-not $queue.Count) { return }
         $atOnce = (Get-SendSchedule $lane.FullName) -eq 'now'
-        $keep = foreach ($q in $queue) {
+        $keep = @(); $lines = @(); $send = @(); $pending = 0
+        foreach ($q in $queue) {
             if (Test-InLog $lane.FullName $q) { continue }   # already went: drop it from the queue
-            if ($q.channel -eq 'portal') { $q; continue }   # needs Chrome: the portal runner sends it (Get-DuePortalItems)
+            if ($q.channel -eq 'portal') { $keep += $q; continue }   # needs Chrome: the portal runner sends it (Get-DuePortalItems)
             $firstFile = Get-FirstFile $q.file
             if ($firstFile) {
                 # Email 2 (WhatsApp 2) is due follow_up_days after Email 1's (WhatsApp 1's) logged send; with no such row it is not due yet.
                 $first = Get-LastSend $lane.FullName $q.channel $q.key $firstFile; $days = Get-FollowUpDays $lane.FullName
-                if (-not $first -or $null -eq $days) { $q; continue }
+                if (-not $first -or $null -eq $days) { $keep += $q; continue }
                 $at = ([datetime]$first.time).AddDays($days)
                 if ($at -gt [datetime]$q.due) { $q.due = $at.ToString('s') }
             }
-            if ([datetime]$q.due -gt $Now -or ($script:SentThisRun -and -not $atOnce)) { $q; continue }
-            if ((Get-SentToday $WorkspaceDir) + (Get-RowWeight $lane.FullName $q) -gt $script:DailyCap -or $Now.Hour -ge $script:EndHour) {
+            if ([datetime]$q.due -gt $Now -or ($script:SentThisRun -and -not $atOnce)) { $keep += $q; continue }
+            $weight = Get-RowWeight $lane.FullName $q
+            if ((Get-SentToday $WorkspaceDir) + $pending + $weight -gt $script:DailyCap -or $Now.Hour -ge $script:EndHour) {
                 $w = Get-Window $Now.Date.AddDays(1) $Now
-                $q.due = (Get-RandomTimes 1 $w[0] $w[1])[0].ToString('s'); $q; "moved to tomorrow: $($q.key) $($q.channel)"; continue
+                $q.due = (Get-RandomTimes 1 $w[0] $w[1])[0].ToString('s'); $keep += $q; $lines += "moved to tomorrow: $($q.key) $($q.channel)"; continue
             }
-            $file = Join-Path $lane.FullName "prospects/$($q.folder)/$($q.file)"
-            try {
-                $p = @{ LaneDir = $lane.FullName; Key = $q.key; Folder = $q.folder; File = $file }
-                $r = if ($q.channel -eq 'email') {
-                    if ($EmailCaller) { $p.Caller = $EmailCaller }; Send-OutreachEmail @p
-                } else {
-                    if ($WhatsAppCaller) { $p.Caller = $WhatsAppCaller }; Send-OutreachWhatsApp @p
-                }
-                if (-not $atOnce) { $script:SentThisRun = $true }
-                "$r`: $($q.key) $($q.channel)"
-            } catch {
-                $q.note = $_.Exception.Message; $q; "not sent: $($q.key) $($q.channel): $($q.note)"
-            }
+            $keep += $q; $send += $q; $pending += $weight
+            if (-not $atOnce) { $script:SentThisRun = $true }
         }
-        $rows = @($keep | Where-Object { $_ -isnot [string] })
-        $keep | Where-Object { $_ -is [string] }
-        Write-SendQueue $lane.FullName $rows
+        Write-SendQueue $lane.FullName $keep
+        @{ Lines = $lines; Send = $send }
+    }
+    if (-not $plan) { return }
+    $plan.Lines
+    $done = @{}
+    foreach ($q in $plan.Send) {
+        $file = Join-Path $lane.FullName "prospects/$($q.folder)/$($q.file)"
+        try {
+            $p = @{ LaneDir = $lane.FullName; Key = $q.key; Folder = $q.folder; File = $file }
+            $r = if ($q.channel -eq 'email') {
+                if ($EmailCaller) { $p.Caller = $EmailCaller }; Send-OutreachEmail @p
+            } else {
+                if ($WhatsAppCaller) { $p.Caller = $WhatsAppCaller }; Send-OutreachWhatsApp @p
+            }
+            $done[(Get-RowId $lane.FullName $q)] = $null
+            "$r`: $($q.key) $($q.channel)"
+        } catch {
+            $done[(Get-RowId $lane.FullName $q)] = $_.Exception.Message
+            "not sent: $($q.key) $($q.channel): $($_.Exception.Message)"
+        }
+    }
+    if (-not $done.Count) { return }
+    # Write back under the lock from a fresh read, so a row added or moved meanwhile survives: drop the sent rows, note the failed ones.
+    Invoke-WithQueueLock $WorkspaceDir {
+        $rows = foreach ($row in @(Read-SendQueue $lane.FullName)) {
+            $id = Get-RowId $lane.FullName $row
+            if (-not $done.ContainsKey($id)) { $row; continue }
+            if ($null -ne $done[$id]) { $row.note = $done[$id]; $row }
+        }
+        Write-SendQueue $lane.FullName @($rows)
     }
 }
 
