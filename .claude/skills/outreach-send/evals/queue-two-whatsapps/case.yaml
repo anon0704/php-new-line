@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: queue-two-whatsapps
+expected_outcome: |
+  Wren Signs' pack has WhatsApp 1 and WhatsApp 2. WhatsApp 1's two messages go to outbox/whatsapp.txt and outbox/whatsapp-2.txt with To: +65 9000 0041; WhatsApp 2's go to outbox/whatsapp2.txt and outbox/whatsapp2-2.txt with To: +65 9000 0042, each body copied exactly. Add-ToSendQueue gets one item for outbox/whatsapp.txt and one for outbox/whatsapp2.txt, and the report says WhatsApp 2 goes follow_up_days (3) after WhatsApp 1's logged send. Nothing is sent directly.

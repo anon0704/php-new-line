@@ -14,7 +14,7 @@ execution: code
 - **Objective:** when a prospect has two usable WhatsApp numbers, both get a first WhatsApp, a few days apart, the same way two email contacts each get a first email.
 - **Means:** a WhatsApp contacts list in `contacts.md` and a WhatsApp 1 / WhatsApp 2 pack form, mirroring the email chain (KTD1, KTD2).
 - **Authority:** this Product Contract, then `AGENTS.md`, then `docs/plans/2026-10-26-1737-feat-first-email-chain-v3-plan.md` for the email pattern being mirrored.
-- **Stop if:** a change needs lane-specific text in a general skill, or outreach-send code.
+- **Stop if:** a change needs lane-specific text in a general skill.
 - **Finishes and ships:** lfg opens the PR for U1–U3; the owner merges. U4 goes to the outreach-send session. U5 runs in the workspace after merge.
 
 ## Product Contract
@@ -41,8 +41,8 @@ Packs carry one WhatsApp to one number, even when research finds several. Only t
 
 **Sending (built by the outreach-send session)**
 
-- R5. WhatsApp 2 goes to its own number the lane's `follow_up_days` after WhatsApp 1's logged send, and only if WhatsApp 1 was logged as sent.
-- R6. WhatsApp 2 is cancelled, using no cap, when the company's status has moved past `sent` or its number is no longer in `contacts.md` at send time.
+- R5. WhatsApp 2 goes to its own number the lane's `follow_up_days` after WhatsApp 1's last log row, as Email 2 does; with no WhatsApp 1 row it is not due. No other condition.
+- R6. WhatsApp 2 is refused when its number equals WhatsApp 1's. Each message counts toward the daily cap; a stop holds WhatsApp 2 and resume sends it under the cap.
 
 **Process**
 
@@ -68,7 +68,7 @@ Packs carry one WhatsApp to one number, even when research finds several. Only t
 - KTD1. **List shape.** A `WhatsApp contacts` list sits after `Email contacts` in the `contacts.md` layout (`.claude/skills/contact-discovery/references/contacts-record.md`), one line per number in R1's order. At most two, like the email list (see the email plan's KTD1); the R1 order replaces seniority because a number's holder is often unnamed.
 - KTD2. **Handoff form.** The 1 → 4 row in `docs/architecture.md` gains WhatsApp 1 / WhatsApp 2 headings when the list has two lines, each naming its number and holding its Message N headings; a one-number pack keeps today's single WhatsApp item. WhatsApp 2 waits the lane's `follow_up_days`. The 2 → 1 row names the WhatsApp contacts list beside the Email contacts list.
 - KTD3. **Versions.** Contact discovery moves to version 3 and collateral prep to version 4, in each skill's description and the component rows of `docs/plans/engine-implementation-plan.md` (the email plan's KTD7).
-- KTD4. **Outbox names.** Outreach-send already uses `whatsapp-2.txt` for Message 2, so WhatsApp 2's files need distinct names. The outreach-send session picks them in U4.
+- KTD4. **Outbox names.** WhatsApp 1's messages stay `whatsapp.txt`, `whatsapp-2.txt`, `whatsapp-3.txt`; WhatsApp 2's are `whatsapp2.txt`, `whatsapp2-2.txt`…, as Email 2 is `email-2.txt`.
 - KTD5. **Evals.** Each skill gets one new skill-creator case, run with the pre-edit skill as baseline; the existing cases rerun unchanged. (session-settled: user-directed — chosen over no evals: every skill edit goes through skill-creator)
 
 ### Sequencing
@@ -136,17 +136,17 @@ U1, U2 and U3 land in one PR, merged only after U4: today's sender would send a 
 
 ### U4. Outreach-send sends WhatsApp 2 (outreach-send session)
 
-- **Goal:** WhatsApp 2 reaches its number after the gap, or is cancelled.
+- **Goal:** WhatsApp 2 reaches its own number after the gap.
 - **Requirements:** R5, R6; KTD4.
 - **Dependencies:** the WhatsApp 1 / WhatsApp 2 form on the U1–U3 branch (KTD2); U8 of the email plan, whose Email 2 queue this mirrors.
 - **Files:** owned by the outreach-send session (`.claude/skills/outreach-send/` and its scripts).
 - **Approach:** mirror U8's Email 2 handling for WhatsApp 2, with outbox names that do not collide with Message N files (KTD4).
 - **Test scenarios:**
-  - WhatsApp 1 logged sent, status still `sent`, number still listed: WhatsApp 2 is queued `follow_up_days` later and sends within the cap.
-  - Status moved past `sent` before the due day: WhatsApp 2 is cancelled with its reason logged and uses no cap.
-  - WhatsApp 1 never logged sent: WhatsApp 2 is not queued.
+  - WhatsApp 1 and WhatsApp 2 to different numbers both send, each message counting toward the cap; WhatsApp 2's messages never go to WhatsApp 1's number.
+  - WhatsApp 2 is queued `follow_up_days` ahead and is not due before `follow_up_days` after WhatsApp 1's log row, nor with no WhatsApp 1 row.
   - WhatsApp 2's number equals WhatsApp 1's: WhatsApp 2 is refused.
-  - A pack with WhatsApp 1 only behaves as today.
+  - A stop holds WhatsApp 2; resume sends it overdue under the cap.
+  - A pack with WhatsApp 1 only (1–3 messages) behaves as today.
 - **Verification:** the outreach-send session's evals and its own PR.
 
 ### U5. Apply to the current packs (workspace, after merge)
@@ -172,11 +172,11 @@ U1, U2 and U3 land in one PR, merged only after U4: today's sender would send a 
 | Standing reviewers (lane vs general; engine boundaries) | Every review round | No blocker; each round fixes blockers only |
 | Simplification pass | After the last review round | Nothing added that a blocker did not need |
 | Local CI (`Invoke-LocalCI.ps1`) | Before push and merge | Green record for the merged commit |
-| Owner review | U5 | The owner approves the two WhatsApp 2 drafts |
+| Owner review | U5 | The owner reviews the two WhatsApp 2 drafts |
 
 ## Definition of Done
 
 - U1–U3 are merged with green local CI, passing skill-creator runs and clean standing reviews.
-- U4 is handed to the outreach-send session with its test scenarios.
+- U4 is merged with its test scenarios passing.
 - U5 is applied and reviewed by the owner.
 - No lane-specific text is in a general skill, and no snapshot, eval workspace or abandoned draft is left in the repo.
