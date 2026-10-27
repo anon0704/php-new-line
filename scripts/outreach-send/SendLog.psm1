@@ -57,9 +57,9 @@ function Add-SendRow([string]$LaneDir, [string]$Channel, [hashtable]$Fields) {
 }
 
 function Get-SendPart([string]$Channel, [string]$File) {
-    # A WhatsApp prospect can have several messages (whatsapp.txt, whatsapp-2.txt, ...); each is its own send, told apart
-    # by the file's leaf name. Every other channel has one send per prospect.
-    if ($Channel -eq 'whatsapp' -and $File) { Split-Path $File -Leaf } else { '' }
+    # A prospect can have several WhatsApp messages (whatsapp.txt, whatsapp-2.txt, ...) and emails (email.txt, email-2.txt);
+    # each is its own send, told apart by the file's leaf name. Every other channel has one send per prospect.
+    if ($Channel -in 'whatsapp', 'email' -and $File) { Split-Path $File -Leaf } else { '' }
 }
 
 function Get-LastSend([string]$LaneDir, [string]$Channel, [string]$Key, [string]$File = '') {
@@ -148,6 +148,8 @@ function Test-Sendable {
     }
     $last = Get-LastSend $LaneDir $Channel $Key $File
     if ($last -and $last.result -ne 'failed') { return "already $($last.result) on $Channel" }
+    $part = Get-SendPart $Channel $File
+    if ($Channel -eq 'email' -and (Read-SendLog $LaneDir email | Where-Object { $_.key -eq $Key -and $_.recipient -ieq $Recipient -and (Get-SendPart email $_.file) -ne $part })) { return "already emailed $Recipient" }
     if (@(Get-OpenSends $LaneDir $Channel).Count) { return "$Channel is stopped until an unknown send is resolved" }
     if ($Channel -in $script:Capped) {
         if ((Get-SentToday $ws) + $Count -gt $script:DailyCap) { return "today's cap of $script:DailyCap is reached" }

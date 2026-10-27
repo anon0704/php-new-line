@@ -40,6 +40,13 @@ function Get-SendSchedule([string]$LaneDir) {
     if ((Test-Path -LiteralPath $md) -and (Select-String -LiteralPath $md -Pattern '^\s*send_schedule:\s*now\s*$' -Quiet)) { 'now' } else { 'random' }
 }
 
+function Get-FollowUpDays([string]$LaneDir) {
+    # lane.md follow_up_days: the days from Email 1's logged send to Email 2.
+    $md = Join-Path $LaneDir 'lane.md'
+    $m = if (Test-Path -LiteralPath $md) { Select-String -LiteralPath $md -Pattern '^\s*follow_up_days:\s*(\d+)\s*$' | Select-Object -First 1 }
+    if ($m) { [int]$m.Matches[0].Groups[1].Value }
+}
+
 function Get-RowFile([string]$LaneDir, $Row) { Join-Path $LaneDir "prospects/$($Row.folder)/$($Row.file)" }
 
 function Get-RowWeight([string]$LaneDir, $Row) {
@@ -50,7 +57,7 @@ function Get-RowWeight([string]$LaneDir, $Row) {
 
 function Test-InLog([string]$LaneDir, $Row) {
     # Already went: a log row that did not fail, for every one of a WhatsApp's messages.
-    $files = if ($Row.channel -eq 'whatsapp') { Get-WhatsAppMessages (Get-RowFile $LaneDir $Row) } else { @('') }
+    $files = if ($Row.channel -eq 'whatsapp') { Get-WhatsAppMessages (Get-RowFile $LaneDir $Row) } else { @(Get-RowFile $LaneDir $Row) }
     foreach ($f in $files) {
         $last = Get-LastSend $LaneDir $Row.channel $Row.key $f
         if (-not $last -or $last.result -eq 'failed') { return $false }
@@ -68,7 +75,7 @@ function Add-ToSendQueue {
     $queue = [Collections.Generic.List[object]]::new(); foreach ($q in Read-SendQueue $LaneDir) { $queue.Add($q) }
     $new = foreach ($i in $Items) {
         if ($i.channel -notin @('email', 'whatsapp')) { throw "Only email and WhatsApp are queued; $($i.channel) is sent in the session." }
-        $dup = $queue | Where-Object { $_.key -eq $i.key -and $_.channel -eq $i.channel }
+        $dup = $queue | Where-Object { $_.key -eq $i.key -and $_.channel -eq $i.channel -and $_.file -eq $i.file }
         if ($dup -or (Test-InLog $LaneDir $i)) { continue }
         $i
     }
@@ -98,7 +105,7 @@ function Get-PendingWeight {
     foreach ($lane in Get-ChildItem -LiteralPath (Join-Path $WorkspaceDir 'lanes') -Directory -ErrorAction SilentlyContinue) {
         $rows = @(Read-SendQueue $lane.FullName) + @(if ($lane.FullName -eq (Get-Item -LiteralPath $ExtraLane -ErrorAction SilentlyContinue).FullName) { $Extra })
         foreach ($r in $rows) {
-            $id = "$($lane.FullName)|$($r.key)|$($r.channel)"
+            $id = "$($lane.FullName)|$($r.key)|$($r.channel)|$($r.file)"
             if (-not $r.due.StartsWith($d) -or $seen[$id] -or (Test-InLog $lane.FullName $r)) { continue }
             $seen[$id] = $true; $n += Get-RowWeight $lane.FullName $r
         }
@@ -122,6 +129,13 @@ function Invoke-DueSends {
         $atOnce = (Get-SendSchedule $lane.FullName) -eq 'now'
         $keep = foreach ($q in $queue) {
             if (Test-InLog $lane.FullName $q) { continue }   # already went: drop it from the queue
+            if ($q.file -match 'email-\d+\.txt$') {
+                # Email 2 is due follow_up_days after Email 1's logged send; with no Email 1 row it is not due yet.
+                $first = Get-LastSend $lane.FullName email $q.key 'email.txt'; $days = Get-FollowUpDays $lane.FullName
+                if (-not $first -or $null -eq $days) { $q; continue }
+                $at = ([datetime]$first.time).AddDays($days)
+                if ($at -gt [datetime]$q.due) { $q.due = $at.ToString('s') }
+            }
             if ([datetime]$q.due -gt $Now -or ($sentThisRun -and -not $atOnce)) { $q; continue }
             if ((Get-SentToday $WorkspaceDir) + (Get-RowWeight $lane.FullName $q) -gt $script:DailyCap -or $Now.Hour -ge $script:EndHour) {
                 $w = Get-Window $Now.Date.AddDays(1) $Now

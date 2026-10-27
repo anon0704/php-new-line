@@ -57,8 +57,8 @@ The owner reviewed the 15 current first emails. The ask was weak, the subjects w
 **Sending (built by the outreach-send sessions)**
 
 - R11. Each email goes to its listed contact in the pack's order, never two emails to one address.
-- R12. Email 2 goes the lane's `follow_up_days` after Email 1's logged send, and only if Email 1 was logged as sent.
-- R13. Email 2 is cancelled, using no cap, when the company's status has moved past `sent` or its address is no longer in `contacts.md` at send time.
+- R12. Email 2 is due the lane's `follow_up_days` after Email 1's logged send. With no Email 1 row it is not due yet.
+- R13. Email 2 has no reply or status check and is never cancelled. A stop holds it; on resume an overdue Email 2 sends under the cap.
 - R14. The image shows inline. This is already merged (PR anon0704/php-new-line#41) and needs no change here.
 
 **Configuration and process**
@@ -77,7 +77,7 @@ The owner reviewed the 15 current first emails. The ask was weak, the subjects w
 - **The 30-minute review ask, as a yes/no question.** Governs R7. (session-settled: user-directed — chosen over a call or time-slot ask)
 - **No unsubscribe line.** Governs R8. (session-settled: user-directed — chosen over keeping it: the daily cap of 27 keeps sends under the Spam Control Act bulk thresholds)
 - **Bullets in the E-Teng/E3 style.** Governs R7. (session-settled: user-directed — chosen over prose paragraphs)
-- **Most senior first, the next person a lane-set number of days later, never CC, cancelled on a reply.** Governs R6, R11–R13. (session-settled: user-directed — chosen over one email with CC or a watcher waiting for no reply: a fixed queue is controlled, recorded and never forgotten)
+- **Most senior first, the next person a lane-set number of days later, never CC.** Governs R6, R11–R13. (session-settled: user-directed — chosen over one email with CC or a watcher waiting for no reply: a fixed queue is controlled, recorded and never forgotten)
 - **The follow-up gap is a lane setting.** Governs R12, R15. (session-settled: user-directed — chosen over a general rule: timing differs by lane)
 - **At most 2 people per company.** Governs R1, R6. (session-settled: user-approved — chosen over emailing everyone named)
 - **A known mailbox name is tried on the working domain, free checks only.** Governs R2. (session-settled: user-directed — chosen over name-only guessing on one domain)
@@ -117,7 +117,7 @@ The owner reviewed the 15 current first emails. The ask was weak, the subjects w
 - KTD1. **Contacts list shape.** `contacts.md` gains one ordered "Email contacts" list. Each line gives the person, their role, the best address and its label. The best address is the highest label on the existing scale (published-exact, then pattern-supported, then dns-valid-only; rejected never). A reused mailbox name gets no new label: it is checked and labelled like any other guess, with the source address noted.
 - KTD2. **Handoff form.** The 1 → 4 handoff extends the "Message N" pattern. A pack's email item puts each email under its own heading, "Email 1" and "Email 2" in send order, naming its recipient, subject and image. A new 2 → 1 row records that collateral prep reads `contacts.md`. The outreach-send sessions mirror the WhatsApp file pattern for the outbox (`email.txt`, `email-2.txt`).
 - KTD3. **Lane setting.** `follow_up_days: N` is a top-level `lane.md` line, read the way `send_schedule` is read (`SendLog.psm1`, `docs/setup.md`).
-- KTD4. **Cancelling Email 2.** Outreach-send checks the company's status and the address when Email 2 is due, not when it is queued. A stop holds queued Email 2s. On resume, an overdue Email 2 goes out under the normal cap. Before the day's Email 2s, outreach-send asks the owner whether any Email 1 has had a reply. A reply the owner reports is passed to the prospect engine to record. Outreach-send never writes the status, and the R13 check then cancels Email 2.
+- KTD4. **Email 2 timing.** The queue sets Email 2's due time to Email 1's last log row plus `follow_up_days`, in every lane, `send_schedule: now` included. Outreach-send asks nothing and checks no status.
 - KTD5. **The cap is unchanged.** An Email 2 counts toward the cap of 27 and waits for the next day with free cap. No priority rule is added.
 - KTD6. **The email's unsubscribe position.** `sales-plan.md:72` records that first emails carry no unsubscribe while the cap keeps sends under the bulk thresholds, matching the WhatsApp reasoning.
 - KTD7. **Version labels.** They live where they live now: each skill's description and the component rows of `docs/plans/engine-implementation-plan.md`.
@@ -131,16 +131,14 @@ flowchart TB
   L[lane.md: angles, items, follow_up_days] --> K
   L --> S
   K --> S[Outreach-send: Email 1 within the cap]
-  S --> W{follow_up_days later: Email 1 logged sent, status still sent, address still listed?}
-  W -->|yes| E2[Send Email 2]
-  W -->|no| X[Cancel Email 2, log the reason, no cap used]
+  S --> E2[follow_up_days after Email 1's logged send: Email 2 within the cap]
 ```
 
 ### Risks
 
 | Risk | Handling |
 |---|---|
-| A reply arrives after Email 2 has gone | No reply detection exists. The agent asks the owner before the day's Email 2s (KTD4) |
+| A reply arrives before Email 2 goes | No reply detection exists; Email 2 still goes. Accepted limit (KTD4) |
 | A guessed address bounces | Bounces are not read, so a bounced Email 1 still releases Email 2. Accepted limit |
 | Email 2s use cap that first emails would have used | Accepted under KTD5. Revisit with real volumes |
 | Outreach-send sessions edit the same files | This branch changes no `scripts/outreach-send/` or outreach-send skill files. U8 is theirs |
@@ -255,16 +253,15 @@ flowchart TB
 - **Goal:** send what U5's packs list.
 - **Requirements:** R11–R13; KTD2–KTD5.
 - **Dependencies:** U3 merged.
-- **Files:** `scripts/outreach-send/SendLog.psm1`, `scripts/outreach-send/SendQueue.psm1`, `scripts/outreach-send/Send-Email.psm1`, `.claude/skills/outreach-send/SKILL.md`, `tests/send-log.tests.ps1`, `tests/send-queue.tests.ps1`, `tests/send-email.tests.ps1`.
-- **Approach:** handed over as a note to the outreach-send sessions. Not built on this branch.
-- **Test scenarios (for that session):**
+- **Files:** `scripts/outreach-send/SendLog.psm1`, `scripts/outreach-send/SendQueue.psm1`, `.claude/skills/outreach-send/SKILL.md`, `tests/send-queue.tests.ps1`.
+- **Approach:** the log, queue and guard key each email on its outbox file, as for WhatsApp; the queue holds Email 2 until due (KTD4).
+- **Test scenarios:**
   - Email 1 and Email 2 to different addresses both send, and each counts toward the cap.
   - Email 2 is refused when it has the same address as Email 1.
   - Email 2 is not due before `follow_up_days` after Email 1's logged send.
-  - Email 2 does not queue when Email 1 is unknown or failed.
-  - Email 2 is cancelled, using no cap and logged with its reason, when the status is past `sent` or its address has left `contacts.md`.
   - A stop holds Email 2. On resume, an overdue Email 2 sends under the cap.
-- **Verification:** those tests pass on that session's branch.
+  - A one-contact pack sends only Email 1, unchanged.
+- **Verification:** `tests/send-queue.tests.ps1` passes.
 
 ### U9. Apply to the 15 current packs (workspace, after merge)
 
