@@ -19,6 +19,7 @@ function ConvertTo-MimeMessage {
     $head = @(
         "From: $(ConvertTo-EncodedWord $Message.FromName) <$($Message.From)>"
         "To: <$($Message.To)>"
+        if ($Message.Cc) { "Cc: $((@($Message.Cc) | ForEach-Object { "<$_>" }) -join ', ')" }
         "Subject: $(ConvertTo-EncodedWord $Message.Subject)"
         "Date: $([DateTimeOffset]::Now.ToString('ddd, dd MMM yyyy HH:mm:ss zzz', [Globalization.CultureInfo]::InvariantCulture).Remove(29, 1))"
         "Message-ID: <$([guid]::NewGuid().ToString('N'))@$domain>"
@@ -108,7 +109,7 @@ function Send-SmtpMessage {
         & $say ([Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes((Get-SendSetting SENDER_SMTP_USER)))) 334
         & $say ([Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes((Get-SendSetting SENDER_SMTP_PASSWORD)))) 235
         & $say "MAIL FROM:<$($Message.From)>" 250
-        & $say "RCPT TO:<$($Message.To)>" 250, 251
+        foreach ($rcpt in @($Message.To) + @($Message.Cc)) { if ($rcpt) { & $say "RCPT TO:<$rcpt>" 250, 251 } }
         & $say 'DATA' 354
         $body = $Message.Mime -split "`r`n" | ForEach-Object { if ($_.StartsWith('.')) { ".$_" } else { $_ } }
         $state.Writer.Write(($body -join "`r`n") + "`r`n.`r`n")
@@ -162,7 +163,9 @@ function Send-OutreachEmail {
     $o = Read-Outbox $File
     if (-not $o.Subject) { throw "No 'Subject:' line in $File." }
     $from = Get-SendSetting SENDER_EMAIL
-    $msg = @{ From = $from; FromName = (Get-SendSetting SENDER_NAME); To = $o.To; Subject = $o.Subject; Body = $o.Body; Attachment = $o.Attachment }
+    # Every email is copied to the CC list: SENDER_CC (comma-separated) or, when unset, the PHP engagement inbox.
+    $cc = @((Get-OptionalSetting SENDER_CC 'eio@php-cpa.com.sg') -split '[,;\s]+' | Where-Object { $_ -and $_ -ne $o.To })
+    $msg = @{ From = $from; FromName = (Get-SendSetting SENDER_NAME); To = $o.To; Cc = $cc; Subject = $o.Subject; Body = $o.Body; Attachment = $o.Attachment }
     # A custom -Caller without -SentCaller saves no copy, so a mocked send never reaches a real mailbox.
     if (-not $SentCaller -and -not $PSBoundParameters.ContainsKey('Caller')) { $SentCaller = { param($mime) Save-ImapSentCopy $mime } }
     $msg.Mime = ConvertTo-MimeMessage $msg

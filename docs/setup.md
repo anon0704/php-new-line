@@ -26,6 +26,7 @@ Before you start, you have this repository cloned, a copy of the business's proj
    - `WORKSPACE_DIR`: the business's project folder.
    - `BRAND_DIR`: the folder holding the business's brand guide.
    - `SENDER_*`: the person who signs outreach from this machine.
+   - `SENDER_CC` (optional): comma-separated addresses copied on every email sent; unset means `eio@php-cpa.com.sg`.
    - `additionalDirectories`: lets Claude Code read both folders.
 
 2. **Install the external skills** the engine invokes, following each publisher's instructions.
