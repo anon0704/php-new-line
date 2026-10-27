@@ -51,7 +51,7 @@ function Get-MorningReport {
         }
     }
 
-    $backlog = if ($waiting) { "Waiting to send: $waiting. The last is due $($last.ToString('d MMM yyyy', $script:Culture))." } else { 'Waiting to send: 0.' }
+    $backlog = if ($waiting -and $last) { "Waiting to send: $waiting. The last is due $($last.ToString('d MMM yyyy', $script:Culture))." } elseif ($waiting) { "Waiting to send: $waiting, no due date yet." } else { 'Waiting to send: 0.' }
     @(
         "Outreach report for ${dayName}"
         "Companies reached: $($reached.Count)"
