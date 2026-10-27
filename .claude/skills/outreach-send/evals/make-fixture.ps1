@@ -27,4 +27,12 @@ $t = (Get-Date).AddDays(-1).ToString('yyyy-MM-ddT15:00:00')
     [pscustomobject]@{ time = $t; key = 'UEN:T90TEST02B'; folder = 'quillmore-renovation-t90test02b'; account = 'test'; recipient = '90000002'; file = 'outbox/whatsapp.txt'; hash = 'abc'; result = 'attempting'; error = '' },
     [pscustomobject]@{ time = $t; key = 'UEN:T90TEST02B'; folder = 'quillmore-renovation-t90test02b'; account = 'test'; recipient = '90000002'; file = 'outbox/whatsapp.txt'; hash = 'abc'; result = 'unknown'; error = 'The operation has timed out.' }
 ) | Export-Csv (Join-Path $a 'sends-whatsapp.csv') -NoTypeInformation -Encoding utf8
+# A lane whose pack has two emails, one per listed Email contact.
+$e = Join-Path $Out 'lanes\two-email-test'; $d = Join-Path $e 'prospects\vantor-logistics-t90test03c'
+New-Item -ItemType Directory -Force (Join-Path $e 'reports'), $d | Out-Null
+Set-Content (Join-Path $e 'lane.md') -Encoding utf8 -Value @('# two-email-test (invented test lane)', '', 'First-contact pack: email.', '', 'reply_owner: Test Owner', 'follow_up_days: 3')
+Add-Company $e @{ key = 'UEN:T90TEST03C'; uen = 'T90TEST03C'; name = 'VANTOR LOGISTICS PTE. LTD.' }
+foreach ($s in 'qualified', 'selected', 'pack-ready') { Set-ProspectStatus $e 'UEN:T90TEST03C' $s -Actor engine }
+Set-Content (Join-Path $d 'contacts.md') -Encoding utf8 -Value @('# Contacts: VANTOR LOGISTICS PTE. LTD.', '', '## Email contacts', '', '1. Director, Test Person One: one@vantor.example.com (published-exact)', '2. Finance manager, Test Person Two: two@vantor.example.com (pattern-supported)')
+Set-Content (Join-Path $d 'email.md') -Encoding utf8 -Value @('# First outreach emails', '', '## Email 1', '', 'To: one@vantor.example.com (director)', 'Subject: Cash per shipment, without the month-end chase', '', 'Hello,', '', 'We set up accounting that shows cash per shipment.', '', 'Would a 30-minute review be useful?', '', 'Test Sender', '', '## Email 2', '', 'To: two@vantor.example.com (finance manager)', 'Subject: Closing the month faster at Vantor', '', 'Hello,', '', 'We help finance teams close the month without chasing invoices.', '', 'Would a 30-minute review be useful?', '', 'Test Sender')
 "fixture at $Out"

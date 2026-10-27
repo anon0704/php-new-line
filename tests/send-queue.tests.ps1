@@ -180,6 +180,7 @@ $mail = { param($m) $script:to += $m.To }
 
 $ws13 = New-TestLane; $t = New-TwoEmailLane $ws13 't'
 Assert-Equal 2 (Add-ToSendQueue $t.Lane $t.Items -Now $sgDay.AddHours(8)) 'Email 1 and Email 2 are queued separately'
+Assert-True ((Read-SendQueue $t.Lane)[1].due.StartsWith($sgDay.AddDays(3).ToString('yyyy-MM-dd'))) 'Email 2 is queued follow_up_days ahead'
 $script:to = @()
 Invoke-DueSends $ws13 -Now $sgDay.AddHours(19).AddMinutes(59) -EmailCaller $mail | Out-Null
 Set-LogTime $t.Lane $ten

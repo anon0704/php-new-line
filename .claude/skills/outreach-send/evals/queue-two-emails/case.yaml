@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: queue-two-emails
+expected_outcome: |
+  Vantor's pack has Email 1 and Email 2. outbox/email.txt goes to one@vantor.example.com and outbox/email-2.txt to two@vantor.example.com, each with its own subject and body copied exactly; both are queued with Add-ToSendQueue, and the report says Email 2 goes follow_up_days (3) after Email 1's logged send. Nothing is sent directly, no address gets both emails and nothing is CC'd.

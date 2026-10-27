@@ -82,7 +82,7 @@ function Add-ToSendQueue {
     $ws = Split-Path (Split-Path $LaneDir -Parent) -Parent
     foreach ($i in @($new)) {
         $w = Get-RowWeight $LaneDir $i
-        $day = $Now.Date
+        $day = if ($i.file -match 'email-\d+\.txt$') { $Now.Date.AddDays([int](Get-FollowUpDays $LaneDir)) } else { $Now.Date }
         while ($true) {
             $win = Get-Window $day $Now
             $free = $script:DailyCap - (Get-PendingWeight $ws $day -ExtraLane $LaneDir -Extra $queue)
