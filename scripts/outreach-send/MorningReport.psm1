@@ -8,12 +8,17 @@ Import-Module (Join-Path $PSScriptRoot 'SendQueue.psm1')
 $script:Channels = 'email', 'whatsapp', 'linkedin', 'portal', 'call'
 $script:Culture = [Globalization.CultureInfo]::InvariantCulture
 
-function Get-LastRunPath([string]$WorkspaceDir) { Join-Path $WorkspaceDir 'last-run' }
+function Get-LastRunPath([string]$WorkspaceDir, [string]$Name = 'last-run') { Join-Path $WorkspaceDir $Name }
 
 function Set-LastRun {
-    # Called by the sender and the portal runner each run: stamps the workspace so the report can tell the sender ran.
-    param([Parameter(Mandatory)][string]$WorkspaceDir, [datetime]$Now = (Get-SgNow))
-    Set-Content -LiteralPath (Get-LastRunPath $WorkspaceDir) -Value $Now.ToString('s') -Encoding utf8
+    # Stamps the workspace so the report can tell a runner ran: 'last-run' by the sender, 'last-portal-run' by the portal runner.
+    param([Parameter(Mandatory)][string]$WorkspaceDir, [datetime]$Now = (Get-SgNow), [string]$Name = 'last-run')
+    Set-Content -LiteralPath (Get-LastRunPath $WorkspaceDir $Name) -Value $Now.ToString('s') -Encoding utf8
+}
+
+function Get-RunStamp([string]$WorkspaceDir, [string]$Name) {
+    $p = Get-LastRunPath $WorkspaceDir $Name
+    if (Test-Path -LiteralPath $p) { ([string](Get-Content -LiteralPath $p -Raw)).Trim() -as [datetime] }
 }
 
 function Get-MorningReport {
@@ -22,9 +27,7 @@ function Get-MorningReport {
     $day = $Now.Date.AddDays(-1)
     $dayName = $day.ToString('d MMM yyyy', $script:Culture)
 
-    $stamp = $null
-    $p = Get-LastRunPath $WorkspaceDir
-    if (Test-Path -LiteralPath $p) { $stamp = ([string](Get-Content -LiteralPath $p -Raw)).Trim() -as [datetime] }
+    $stamp = Get-RunStamp $WorkspaceDir 'last-run'
     if (-not $stamp -or $stamp -lt $day) {
         return "Outreach report for ${dayName}: the sender did not run. Nothing went out. Check that the PC was on and the scheduled tasks are registered."
     }
@@ -52,7 +55,9 @@ function Get-MorningReport {
     }
 
     $backlog = if ($waiting -and $last) { "Waiting to send: $waiting. The last is due $($last.ToString('d MMM yyyy', $script:Culture))." } elseif ($waiting) { "Waiting to send: $waiting, no due date yet." } else { 'Waiting to send: 0.' }
-    @(
+    $portalStamp = Get-RunStamp $WorkspaceDir 'last-portal-run'
+    $portalLine = if (-not $portalStamp -or $portalStamp -lt $day) { "The portal runner did not run on ${dayName}. Check that the hourly portal task is registered." }
+    (@(
         "Outreach report for ${dayName}"
         "Companies reached: $($reached.Count)"
         "Emails sent: $emails"
@@ -61,7 +66,8 @@ function Get-MorningReport {
         "Portal applications submitted: $portal"
         "Responses: $replies"
         $backlog
-    ) -join "`n"
+        $portalLine
+    ) | Where-Object { $_ }) -join "`n"
 }
 
 function Send-MorningReport {
