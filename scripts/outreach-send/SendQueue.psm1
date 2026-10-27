@@ -135,7 +135,8 @@ function Invoke-DueSends {
         $atOnce = (Get-SendSchedule $lane.FullName) -eq 'now'
         $keep = foreach ($q in $queue) {
             if (Test-InLog $lane.FullName $q) { continue }   # already went: drop it from the queue
-            if ($firstFile = Get-FirstFile $q.file) {
+            $firstFile = Get-FirstFile $q.file
+            if ($firstFile) {
                 # Email 2 (WhatsApp 2) is due follow_up_days after Email 1's (WhatsApp 1's) logged send; with no such row it is not due yet.
                 $first = Get-LastSend $lane.FullName $q.channel $q.key $firstFile; $days = Get-FollowUpDays $lane.FullName
                 if (-not $first -or $null -eq $days) { $q; continue }

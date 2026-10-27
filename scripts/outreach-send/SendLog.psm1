@@ -116,7 +116,9 @@ function Get-LinkedInMonthly {
     [pscustomobject]@{ Limit = $limit; Used = $n }
 }
 
-function ConvertTo-Digits([string]$Mobile) { ($Mobile -replace '[^\d]', '') -replace '^65(?=\d{8}$)', '' }
+function ConvertTo-Digits([string]$Number) { ($Number -replace '[^\d]', '') -replace '^65(?=\d{8}$)', '' }
+
+function Get-WhatsAppContact([string]$File) { (Get-SendPart whatsapp $File) -replace '-\d+(?=\.txt$)', '' }   # whatsapp-2.txt -> whatsapp.txt; whatsapp2-2.txt -> whatsapp2.txt
 
 function Test-Sendable {
     # Returns '' when the send may go, otherwise the reason it may not (R6, R8, R10, R13, and R5 for email and WhatsApp).
@@ -134,8 +136,8 @@ function Test-Sendable {
     $text = Get-Content -LiteralPath $contacts -Raw
     # A mobile is matched on its digits, so '9123 4567' and '+65 91234567' in contacts.md both count.
     if ($Recipient -match '^\+?[\d ]+$') {
-        $digits = ($Recipient -replace '[^\d]', '') -replace '^65(?=\d{8}$)', ''
-        $numbers = [regex]::Matches($text, '\+?\d[\d ]{6,}\d') | ForEach-Object { ($_.Value -replace '[^\d]', '') -replace '^65(?=\d{8}$)', '' }
+        $digits = ConvertTo-Digits $Recipient
+        $numbers = [regex]::Matches($text, '\+?\d[\d ]{6,}\d') | ForEach-Object { ConvertTo-Digits $_.Value }
         $found = $digits -in $numbers
     } else {
         # An email address or link must match a whole entry, so info@acme.com never matches info@acme.com.sg.
@@ -153,8 +155,10 @@ function Test-Sendable {
     $part = Get-SendPart $Channel $File
     if ($Channel -eq 'email' -and (Read-SendLog $LaneDir email | Where-Object { $_.key -eq $Key -and $_.recipient -ieq $Recipient -and (Get-SendPart email $_.file) -ne $part })) { return "already emailed $Recipient" }
     # WhatsApp 2 (whatsapp2*.txt) never goes to WhatsApp 1's number (whatsapp*.txt), nor the other way round.
-    $contact = $part -replace '-\d+(?=\.txt$)', ''
-    if ($Channel -eq 'whatsapp' -and (Read-SendLog $LaneDir whatsapp | Where-Object { $_.key -eq $Key -and (ConvertTo-Digits $_.recipient) -eq (ConvertTo-Digits $Recipient) -and ((Get-SendPart whatsapp $_.file) -replace '-\d+(?=\.txt$)', '') -ne $contact })) { return "already sent a WhatsApp to $Recipient" }
+    if ($Channel -eq 'whatsapp') {
+        $contact = Get-WhatsAppContact $File; $digits = ConvertTo-Digits $Recipient
+        if (Read-SendLog $LaneDir whatsapp | Where-Object { $_.key -eq $Key -and (ConvertTo-Digits $_.recipient) -eq $digits -and (Get-WhatsAppContact $_.file) -ne $contact }) { return "already sent a WhatsApp to $Recipient" }
+    }
     if (@(Get-OpenSends $LaneDir $Channel).Count) { return "$Channel is stopped until an unknown send is resolved" }
     if ($Channel -in $script:Capped) {
         if ((Get-SentToday $ws) + $Count -gt $script:DailyCap) { return "today's cap of $script:DailyCap is reached" }
