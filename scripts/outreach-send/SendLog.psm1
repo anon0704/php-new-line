@@ -12,6 +12,8 @@ $script:Columns = 'time', 'key', 'folder', 'account', 'recipient', 'file', 'hash
 
 function Get-DailyCap { $script:DailyCap }
 
+function Set-NoticeCaller([scriptblock]$Caller) { $script:NoticeCaller = $Caller }   # tests: where per-send notices go instead of the gateway
+
 function Get-SgNow { [TimeZoneInfo]::ConvertTimeBySystemTimeZoneId([datetime]::UtcNow, 'Singapore Standard Time') }
 
 function Get-SendSetting {
@@ -213,7 +215,7 @@ function Complete-Send {
     param(
         [Parameter(Mandatory)][string]$LaneDir, [Parameter(Mandatory)][string]$Channel,
         [Parameter(Mandatory)][string]$Key, [Parameter(Mandatory)][ValidateSet('sent', 'failed', 'unknown')][string]$Result,
-        [string]$Message = '', [string]$Actor = 'agent', [string]$File = ''
+        [string]$Message = '', [string]$Actor = 'agent', [string]$File = '', [scriptblock]$NoticeCaller = $script:NoticeCaller
     )
     # File: for a multi-message WhatsApp, which message this result is for.
     $last = Get-LastSend $LaneDir $Channel $Key $File
@@ -222,6 +224,15 @@ function Complete-Send {
     if ($Result -eq 'sent') {
         $row = Get-Company $LaneDir $Key
         if ($row -and $row.status -in @('pack-ready', 'approved')) { Set-ProspectStatus -LaneDir $LaneDir -Key $Key -To 'sent' -Actor $Actor }
+    }
+    # The per-send notice (lane notify: per-send or both). It reports the result and never changes the send.
+    if ((Get-NotifyMode $LaneDir) -in 'per-send', 'both') {
+        try {
+            Import-Module (Join-Path $PSScriptRoot 'SendNotice.psm1')
+            $args2 = @{ LaneDir = $LaneDir; Channel = $Channel; Key = $Key; Result = $Result; Last = $last }
+            if ($NoticeCaller) { $args2.Caller = $NoticeCaller }
+            Send-SendNotice @args2
+        } catch { }
     }
 }
 
@@ -245,4 +256,4 @@ function Invoke-Send {
     $result
 }
 
-Export-ModuleMember -Function Get-SendPart, Get-LastSend, Get-DailyCap, Get-SendSetting, Read-Outbox, Get-SgNow, Read-SendLog, Get-OpenSends, Get-SentToday, Get-LinkedInMonthly, Get-ReplyOwner, Get-NotifyMode, Test-Sendable, Start-Send, Complete-Send, Invoke-Send
+Export-ModuleMember -Function Get-WhatsAppContact, Get-SendPart, Get-LastSend, Get-DailyCap, Get-SendSetting, Read-Outbox, Get-SgNow, Read-SendLog, Get-OpenSends, Get-SentToday, Get-LinkedInMonthly, Get-ReplyOwner, Get-NotifyMode, Set-NoticeCaller, Test-Sendable, Start-Send, Complete-Send, Invoke-Send
