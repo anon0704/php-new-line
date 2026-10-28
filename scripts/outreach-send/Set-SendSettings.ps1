@@ -27,7 +27,7 @@ if (-not $json.env) { $json | Add-Member -NotePropertyName env -NotePropertyValu
 foreach ($f in $fields) {
     $has = [bool]$json.env.($f.Name)
     $prompt = $f.Ask + $(if ($has) { ' [set; Enter keeps it]' } else { '' })
-    $v = if ($f.Secret) { (Read-Host -Prompt $prompt -AsSecureString | ConvertFrom-SecureString -AsPlainText) } else { Read-Host -Prompt $prompt }
+    $v = if ($f.Secret) { $s = Read-Host -Prompt $prompt -AsSecureString; if ($s.Length) { ConvertFrom-SecureString $s -AsPlainText } } else { Read-Host -Prompt $prompt }
     if ($v) { $json.env | Add-Member -NotePropertyName $f.Name -NotePropertyValue $v.Trim() -Force }
 }
 
