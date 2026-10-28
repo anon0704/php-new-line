@@ -33,7 +33,7 @@ Approve-Outbox $a 'UEN:T90TEST01A' 'zephyra-builders-t90test01a' @{
     'email.txt'    = @('To: director@zephyra.example.com', 'Subject: Progress claims without the month-end chase', '', 'Hello,', '', 'We noticed ZEPHYRA BUILDERS PTE. LTD. runs several projects at once. We set up accounting that tracks cash per project.', '', 'Could we take 30 minutes next week to show you?', '', 'Test Sender')
     'whatsapp.txt' = @('To: 9000 0001', '', 'Hi, this is Test Sender from an accounting firm. Quick idea for ZEPHYRA BUILDERS PTE. LTD.: one view of cash per project. Open to a 30-minute chat?')
 }
-# Quillmore is left at pack-ready with no approval rows: it must not be queued.
+# Quillmore is left at pack-ready with no approval rows: it is queued only after the owner confirms the approval.
 # Quillmore's WhatsApp timed out yesterday: its result is unknown.
 $t = (Get-Date).AddDays(-1).ToString('yyyy-MM-ddT15:00:00')
 @(
