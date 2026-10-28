@@ -13,9 +13,20 @@ Shared rules for every agent come from the user-level AGENTS.md deployed from `a
   - Before any outreach, pitch or collateral work, read `rules/messaging.md` sections: Internal persuasion definitions, Mandatory persuasion method for targeted outreach, One prospect selling case before channel drafts, Inputs and creative development for each collateral, Compressed accounting-and-AI solution language, Immediate scope: first-contact outputs per prospect, and Sales posture and unnecessary qualifiers; and the running lane's `lane.md`. Pass them to downstream skills and agents.
   - Collateral is made, and a prospect pack is checked complete, only by the production method and pack check in `.claude/skills/collateral-prep/SKILL.md`.
   - Lanes share every workflow stage and differ only by `lane.md` and their lead source. Each lane has one runner at a time, and only the agent writes the lane's CSVs. See `docs/architecture.md`; its Organising principles decide any structure question.
-  - Every engine change gets two independent reviewers each review round: one checks that lane-specific content sits only in `lane.md`, the other that each engine (prospects, contacts, collateral, sending) stays within its own job.
   - Never commit prospect or personal data, client names, contracts, fees, bank or payment details. See `docs/data-boundary.md`.
   - Outreach sends on an audit basis: the outreach-send skill and its scripts send within the legal daily cap and log every send; the owner audits the logs and can stop sending at any time. Nothing is sent without the owner's approval, given per item or as one "yes" to a chain run's review batch, and nothing buys or replies without a named human approval for that action.
   - Every figure carries its source or is marked as an estimate.
   - `docs/firm/ABOUT-FIRM.md` is a stamped copy of `anon0704/php-layer`; refresh it from there, never edit it here.
 - **Cross-model review:** uses the machine-level Codex rotation wrapper and the cross-model review gate in the shared rules; this repository adds no review setup of its own. A skipped review is recorded, not silent.
+
+## Working rules
+
+The owner's standing rules, read every session. When she states a new one, add it here as one line (edit the existing line if one covers it); never save it to memory.
+
+- Any skill change goes through the skill-creator skill for good skill structure and practice only; no scoring or benchmarking.
+- Review-and-fix loops run only on blockers, then one simplification pass.
+- Reject unnecessarily complex or complicated solutions.
+- Every engine change gets two independent reviewers each review round: one checks that lane-specific content sits only in `lane.md`, the other that each engine (prospects, contacts, collateral, sending) stays within its own job.
+- Fixes replace or remove existing text; never add explanatory prose. Word and line counts against `main` hold or fall.
+- Before creating a new governance doc, folder or organisation structure, get an independent system architect and software engineer to recommend a lean minimal setup.
+- Maximise token efficiency: Haiku or Sonnet agents at the lowest acceptable effort without compromising quality.
