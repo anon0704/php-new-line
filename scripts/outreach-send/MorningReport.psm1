@@ -32,8 +32,13 @@ function Get-MorningReport {
         return "Outreach report for ${dayName}: the sender did not run. Nothing went out. Check that the PC was on and the scheduled tasks are registered."
     }
 
+    # A lane whose notify switch is per-send or off is left out; with every lane left out there is no report.
+    $allLanes = @(Get-ChildItem -LiteralPath (Join-Path $WorkspaceDir 'lanes') -Directory -ErrorAction SilentlyContinue)
+    $lanes = @($allLanes | Where-Object { (Get-NotifyMode $_.FullName) -in 'daily', 'both' })
+    if ($allLanes.Count -and -not $lanes.Count) { return }
+
     $reached = @{}; $emails = 0; $whatsapps = 0; $followUps = 0; $portal = 0; $replies = 0; $waiting = 0; $last = $null
-    foreach ($lane in Get-ChildItem -LiteralPath (Join-Path $WorkspaceDir 'lanes') -Directory -ErrorAction SilentlyContinue) {
+    foreach ($lane in $lanes) {
         foreach ($ch in $script:Channels) {
             foreach ($r in Read-SendLog $lane.FullName $ch) {
                 if ($r.result -ne 'sent' -or ([datetime]$r.time).Date -ne $day) { continue }
@@ -74,6 +79,7 @@ function Send-MorningReport {
         [scriptblock]$Caller = { param($path, $body) Invoke-Waha $path $body }
     )
     $text = Get-MorningReport -WorkspaceDir $WorkspaceDir -Now $Now
+    if (-not $text) { return }
     & $Caller '/api/sendText' @{ chatId = (ConvertTo-ChatId (Get-SendSetting OWNER_MOBILE)); text = $text } | Out-Null
     $text
 }

@@ -1,0 +1,40 @@
+# The per-send notice: one WhatsApp line to OWNER_MOBILE when a lane's notify switch is per-send or both.
+# It reports a result Complete-Send has already recorded, writes no send-log row and never counts toward the daily cap.
+
+Import-Module (Join-Path $PSScriptRoot 'SendLog.psm1')
+Import-Module (Join-Path $PSScriptRoot 'Send-WhatsApp.psm1')
+Import-Module (Join-Path $PSScriptRoot '..\prospect-engine\Register.psm1')
+
+function Get-PackNumber([string]$File) {
+    # email-2.txt and whatsapp2.txt are pack item 2; whatsapp-2.txt is message 2 of contact 1; everything else is 1.
+    $leaf = if ($File) { Split-Path $File -Leaf }
+    if ($leaf -match '^email-(\d+)\.txt$' -or $leaf -match '^whatsapp(\d+)(-\d+)?\.txt$') { [int]$Matches[1] } else { 1 }
+}
+
+function Test-NoticeDue([string]$Channel, [string]$Result, [string]$File) {
+    if ($Channel -eq 'call') { return $false }
+    # A WhatsApp row of several messages gets one notice: the last message's sent, or the message that stopped it.
+    if ($Channel -eq 'whatsapp' -and $Result -eq 'sent' -and $File) {
+        $first = Join-Path (Split-Path $File -Parent) (Get-WhatsAppContact $File)
+        return (Split-Path $File -Leaf) -eq (Split-Path (@(Get-WhatsAppMessages $first)[-1]) -Leaf)
+    }
+    $true
+}
+
+function Send-SendNotice {
+    param(
+        [Parameter(Mandatory)][string]$LaneDir, [Parameter(Mandatory)][string]$Channel, [Parameter(Mandatory)][string]$Key,
+        [Parameter(Mandatory)][string]$Result, [Parameter(Mandatory)]$Last,
+        [scriptblock]$Caller = { param($path, $body) Invoke-Waha $path $body -TimeoutSec 10 }
+    )
+    if (-not (Test-NoticeDue $Channel $Result $Last.file)) { return }
+    $ws = Split-Path (Split-Path $LaneDir -Parent) -Parent
+    $company = Get-Company $LaneDir $Key
+    $prospect = if ($company -and $company.name) { $company.name } else { $Key }
+    $label = switch ($Result) { 'sent' { 'Sent' } 'failed' { 'Failed' } default { 'Unknown' } }
+    $line = "${label}: $(Split-Path $LaneDir -Leaf) · $prospect · $Channel $(Get-PackNumber $Last.file) to $($Last.recipient) · $((Get-SgNow).ToString('HH:mm'))"
+    if ($Channel -in 'email', 'whatsapp') { $line += " · $(Get-SentToday $ws) of $(Get-DailyCap) today" }
+    & $Caller '/api/sendText' @{ chatId = (ConvertTo-ChatId (Get-SendSetting OWNER_MOBILE)); text = $line } | Out-Null
+}
+
+Export-ModuleMember -Function Send-SendNotice

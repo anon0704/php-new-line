@@ -12,6 +12,8 @@ $script:Columns = 'time', 'key', 'folder', 'account', 'recipient', 'file', 'hash
 
 function Get-DailyCap { $script:DailyCap }
 
+function Set-NoticeCaller([scriptblock]$Caller) { $script:NoticeCaller = $Caller }   # tests: where per-send notices go instead of the gateway
+
 function Get-SgNow { [TimeZoneInfo]::ConvertTimeBySystemTimeZoneId([datetime]::UtcNow, 'Singapore Standard Time') }
 
 function Get-SendSetting {
@@ -100,6 +102,15 @@ function Get-ReplyOwner([string]$LaneDir) {
     if (-not (Test-Path -LiteralPath $md)) { return '' }
     $m = Select-String -LiteralPath $md -Pattern '^\s*reply_owner:\s*(\S.*)$' | Select-Object -First 1
     if ($m) { $m.Matches[0].Groups[1].Value.Trim() } else { '' }
+}
+
+function Get-NotifyMode([string]$LaneDir) {
+    # How a lane tells the owner about sends: per-send, daily, both or off. Missing or unrecognised is daily.
+    $md = Join-Path $LaneDir 'lane.md'
+    if (-not (Test-Path -LiteralPath $md)) { return 'daily' }
+    $m = Select-String -LiteralPath $md -Pattern '^\s*notify:\s*(\S+)' | Select-Object -First 1
+    $v = if ($m) { $m.Matches[0].Groups[1].Value.Trim().ToLower() }
+    if ($v -in 'per-send', 'daily', 'both', 'off') { $v } else { 'daily' }
 }
 
 function Get-LinkedInMonthly {
@@ -214,6 +225,15 @@ function Complete-Send {
         $row = Get-Company $LaneDir $Key
         if ($row -and $row.status -in @('pack-ready', 'approved')) { Set-ProspectStatus -LaneDir $LaneDir -Key $Key -To 'sent' -Actor $Actor }
     }
+    # The per-send notice (lane notify: per-send or both). It reports the result and never changes the send.
+    try {
+        if ((Get-NotifyMode $LaneDir) -in 'per-send', 'both') {
+            Import-Module (Join-Path $PSScriptRoot 'SendNotice.psm1')   # loaded here because SendNotice imports SendLog
+            $notice = @{ LaneDir = $LaneDir; Channel = $Channel; Key = $Key; Result = $Result; Last = $last }
+            if ($script:NoticeCaller) { $notice.Caller = $script:NoticeCaller }
+            Send-SendNotice @notice
+        }
+    } catch { }
 }
 
 function Invoke-Send {
@@ -236,4 +256,4 @@ function Invoke-Send {
     $result
 }
 
-Export-ModuleMember -Function Get-SendPart, Get-LastSend, Get-DailyCap, Get-SendSetting, Read-Outbox, Get-SgNow, Read-SendLog, Get-OpenSends, Get-SentToday, Get-LinkedInMonthly, Get-ReplyOwner, Test-Sendable, Start-Send, Complete-Send, Invoke-Send
+Export-ModuleMember -Function Get-WhatsAppContact, Get-SendPart, Get-LastSend, Get-DailyCap, Get-SendSetting, Read-Outbox, Get-SgNow, Read-SendLog, Get-OpenSends, Get-SentToday, Get-LinkedInMonthly, Get-ReplyOwner, Get-NotifyMode, Set-NoticeCaller, Test-Sendable, Start-Send, Complete-Send, Invoke-Send

@@ -102,4 +102,23 @@ Set-Content $sf '{"env":{"TEST_SEND_SETTING":"from-file"}}'
 Assert-Equal 'from-file' (Get-SendSetting TEST_SEND_SETTING -SettingsPath $sf) 'a missing variable is read from the settings file'
 Assert-Throws { Get-SendSetting TEST_SEND_MISSING -SettingsPath $sf } 'a setting set nowhere throws'
 
+# The lane notify switch (R1): one of four values, else daily
+$nWs = New-TestLane; $nl = New-TestSendLane $nWs 'n'
+Assert-Equal 'daily' (Get-NotifyMode $nl) 'no notify line is daily'
+Assert-Equal 'daily' (Get-NotifyMode (Join-Path $nWs 'lanes/missing')) 'no lane.md is daily'
+foreach ($v in 'per-send', 'daily', 'both', 'off') {
+    Set-Content "$nl/lane.md" "# Lane`nnotify: $v"
+    Assert-Equal $v (Get-NotifyMode $nl) "notify: $v is returned as written"
+}
+Set-Content "$nl/lane.md" "# Lane`nnotify: Both   "
+Assert-Equal 'both' (Get-NotifyMode $nl) 'case and trailing spaces are ignored'
+Set-Content "$nl/lane.md" "# Lane`nnotify: sometimes"
+Assert-Equal 'daily' (Get-NotifyMode $nl) 'an unrecognised value is daily'
+Set-Content "$nl/lane.md" "# Lane`nnotify: per-send please"
+Assert-Equal 'per-send' (Get-NotifyMode $nl) 'only the first word counts'
+Set-Content "$nl/lane.md" "# Lane`nnotify: both # note"
+Assert-Equal 'both' (Get-NotifyMode $nl) 'a trailing comment is ignored'
+Set-Content "$nl/lane.md" "# Lane`nreply_owner: Test Owner`nlinkedin_notes_day: 3`nnotify: per-send"
+Assert-Equal 'per-send' (Get-NotifyMode $nl) 'the line works anywhere in the file'
+
 Complete-Test
