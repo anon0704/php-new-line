@@ -108,5 +108,10 @@ Remove-Item $done
 Set-Content (Join-Path $lane 'raw/bca/2026-10-01.sha256') -Value 'abc'
 Assert-True (-not (& $refresh -LaneDir $lane -CheckDue).Due) 'a lane refreshed before the record existed falls back to its newest download'
 
+Set-ProspectStatus $lane 'UEN:T00TEST1A' 'selected' -Actor engine
+Set-ProspectStatus $lane 'UEN:T00TEST1A' 'not-qualified' -Actor agent -Reason 'not owner-led'
+& $refresh -LaneDir $lane -AcraCache $cache -NoDownload -Force | Out-Null
+Assert-Equal 'not-qualified' (Get-Company $lane 'UEN:T00TEST1A').status 'a refresh keeps a not owner-led company out'
+
 Remove-Item -Recurse -Force $lane, $other, $cur
 Complete-Test
