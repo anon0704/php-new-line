@@ -18,6 +18,7 @@ function New-QueueLane([string]$Ws, [string]$Name, [int]$Count) {
         foreach ($s in 'qualified', 'selected', 'pack-ready') { Set-ProspectStatus $lane "K$n" $s -Actor engine }
         [pscustomobject]@{ key = "K$n"; folder = $f; channel = 'email'; file = 'email.txt' }
     }
+    Approve-TestItems $lane $items
     @{ Lane = $lane; Items = @($items) }
 }
 
@@ -33,6 +34,28 @@ Assert-True (-not ($today | Where-Object { ([datetime]$_.due).Hour -lt 9 -or ([d
 Assert-Equal 0 (Add-ToSendQueue $a.Lane $a.Items -Now $morning) 'queueing again adds nothing'
 Assert-Throws { Add-ToSendQueue $a.Lane @([pscustomobject]@{ key = 'K1'; folder = 'p1'; channel = 'linkedin'; file = 'x' }) -Now $morning } 'LinkedIn is not queued'
 
+# Only approved items are queued: the latest approvals.csv row must be 'approved' for the file as it is now
+$wsN = New-TestLane
+$na = New-QueueLane $wsN 'na' 1
+Remove-Item (Join-Path $na.Lane 'approvals.csv')
+Assert-Throws { Add-ToSendQueue $na.Lane $na.Items -Now $morning } 'Add-ToSendQueue refuses an item with no approval'
+Assert-Equal 0 @(Read-SendQueue $na.Lane).Count 'an item with no approval is not on the send list'
+$nb = New-QueueLane $wsN 'nb' 1
+Add-Content "$($nb.Lane)/prospects/p1/email.txt" 'edited after approval'
+Assert-Throws { Add-ToSendQueue $nb.Lane $nb.Items -Now $morning } 'Add-ToSendQueue refuses an item edited after approval'
+Assert-Equal 0 @(Read-SendQueue $nb.Lane).Count 'an item edited after approval is not on the send list'
+$nc = New-QueueLane $wsN 'nc' 1
+Add-Approval -LaneDir $nc.Lane -ItemPath "$($nc.Lane)/prospects/p1/email.txt" -Decision rejected
+Assert-Throws { Add-ToSendQueue $nc.Lane $nc.Items -Now $morning } 'Add-ToSendQueue refuses an item whose latest decision is rejected'
+Assert-Equal 0 @(Read-SendQueue $nc.Lane).Count 'a rejected item is not on the send list'
+Add-Approval -LaneDir $nc.Lane -ItemPath "$($nc.Lane)/prospects/p1/email.txt" -Decision approved
+Assert-Equal 1 (Add-ToSendQueue $nc.Lane $nc.Items -Now $morning) 'a later approval after a rejection is queued'
+$nd = New-QueueLane $wsN 'nd' 2
+Remove-Item (Join-Path $nd.Lane 'approvals.csv')
+Approve-TestItems $nd.Lane @($nd.Items[0])
+Assert-Throws { Add-ToSendQueue $nd.Lane $nd.Items -Now $morning } 'Add-ToSendQueue refuses the whole call when one item is unapproved'
+Assert-Equal 0 @(Read-SendQueue $nd.Lane).Count 'nothing is queued when one item is unapproved'
+
 # Due sends: once each, then never again
 $ws2 = New-TestLane
 $b = New-QueueLane $ws2 'b' 2
@@ -45,6 +68,14 @@ Assert-Equal 2 $script:sent 'the next run sends the second'
 Assert-Equal 0 @(Read-SendQueue $b.Lane).Count 'sent items leave the queue'
 Invoke-DueSends $ws2 -Now ([datetime]'2026-11-02T19:40:00') -EmailCaller { param($m) $script:sent++ } | Out-Null
 Assert-Equal 2 $script:sent 'nothing is sent twice'
+$wsE = New-TestLane
+$be = New-QueueLane $wsE 'be' 1
+Add-ToSendQueue $be.Lane $be.Items -Now ([datetime]'2026-11-02T08:00:00') | Out-Null
+Add-Content "$($be.Lane)/prospects/p1/email.txt" 'edited after queueing'
+$script:sent = 0
+Invoke-DueSends $wsE -Now ([datetime]'2026-11-02T19:59:59') -EmailCaller { param($m) $script:sent++ } | Out-Null
+Assert-Equal 0 $script:sent 'an item edited after queueing is not sent'
+Assert-True ((Read-SendQueue $be.Lane)[0].note -match 'Not approved') 'the edited item stays queued with the reason'
 
 # The stop file
 $ws3 = New-TestLane
@@ -93,8 +124,17 @@ function New-WaQueueLane([string]$Ws, [string]$Name, [switch]$One, [switch]$Thre
     if ($Three) { Set-Content "$lane/prospects/w1/outbox/whatsapp-3.txt" "To: 91234567`n`nThird" }
     Add-Company $lane @{ key = 'W1'; name = 'EXAMPLE W' }
     foreach ($s in 'qualified', 'selected', 'pack-ready') { Set-ProspectStatus $lane 'W1' $s -Actor engine }
-    @{ Lane = $lane; Item = [pscustomobject]@{ key = 'W1'; folder = 'w1'; channel = 'whatsapp'; file = 'outbox/whatsapp.txt' } }
+    $item = [pscustomobject]@{ key = 'W1'; folder = 'w1'; channel = 'whatsapp'; file = 'outbox/whatsapp.txt' }
+    Approve-TestItems $lane @($item)
+    @{ Lane = $lane; Item = $item }
 }
+$ne = New-WaQueueLane $wsN 'ne'
+Add-Content "$($ne.Lane)/prospects/w1/outbox/whatsapp-2.txt" 'edited after approval'
+Assert-Throws { Add-ToSendQueue $ne.Lane @($ne.Item) -Now $morning } 'Add-ToSendQueue refuses a WhatsApp whose second message was edited after approval'
+$nf = New-WaQueueLane $wsN 'nf'
+Remove-Item (Join-Path $nf.Lane 'approvals.csv')
+Assert-Throws { Add-ToSendQueue $nf.Lane @($nf.Item) -Now $morning } 'Add-ToSendQueue refuses an unapproved WhatsApp'
+Assert-Equal 0 (@(Read-SendQueue $ne.Lane).Count + @(Read-SendQueue $nf.Lane).Count) 'no unapproved WhatsApp is on the send list'
 function Add-TodayAttempts([string]$Ws, [int]$N) {
     $o = Join-Path $Ws 'lanes/zz-other'; New-Item -ItemType Directory $o -Force | Out-Null
     $t = (Get-SgNow).ToString('s')
@@ -168,6 +208,7 @@ function New-TwoEmailLane([string]$Ws, [string]$Name, [string]$To2 = 'b@example.
     }
     Add-Company $lane @{ key = 'T1'; name = 'EXAMPLE T' }
     foreach ($s in 'qualified', 'selected', 'pack-ready') { Set-ProspectStatus $lane 'T1' $s -Actor engine }
+    Approve-TestItems $lane $items
     @{ Lane = $lane; Items = $items }
 }
 function Set-LogTime([string]$Lane, [string]$Time) {
@@ -239,7 +280,9 @@ function New-TwoWaLane([string]$Ws, [string]$Name, [string]$To2 = '+65 8765 4321
     Set-Content "$o/whatsapp2.txt" "To: $To2`n`nHello"; Set-Content "$o/whatsapp2-2.txt" "To: $To2`n`nAgain?"
     Add-Company $lane @{ key = 'V1'; name = 'EXAMPLE V' }
     foreach ($s in 'qualified', 'selected', 'pack-ready') { Set-ProspectStatus $lane 'V1' $s -Actor engine }
-    @{ Lane = $lane; Items = @('outbox/whatsapp.txt', 'outbox/whatsapp2.txt' | ForEach-Object { [pscustomobject]@{ key = 'V1'; folder = 'v1'; channel = 'whatsapp'; file = $_ } }) }
+    $items = @('outbox/whatsapp.txt', 'outbox/whatsapp2.txt' | ForEach-Object { [pscustomobject]@{ key = 'V1'; folder = 'v1'; channel = 'whatsapp'; file = $_ } })
+    Approve-TestItems $lane $items
+    @{ Lane = $lane; Items = $items }
 }
 function Set-WaLogTime([string]$Lane, [string]$Time) {
     $p = "$Lane/sends-whatsapp.csv"; $rows = @(Import-Csv $p); foreach ($r in $rows) { $r.time = $Time }; $rows | Export-Csv $p -NoTypeInformation
@@ -304,6 +347,7 @@ function New-PlanLane([string]$Ws, [string]$Name, [int]$Count, [switch]$Reverse,
         Set-ProspectStatus $lane "K$n" 'pack-ready' -Actor engine
         [pscustomobject]@{ key = "K$n"; folder = $f; channel = 'email'; file = 'email.txt' }
     }
+    Approve-TestItems $lane $items
     @{ Lane = $lane; Items = @($items) }
 }
 function New-FollowUps([string]$Lane, [int]$Count, [datetime]$FirstSent) {
@@ -315,7 +359,9 @@ function New-FollowUps([string]$Lane, [int]$Count, [datetime]$FirstSent) {
         [pscustomobject]@{ time = $FirstSent.ToString('s'); key = "F$n"; folder = $f; account = ''; recipient = "f$n@example.com"; file = 'email.txt'; hash = ''; result = 'sent'; error = '' }
     }
     $logs | Export-Csv "$Lane/sends-email.csv" -NoTypeInformation
-    @(1..$Count | ForEach-Object { [pscustomobject]@{ key = "F$_"; folder = "f$_"; channel = 'email'; file = 'email-2.txt' } })
+    $items = @(1..$Count | ForEach-Object { [pscustomobject]@{ key = "F$_"; folder = "f$_"; channel = 'email'; file = 'email-2.txt' } })
+    Approve-TestItems $Lane $items
+    $items
 }
 function Get-DueDay($Row) { $Row.due.Substring(0, 10) }
 $planNow = [datetime]'2026-11-02T08:00:00'; $d0 = '2026-11-02'; $d1 = '2026-11-03'
@@ -447,7 +493,11 @@ function Add-TestLogRow([string]$Lane, [string]$Channel, [hashtable]$F) {
 }
 function New-PortalItem([string]$Lane, [string]$Key) {
     New-Item -ItemType Directory -Path "$Lane/prospects/$Key" -Force | Out-Null
-    [pscustomobject]@{ key = $Key; folder = $Key; channel = 'portal'; file = 'portal-answers.md' }
+    [IO.File]::WriteAllBytes("$Lane/prospects/$Key/pack.pdf", [byte[]](1))
+    Set-Content "$Lane/prospects/$Key/portal-answers.md" "Attachment: pack.pdf`n`n| Question | Answer |"
+    $item = [pscustomobject]@{ key = $Key; folder = $Key; channel = 'portal'; file = 'portal-answers.md' }
+    Approve-TestItems $Lane @($item)
+    $item
 }
 $wsO = New-TestLane
 $o1 = New-PlanLane $wsO 'a' 1
@@ -508,5 +558,91 @@ $wsS = New-TestLane
 Set-Content (Join-Path $wsS 'send-stop') ''
 Invoke-DueSends $wsS -Now $planNow | Out-Null
 Assert-True (-not (Test-Path (Join-Path $wsS 'last-run'))) 'a stopped sender does not write last-run'
+
+
+# Unit 1: an approval covers the outbox file and the image named on its Attachment line
+function New-AttachLane([string]$Ws) {
+    $lane = Join-Path $Ws 'lanes/a'; $dir = "$lane/prospects/p1"
+    New-Item -ItemType Directory -Path "$dir/outbox" -Force | Out-Null
+    Set-Content "$lane/lane.md" "reply_owner: Test Owner"
+    Set-Content "$dir/contacts.md" '- Email: p1@example.com'
+    Set-Content "$dir/outbox/email.txt" "To: p1@example.com`nSubject: Hi`nAttachment: image.png`n`nBody"
+    [IO.File]::WriteAllBytes("$dir/image.png", [byte[]](1, 2, 3))
+    Add-Company $lane @{ key = 'K1'; name = 'EXAMPLE 1' }
+    foreach ($s in 'qualified', 'selected', 'pack-ready') { Set-ProspectStatus $lane 'K1' $s -Actor engine }
+    $item = [pscustomobject]@{ key = 'K1'; folder = 'p1'; channel = 'email'; file = 'outbox/email.txt' }
+    Approve-TestItems $lane @($item)
+    @{ Lane = $lane; Item = $item; Dir = $dir }
+}
+$wsAt = New-TestLane
+$at = New-AttachLane $wsAt
+Assert-Equal 1 (Add-ToSendQueue $at.Lane @($at.Item) -Now $planNow) 'an approved email with its attachment unchanged is queued'
+$wsAt2 = New-TestLane
+$at2 = New-AttachLane $wsAt2
+[IO.File]::WriteAllBytes("$($at2.Dir)/image.png", [byte[]](9, 9, 9))
+Assert-Throws { Add-ToSendQueue $at2.Lane @($at2.Item) -Now $planNow } 'an email whose attachment was swapped after approval is refused'
+$wsAt3 = New-TestLane
+$at3 = New-AttachLane $wsAt3
+Add-ToSendQueue $at3.Lane @($at3.Item) -Now $planNow | Out-Null
+[IO.File]::WriteAllBytes("$($at3.Dir)/image.png", [byte[]](9, 9, 9))
+$script:sent = 0
+Invoke-DueSends $wsAt3 -Now ([datetime]'2026-11-02T19:59:00') -EmailCaller { param($m) $script:sent++ } | Out-Null
+Assert-Equal 0 $script:sent 'a queued email whose attachment was swapped after approval is not sent'
+$wsAt4 = New-TestLane
+$at4 = New-AttachLane $wsAt4
+Remove-Item "$($at4.Dir)/image.png"
+Assert-Throws { Add-ToSendQueue $at4.Lane @($at4.Item) -Now $planNow } 'an email whose attachment is missing is refused'
+
+
+# Unit 2: a portal item is due only while approved; its approval covers the pack PDF
+function New-PdfPortal([string]$Ws) {
+    $l = New-PlanLane $Ws 'a' 1
+    $dir = "$($l.Lane)/prospects/K9"; New-Item -ItemType Directory -Path $dir -Force | Out-Null
+    [IO.File]::WriteAllBytes("$dir/pack.pdf", [byte[]](1, 2, 3))
+    Set-Content "$dir/portal-answers.md" "Attachment: pack.pdf`n`nCover letter text`n`n| Question | Answer |"
+    $item = [pscustomobject]@{ key = 'K9'; folder = 'K9'; channel = 'portal'; file = 'portal-answers.md' }
+    Approve-TestItems $l.Lane @($item)
+    Add-Company $l.Lane @{ key = 'K9'; name = 'EXAMPLE 9' }
+    foreach ($s in 'qualified', 'selected', 'pack-ready') { Set-ProspectStatus $l.Lane 'K9' $s -Actor engine }
+    @{ Lane = $l.Lane; Item = $item; Dir = $dir }
+}
+$pdN = New-PdfPortal (New-TestLane)
+Set-Content "$($pdN.Dir)/portal-answers.md" "Cover letter text`n`n| Question | Answer |"
+Assert-Throws { Add-Approval -LaneDir $pdN.Lane -ItemPath "$($pdN.Dir)/portal-answers.md" -Decision approved } 'a portal-answers.md with no Attachment line cannot be approved'
+$wsPd = New-TestLane; $pd1 = New-PdfPortal $wsPd
+Add-ToSendQueue $pd1.Lane @($pd1.Item) -Now $planNow | Out-Null
+Assert-Equal 1 @(Get-DuePortalItems -WorkspaceDir $wsPd -Now $planNow.AddDays(5)).Count 'an approved portal item is due'
+[IO.File]::WriteAllBytes("$($pd1.Dir)/pack.pdf", [byte[]](7, 7))
+Assert-Equal 0 @(Get-DuePortalItems -WorkspaceDir $wsPd -Now $planNow.AddDays(5)).Count 'a portal item whose PDF was swapped after approval is not due'
+$wsPd2 = New-TestLane; $pd2 = New-PdfPortal $wsPd2
+Add-ToSendQueue $pd2.Lane @($pd2.Item) -Now $planNow | Out-Null
+Add-Content "$($pd2.Dir)/portal-answers.md" 'edited'
+Assert-Equal 0 @(Get-DuePortalItems -WorkspaceDir $wsPd2 -Now $planNow.AddDays(5)).Count 'a portal item whose text was edited after approval is not due'
+
+$unap = @(Get-UnapprovedItems -LaneDir $pd2.Lane -Items @($pd2.Item))
+Assert-Equal 1 $unap.Count 'Get-UnapprovedItems returns an item edited after approval'
+Assert-Equal 'K9' $unap[0].key 'Get-UnapprovedItems returns the item itself'
+$pd3 = New-PdfPortal (New-TestLane)
+Assert-Equal 0 @(Get-UnapprovedItems -LaneDir $pd3.Lane -Items @($pd3.Item)).Count 'Get-UnapprovedItems returns nothing for an approved item'
+
+
+# Unit 3: a direct request is approved after one confirmation: list unapproved, Add-Approval, then queue
+$wsD3 = New-TestLane
+$d3 = New-QueueLane $wsD3 'a' 2
+Set-Content "$($d3.Lane)/prospects/p2/email.txt" "To: p2@example.com`nSubject: Hi`n`nEdited after approval"
+$un = @(Get-UnapprovedItems -LaneDir $d3.Lane -Items $d3.Items)
+Assert-Equal 1 $un.Count 'only the item changed since approval is listed for confirmation'
+Assert-Equal 'K2' $un[0].key 'the listed item is the changed one'
+Assert-Throws { Add-ToSendQueue $d3.Lane $d3.Items -Now $morning } 'it is not queued before the owner confirms'
+Import-Module (Join-Path $PSScriptRoot '..\scripts\chain\Chain.psm1') -DisableNameChecking
+Add-Approval -LaneDir $d3.Lane -ItemPath "$($d3.Lane)/prospects/p2/email.txt" -Decision approved
+Assert-Equal 0 @(Get-UnapprovedItems -LaneDir $d3.Lane -Items $d3.Items).Count 'after the owner confirms, nothing is left unapproved'
+$wsU = New-TestLane
+$u = New-WaQueueLane $wsU 'wu' -One
+Remove-Item (Join-Path $u.Lane 'approvals.csv')
+Start-Send -LaneDir $u.Lane -Channel whatsapp -Key 'W1' -Folder 'w1' -Recipient '91234567' -File "$($u.Lane)/prospects/w1/outbox/whatsapp.txt" | Out-Null
+Complete-Send -LaneDir $u.Lane -Channel whatsapp -Key 'W1' -Result unknown | Out-Null
+Assert-Equal 0 @(Get-UnapprovedItems -LaneDir $u.Lane -Items @($u.Item)).Count 'a WhatsApp whose last send is unknown is not put to the owner for approval'
+Assert-Equal 2 (Add-ToSendQueue $d3.Lane $d3.Items -Now $morning) 'after approval both items queue'
 
 Complete-Test
