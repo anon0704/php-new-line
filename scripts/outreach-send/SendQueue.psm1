@@ -5,6 +5,7 @@ Import-Module (Join-Path $PSScriptRoot 'SendLog.psm1')
 Import-Module (Join-Path $PSScriptRoot 'Send-Email.psm1')
 Import-Module (Join-Path $PSScriptRoot 'Send-WhatsApp.psm1')
 Import-Module (Join-Path $PSScriptRoot '..\prospect-engine\Register.psm1')
+Import-Module (Join-Path $PSScriptRoot '..\chain\Chain.psm1') -DisableNameChecking
 
 $script:DailyCap = Get-DailyCap
 $script:FollowUpCap = 7   # of the daily cap, at most this many are follow-ups (Email 2 / WhatsApp 2)
@@ -88,19 +89,21 @@ function Test-InLog([string]$LaneDir, $Row) {
     $true
 }
 
-function Test-Approved([string]$LaneDir, $Row) {
-    # Approved to send: for the row's file (every message of a WhatsApp), the latest approvals.csv row is 'approved' and names the file as it is now.
-    $p = Join-Path $LaneDir 'approvals.csv'
-    $log = if (Test-Path -LiteralPath $p) { @(Import-Csv -LiteralPath $p) } else { @() }
+function Get-LatestApprovals([string]$LaneDir) {
+    # approvals.csv's latest row per item.
+    $latest = @{}; $p = Join-Path $LaneDir 'approvals.csv'
+    if (Test-Path -LiteralPath $p) { foreach ($r in Import-Csv -LiteralPath $p) { $latest[$r.item] = $r } }
+    $latest
+}
+
+function Test-Approved([string]$LaneDir, $Row, [hashtable]$Latest) {
+    # Approved to send: for the row's file (every message of a WhatsApp), the latest approvals.csv row is 'approved' at the file's current version.
     $files = if ($Row.channel -eq 'whatsapp') { Get-WhatsAppMessages (Get-RowFile $LaneDir $Row) } else { @(Get-RowFile $LaneDir $Row) }
-    $laneFull = (Get-Item -LiteralPath $LaneDir).FullName.TrimEnd('\', '/') + [IO.Path]::DirectorySeparatorChar
     foreach ($f in $files) {
         if (-not (Test-Path -LiteralPath $f)) { return $false }
-        $file = Get-Item -LiteralPath $f
-        $item = $file.FullName.Substring($laneFull.Length).Replace([string][char]92, '/')
-        $last = $log | Where-Object { $_.item -eq $item } | Select-Object -Last 1
-        $version = "$($file.Name)@$((Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash.Substring(0, 12))"
-        if (-not $last -or $last.decision -ne 'approved' -or $last.version -ne $version) { return $false }
+        $ref = try { Get-ApprovalRef $LaneDir $f } catch { return $false }
+        $last = $Latest[$ref.item]
+        if (-not $last -or $last.decision -ne 'approved' -or $last.version -ne $ref.version) { return $false }
     }
     $true
 }
@@ -121,7 +124,8 @@ function Add-ToSendQueue {
             if ($dup -or (Test-InLog $LaneDir $i)) { continue }
             $i
         }
-        $unapproved = @($new | Where-Object { -not (Test-Approved $LaneDir $_) } | ForEach-Object { "$($_.folder)/$($_.file)" })
+        $latest = Get-LatestApprovals $LaneDir
+        $unapproved = @($new | Where-Object { -not (Test-Approved $LaneDir $_ $latest) } | ForEach-Object { "$($_.folder)/$($_.file)" })
         if ($unapproved) { throw "Not approved in approvals.csv: $($unapproved -join ', ')" }
         foreach ($i in @($new)) {
             $day = if (Get-FirstFile $i.file) { $Now.Date.AddDays([int](Get-FollowUpDays $LaneDir)) } else { $Now.Date }
@@ -414,6 +418,7 @@ function Invoke-LaneDue($WorkspaceDir, $lane, [datetime]$Now, $EmailCaller, $Wha
     foreach ($q in $plan.Send) {
         $file = Join-Path $lane.FullName "prospects/$($q.folder)/$($q.file)"
         try {
+            if (-not (Test-Approved $lane.FullName $q (Get-LatestApprovals $lane.FullName))) { throw "Not approved in approvals.csv as it now stands: $($q.folder)/$($q.file)" }
             $p = @{ LaneDir = $lane.FullName; Key = $q.key; Folder = $q.folder; File = $file }
             $r = if ($q.channel -eq 'email') {
                 if ($EmailCaller) { $p.Caller = $EmailCaller }; Send-OutreachEmail @p

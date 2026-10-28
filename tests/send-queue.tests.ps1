@@ -68,6 +68,14 @@ Assert-Equal 2 $script:sent 'the next run sends the second'
 Assert-Equal 0 @(Read-SendQueue $b.Lane).Count 'sent items leave the queue'
 Invoke-DueSends $ws2 -Now ([datetime]'2026-11-02T19:40:00') -EmailCaller { param($m) $script:sent++ } | Out-Null
 Assert-Equal 2 $script:sent 'nothing is sent twice'
+$wsE = New-TestLane
+$be = New-QueueLane $wsE 'be' 1
+Add-ToSendQueue $be.Lane $be.Items -Now ([datetime]'2026-11-02T08:00:00') | Out-Null
+Add-Content "$($be.Lane)/prospects/p1/email.txt" 'edited after queueing'
+$script:sent = 0
+Invoke-DueSends $wsE -Now ([datetime]'2026-11-02T19:59:59') -EmailCaller { param($m) $script:sent++ } | Out-Null
+Assert-Equal 0 $script:sent 'an item edited after queueing is not sent'
+Assert-True ((Read-SendQueue $be.Lane)[0].note -match 'Not approved') 'the edited item stays queued with the reason'
 
 # The stop file
 $ws3 = New-TestLane

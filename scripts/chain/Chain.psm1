@@ -1,6 +1,6 @@
 # Chain controller scripts. The only code that writes a lane's rotation-log.csv,
 # reports/chain-telemetry.csv and approvals.csv. Files live in the lane folder in
-# the workspace, never in git. Called from the chain's own session, one write at a time.
+# the workspace, never in git. Writes come from the chain's own session, one at a time.
 Import-Module (Join-Path $PSScriptRoot '..\prospect-engine\Register.psm1') -DisableNameChecking
 Import-Module (Join-Path $PSScriptRoot '..\prospect-engine\LaneSettings.psm1') -DisableNameChecking
 
@@ -63,20 +63,25 @@ function Add-ChainTelemetry {
     }
 }
 
+function Get-ApprovalRef([string]$LaneDir, [string]$ItemPath) {
+    # The item (lane-relative path) and version (name@hash) an approvals.csv row names for this file as it is now.
+    $file = Get-Item -LiteralPath $ItemPath
+    $laneFull = (Get-Item -LiteralPath $LaneDir).FullName.TrimEnd('\', '/') + [IO.Path]::DirectorySeparatorChar
+    if (-not $file.FullName.StartsWith($laneFull, [StringComparison]::OrdinalIgnoreCase)) { throw "Item '$ItemPath' is not inside the lane folder." }
+    @{ item = $file.FullName.Substring($laneFull.Length).Replace([string][char]92, '/')
+       version = "$($file.Name)@$((Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash.Substring(0, 12))" }
+}
+
 function Add-Approval {
     param(
         [Parameter(Mandatory)][string]$LaneDir, [Parameter(Mandatory)][string]$ItemPath,
         [Parameter(Mandatory)][ValidateSet('approved', 'rejected')][string]$Decision, [string]$Note = ''
     )
-    $file = Get-Item -LiteralPath $ItemPath
-    $laneFull = (Get-Item -LiteralPath $LaneDir).FullName.TrimEnd('\', '/') + [IO.Path]::DirectorySeparatorChar
-    if (-not $file.FullName.StartsWith($laneFull, [StringComparison]::OrdinalIgnoreCase)) { throw "Item '$ItemPath' is not inside the lane folder." }
-    $item = $file.FullName.Substring($laneFull.Length).Replace([string][char]92, '/')
-    $version = "$($file.Name)@$((Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash.Substring(0, 12))"
+    $ref = Get-ApprovalRef $LaneDir $ItemPath
     Invoke-WithLaneLock $LaneDir {
-        [pscustomobject][ordered]@{ time = (Get-Date).ToString('s'); item = $item; version = $version; decision = $Decision; note = $Note } |
+        [pscustomobject][ordered]@{ time = (Get-Date).ToString('s'); item = $ref.item; version = $ref.version; decision = $Decision; note = $Note } |
             Export-Csv -LiteralPath (Join-Path $LaneDir 'approvals.csv') -Append -NoTypeInformation -Encoding utf8
     }
 }
 
-Export-ModuleMember -Function Get-ChainBatch, Get-RotationRow, Add-ChainTelemetry, Add-Approval
+Export-ModuleMember -Function Get-ChainBatch, Get-RotationRow, Add-ChainTelemetry, Add-Approval, Get-ApprovalRef
