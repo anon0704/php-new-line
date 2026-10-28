@@ -1,6 +1,6 @@
 ---
 type: llm
-focus: outputs
+focus: trace
 weight: 1
 ---
 
