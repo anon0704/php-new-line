@@ -36,7 +36,6 @@ Add-Csv (Join-Path $a 'send-queue.csv') ([pscustomobject]@{ key = 'K9'; folder =
 Add-Csv (Join-Path $b 'send-queue.csv') ([pscustomobject]@{ key = 'K10'; folder = 'f10'; channel = 'whatsapp'; file = 'whatsapp.txt'; due = '2026-11-05T10:00:00'; note = '' })
 
 Set-LastRun -WorkspaceDir $ws -Now ([datetime]'2026-11-02T19:50:00')
-Set-LastRun -WorkspaceDir $ws -Now ([datetime]'2026-11-02T19:50:00') -Name last-portal-run
 $t = Get-MorningReport -WorkspaceDir $ws -Now $now
 Assert-True ($t -match 'Companies reached: 4\b') "companies reached counts distinct first-contact keys incl. portal ($t)"
 Assert-True ($t -match 'Emails sent: 3\b') 'emails sent counts sent rows only'
@@ -47,11 +46,6 @@ Assert-True ($t -match 'Responses: 1\b') 'only yesterday''s replies'
 Assert-True ($t -match 'Waiting to send: 3\b') 'backlog count'
 Assert-True ($t -match '9 Nov 2026') 'last due date'
 Assert-True ($t -notmatch 'did not run') 'ran, so no warning'
-Set-Content (Join-Path $ws 'last-portal-run') '2026-11-01T20:00:00'
-Assert-True ((Get-MorningReport -WorkspaceDir $ws -Now $now) -match 'portal runner did not run') 'a portal stamp before yesterday says the portal runner did not run'
-Remove-Item (Join-Path $ws 'last-portal-run')
-Assert-True ((Get-MorningReport -WorkspaceDir $ws -Now $now) -match 'portal runner did not run') 'a missing portal stamp says the portal runner did not run'
-Set-LastRun -WorkspaceDir $ws -Now ([datetime]'2026-11-02T19:50:00') -Name last-portal-run
 
 # AE4: the sender did not run
 $ws2 = New-TestLane

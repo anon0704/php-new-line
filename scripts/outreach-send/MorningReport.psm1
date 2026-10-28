@@ -11,7 +11,7 @@ $script:Culture = [Globalization.CultureInfo]::InvariantCulture
 function Get-LastRunPath([string]$WorkspaceDir, [string]$Name = 'last-run') { Join-Path $WorkspaceDir $Name }
 
 function Set-LastRun {
-    # Stamps the workspace so the report can tell a runner ran: 'last-run' by the sender, 'last-portal-run' by the portal runner.
+    # Stamps the workspace so the report can tell a runner ran: 'last-run' by the sender.
     param([Parameter(Mandatory)][string]$WorkspaceDir, [datetime]$Now = (Get-SgNow), [string]$Name = 'last-run')
     Set-Content -LiteralPath (Get-LastRunPath $WorkspaceDir $Name) -Value $Now.ToString('s') -Encoding utf8
 }
@@ -55,8 +55,6 @@ function Get-MorningReport {
     }
 
     $backlog = if ($waiting -and $last) { "Waiting to send: $waiting. The last is due $($last.ToString('d MMM yyyy', $script:Culture))." } elseif ($waiting) { "Waiting to send: $waiting, no due date yet." } else { 'Waiting to send: 0.' }
-    $portalStamp = Get-RunStamp $WorkspaceDir 'last-portal-run'
-    $portalLine = if (-not $portalStamp -or $portalStamp -lt $day) { "The portal runner did not run on ${dayName}. Check that the hourly portal task is registered." }
     (@(
         "Outreach report for ${dayName}"
         "Companies reached: $($reached.Count)"
@@ -66,7 +64,6 @@ function Get-MorningReport {
         "Portal applications submitted: $portal"
         "Responses: $replies"
         $backlog
-        $portalLine
     ) | Where-Object { $_ }) -join "`n"
 }
 
