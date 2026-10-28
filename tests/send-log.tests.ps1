@@ -114,6 +114,10 @@ Set-Content "$nl/lane.md" "# Lane`nnotify: Both   "
 Assert-Equal 'both' (Get-NotifyMode $nl) 'case and trailing spaces are ignored'
 Set-Content "$nl/lane.md" "# Lane`nnotify: sometimes"
 Assert-Equal 'daily' (Get-NotifyMode $nl) 'an unrecognised value is daily'
+Set-Content "$nl/lane.md" "# Lane`nnotify: per-send please"
+Assert-Equal 'per-send' (Get-NotifyMode $nl) 'only the first word counts'
+Set-Content "$nl/lane.md" "# Lane`nnotify: both # note"
+Assert-Equal 'both' (Get-NotifyMode $nl) 'a trailing comment is ignored'
 Set-Content "$nl/lane.md" "# Lane`nreply_owner: Test Owner`nlinkedin_notes_day: 3`nnotify: per-send"
 Assert-Equal 'per-send' (Get-NotifyMode $nl) 'the line works anywhere in the file'
 

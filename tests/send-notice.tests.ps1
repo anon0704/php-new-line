@@ -116,4 +116,17 @@ $uf = Join-Path $ul "prospects/$folder/email.txt"; Set-Content $uf "To: boss@exa
 Assert-Equal 'sent' (Invoke-Send $ul email $key $folder 'boss@example.com' $uf -Sender { }) 'an unset OWNER_MOBILE does not change the result'
 $env:OWNER_MOBILE = '91234567'
 
+
+# The default route uses a short gateway timeout; real sends keep 60 s
+Import-Module (Join-Path $PSScriptRoot '..\scripts\outreach-send\Send-WhatsApp.psm1') -Force
+Import-Module (Join-Path $PSScriptRoot '..\scripts\outreach-send\SendNotice.psm1') -Force
+$env:WAHA_URL = 'http://gateway.test'; $env:WAHA_SESSION = 's'; $env:WAHA_API_KEY = 'k'
+$global:gwTimeouts = @()
+function global:Invoke-RestMethod { param($Method, $Uri, $TimeoutSec, $Headers, $ContentType, $Body) $global:gwTimeouts += $TimeoutSec }
+$dw = New-TestLane; $dl = New-NoticeLane $dw 'lane-d' 'both'
+Send-SendNotice -LaneDir $dl -Channel email -Key $key -Result sent -Last @{ file = 'email.txt'; recipient = 'boss@example.com' }
+Assert-Equal 10 $global:gwTimeouts[0] 'the notice default route times out at 10 s'
+Invoke-Waha '/x' @{}
+Assert-Equal 60 $global:gwTimeouts[-1] 'a real send keeps the 60 s timeout'
+
 Complete-Test

@@ -25,7 +25,7 @@ function Send-SendNotice {
     param(
         [Parameter(Mandatory)][string]$LaneDir, [Parameter(Mandatory)][string]$Channel, [Parameter(Mandatory)][string]$Key,
         [Parameter(Mandatory)][string]$Result, [Parameter(Mandatory)]$Last,
-        [scriptblock]$Caller = { param($path, $body) Invoke-Waha $path $body }
+        [scriptblock]$Caller = { param($path, $body) Invoke-Waha $path $body -TimeoutSec 10 }
     )
     if (-not (Test-NoticeDue $Channel $Result $Last.file)) { return }
     $ws = Split-Path (Split-Path $LaneDir -Parent) -Parent

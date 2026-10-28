@@ -108,7 +108,7 @@ function Get-NotifyMode([string]$LaneDir) {
     # How a lane tells the owner about sends: per-send, daily, both or off. Missing or unrecognised is daily.
     $md = Join-Path $LaneDir 'lane.md'
     if (-not (Test-Path -LiteralPath $md)) { return 'daily' }
-    $m = Select-String -LiteralPath $md -Pattern '^\s*notify:\s*(\S.*)$' | Select-Object -First 1
+    $m = Select-String -LiteralPath $md -Pattern '^\s*notify:\s*(\S+)' | Select-Object -First 1
     $v = if ($m) { $m.Matches[0].Groups[1].Value.Trim().ToLower() }
     if ($v -in 'per-send', 'daily', 'both', 'off') { $v } else { 'daily' }
 }

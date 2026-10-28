@@ -12,9 +12,9 @@ function ConvertTo-ChatId([string]$Mobile) {
 }
 
 function Invoke-Waha {
-    param([Parameter(Mandatory)][string]$Path, [Parameter(Mandatory)][hashtable]$Body)
+    param([Parameter(Mandatory)][string]$Path, [Parameter(Mandatory)][hashtable]$Body, [int]$TimeoutSec = 60)
     $Body.session = Get-SendSetting WAHA_SESSION
-    Invoke-RestMethod -Method Post -Uri ((Get-SendSetting WAHA_URL).TrimEnd('/') + $Path) -TimeoutSec 60 `
+    Invoke-RestMethod -Method Post -Uri ((Get-SendSetting WAHA_URL).TrimEnd('/') + $Path) -TimeoutSec $TimeoutSec `
         -Headers @{ 'X-Api-Key' = (Get-SendSetting WAHA_API_KEY) } -ContentType 'application/json' -Body ($Body | ConvertTo-Json -Depth 4)
 }
 
