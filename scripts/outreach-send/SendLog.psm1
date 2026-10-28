@@ -102,6 +102,15 @@ function Get-ReplyOwner([string]$LaneDir) {
     if ($m) { $m.Matches[0].Groups[1].Value.Trim() } else { '' }
 }
 
+function Get-NotifyMode([string]$LaneDir) {
+    # How a lane tells the owner about sends: per-send, daily, both or off. Missing or unrecognised is daily.
+    $md = Join-Path $LaneDir 'lane.md'
+    if (-not (Test-Path -LiteralPath $md)) { return 'daily' }
+    $m = Select-String -LiteralPath $md -Pattern '^\s*notify:\s*(\S.*)$' | Select-Object -First 1
+    $v = if ($m) { $m.Matches[0].Groups[1].Value.Trim().ToLower() }
+    if ($v -in 'per-send', 'daily', 'both', 'off') { $v } else { 'daily' }
+}
+
 function Get-LinkedInMonthly {
     # The smallest linkedin_notes_per_month: across the workspace's lanes (one LinkedIn account), and this month's attempts.
     param([Parameter(Mandatory)][string]$WorkspaceDir)
@@ -236,4 +245,4 @@ function Invoke-Send {
     $result
 }
 
-Export-ModuleMember -Function Get-SendPart, Get-LastSend, Get-DailyCap, Get-SendSetting, Read-Outbox, Get-SgNow, Read-SendLog, Get-OpenSends, Get-SentToday, Get-LinkedInMonthly, Get-ReplyOwner, Test-Sendable, Start-Send, Complete-Send, Invoke-Send
+Export-ModuleMember -Function Get-SendPart, Get-LastSend, Get-DailyCap, Get-SendSetting, Read-Outbox, Get-SgNow, Read-SendLog, Get-OpenSends, Get-SentToday, Get-LinkedInMonthly, Get-ReplyOwner, Get-NotifyMode, Test-Sendable, Start-Send, Complete-Send, Invoke-Send
