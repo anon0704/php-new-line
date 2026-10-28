@@ -34,6 +34,13 @@ Assert-Equal '6591234567@c.us' $script:notices[0][1].chatId 'goes to OWNER_MOBIL
 Assert-True ($script:notices[0][1].text -match '^Sent: lane-a · EXAMPLE PTE\. LTD\. · email 1 to boss@example\.com · \d\d:\d\d · 1 of 27 today$') "the line has the agreed form ($($script:notices[0][1].text))"
 Assert-Equal 2 @(Read-SendLog $lane email).Count 'no extra send-log row'
 Assert-Equal 1 (Get-SentToday $ws) 'the cap count is unchanged by the notice'
+$gl = New-NoticeLane (New-TestLane) 'lane-g' 'both'
+Add-Content (Join-Path $gl 'lane.md') "`nnotify_to: 120363000000000000@g.us"
+$gout = Join-Path $gl "prospects/$folder/email.txt"
+Set-Content $gout "To: boss@example.com`nSubject: Hello`nBody"
+$script:notices = @()
+Assert-Equal 'sent' (Invoke-Send $gl email $key $folder 'boss@example.com' $gout -Sender { }) 'a notify_to lane still sends'
+Assert-Equal '120363000000000000@g.us' $script:notices[0][1].chatId 'notify_to: a group id goes to that group'
 
 # Email 2, failed and unknown
 $script:notices = @()

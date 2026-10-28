@@ -1,4 +1,4 @@
-# The per-send notice: one WhatsApp line to OWNER_MOBILE when a lane's notify switch is per-send or both.
+# The per-send notice: one WhatsApp line to the lane's notify_to chat (default OWNER_MOBILE) when a lane's notify switch is per-send or both.
 # It reports a result Complete-Send has already recorded, writes no send-log row and never counts toward the daily cap.
 
 Import-Module (Join-Path $PSScriptRoot 'SendLog.psm1')
@@ -21,6 +21,13 @@ function Test-NoticeDue([string]$Channel, [string]$Result, [string]$File) {
     $true
 }
 
+function Get-NoticeChat([string]$LaneDir) {
+    # The lane's notify_to: line (a WhatsApp group id or a mobile), else OWNER_MOBILE.
+    $m = Select-String -LiteralPath (Join-Path $LaneDir 'lane.md') -Pattern '^\s*notify_to:\s*(\S+)' -ErrorAction SilentlyContinue | Select-Object -First 1
+    $to = if ($m) { $m.Matches[0].Groups[1].Value } else { Get-SendSetting OWNER_MOBILE }
+    if ($to -match '^[\d-]+@g\.us$') { $to } else { ConvertTo-ChatId $to }
+}
+
 function Send-SendNotice {
     param(
         [Parameter(Mandatory)][string]$LaneDir, [Parameter(Mandatory)][string]$Channel, [Parameter(Mandatory)][string]$Key,
@@ -34,7 +41,7 @@ function Send-SendNotice {
     $label = switch ($Result) { 'sent' { 'Sent' } 'failed' { 'Failed' } default { 'Unknown' } }
     $line = "${label}: $(Split-Path $LaneDir -Leaf) · $prospect · $Channel $(Get-PackNumber $Last.file) to $($Last.recipient) · $((Get-SgNow).ToString('HH:mm'))"
     if ($Channel -in 'email', 'whatsapp') { $line += " · $(Get-SentToday $ws) of $(Get-DailyCap) today" }
-    & $Caller '/api/sendText' @{ chatId = (ConvertTo-ChatId (Get-SendSetting OWNER_MOBILE)); text = $line } | Out-Null
+    & $Caller '/api/sendText' @{ chatId = (Get-NoticeChat $LaneDir); text = $line } | Out-Null
 }
 
 Export-ModuleMember -Function Send-SendNotice
