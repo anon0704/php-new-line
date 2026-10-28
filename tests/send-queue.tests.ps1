@@ -621,4 +621,18 @@ Assert-Equal 'K9' $unap[0].key 'Get-UnapprovedItems returns the item itself'
 $pd3 = New-PdfPortal (New-TestLane)
 Assert-Equal 0 @(Get-UnapprovedItems -LaneDir $pd3.Lane -Items @($pd3.Item)).Count 'Get-UnapprovedItems returns nothing for an approved item'
 
+
+# Unit 3: a direct request is approved after one confirmation: list unapproved, Add-Approval, then queue
+$wsD3 = New-TestLane
+$d3 = New-QueueLane $wsD3 'a' 2
+Set-Content "$($d3.Lane)/prospects/p2/email.txt" "To: p2@example.com`nSubject: Hi`n`nEdited after approval"
+$un = @(Get-UnapprovedItems -LaneDir $d3.Lane -Items $d3.Items)
+Assert-Equal 1 $un.Count 'only the item changed since approval is listed for confirmation'
+Assert-Equal 'K2' $un[0].key 'the listed item is the changed one'
+Assert-Throws { Add-ToSendQueue $d3.Lane $d3.Items -Now $morning } 'it is not queued before the owner confirms'
+Import-Module (Join-Path $PSScriptRoot '..\scripts\chain\Chain.psm1') -DisableNameChecking
+Add-Approval -LaneDir $d3.Lane -ItemPath "$($d3.Lane)/prospects/p2/email.txt" -Decision approved
+Assert-Equal 0 @(Get-UnapprovedItems -LaneDir $d3.Lane -Items $d3.Items).Count 'after the owner confirms, nothing is left unapproved'
+Assert-Equal 2 (Add-ToSendQueue $d3.Lane $d3.Items -Now $morning) 'after approval both items queue'
+
 Complete-Test
