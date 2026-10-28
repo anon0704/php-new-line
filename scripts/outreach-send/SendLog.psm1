@@ -215,7 +215,7 @@ function Complete-Send {
     param(
         [Parameter(Mandatory)][string]$LaneDir, [Parameter(Mandatory)][string]$Channel,
         [Parameter(Mandatory)][string]$Key, [Parameter(Mandatory)][ValidateSet('sent', 'failed', 'unknown')][string]$Result,
-        [string]$Message = '', [string]$Actor = 'agent', [string]$File = '', [scriptblock]$NoticeCaller = $script:NoticeCaller
+        [string]$Message = '', [string]$Actor = 'agent', [string]$File = ''
     )
     # File: for a multi-message WhatsApp, which message this result is for.
     $last = Get-LastSend $LaneDir $Channel $Key $File
@@ -228,10 +228,10 @@ function Complete-Send {
     # The per-send notice (lane notify: per-send or both). It reports the result and never changes the send.
     if ((Get-NotifyMode $LaneDir) -in 'per-send', 'both') {
         try {
-            Import-Module (Join-Path $PSScriptRoot 'SendNotice.psm1')
-            $args2 = @{ LaneDir = $LaneDir; Channel = $Channel; Key = $Key; Result = $Result; Last = $last }
-            if ($NoticeCaller) { $args2.Caller = $NoticeCaller }
-            Send-SendNotice @args2
+            Import-Module (Join-Path $PSScriptRoot 'SendNotice.psm1')   # loaded here because SendNotice imports SendLog
+            $notice = @{ LaneDir = $LaneDir; Channel = $Channel; Key = $Key; Result = $Result; Last = $last }
+            if ($script:NoticeCaller) { $notice.Caller = $script:NoticeCaller }
+            Send-SendNotice @notice
         } catch { }
     }
 }
