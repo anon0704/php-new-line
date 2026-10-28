@@ -226,14 +226,14 @@ function Complete-Send {
         if ($row -and $row.status -in @('pack-ready', 'approved')) { Set-ProspectStatus -LaneDir $LaneDir -Key $Key -To 'sent' -Actor $Actor }
     }
     # The per-send notice (lane notify: per-send or both). It reports the result and never changes the send.
-    if ((Get-NotifyMode $LaneDir) -in 'per-send', 'both') {
-        try {
+    try {
+        if ((Get-NotifyMode $LaneDir) -in 'per-send', 'both') {
             Import-Module (Join-Path $PSScriptRoot 'SendNotice.psm1')   # loaded here because SendNotice imports SendLog
             $notice = @{ LaneDir = $LaneDir; Channel = $Channel; Key = $Key; Result = $Result; Last = $last }
             if ($script:NoticeCaller) { $notice.Caller = $script:NoticeCaller }
             Send-SendNotice @notice
-        } catch { }
-    }
+        }
+    } catch { }
 }
 
 function Invoke-Send {

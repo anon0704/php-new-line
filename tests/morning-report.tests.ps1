@@ -83,9 +83,9 @@ Assert-Equal $null (Get-MorningReport -WorkspaceDir $ws -Now $now) 'every lane l
 $ws3 = New-TestLane
 New-Item -ItemType Directory -Path (Join-Path $ws3 'lanes/a') | Out-Null
 Set-Content (Join-Path $ws3 'lanes/a/lane.md') "# Lane`nnotify: off"
-Assert-Equal $null (Get-MorningReport -WorkspaceDir $ws3 -Now $now) 'all lanes left out gives no report even when the sender did not run'
+Assert-True ((Get-MorningReport -WorkspaceDir $ws3 -Now $now) -match 'sender did not run') 'a sender that did not run is reported even when every lane is left out'
 $script:calls = @()
-$none = Send-MorningReport -WorkspaceDir $ws3 -Now $now -Caller { param($p, $b) $script:calls += , @($p, $b) }
+$none = Send-MorningReport -WorkspaceDir $ws -Now $now -Caller { param($p, $b) $script:calls += , @($p, $b) }
 Assert-Equal 0 $script:calls.Count 'no gateway call when there is no report'
 Assert-Equal $null $none 'Send-MorningReport returns nothing'
 $ws4 = New-TestLane
