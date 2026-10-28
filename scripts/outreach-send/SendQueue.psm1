@@ -108,6 +108,13 @@ function Test-Approved([string]$LaneDir, $Row, [hashtable]$Latest) {
     $true
 }
 
+function Get-UnapprovedItems {
+    # The items (key, folder, channel, file) that Test-Approved rejects as they now stand.
+    param([Parameter(Mandatory)][string]$LaneDir, [Parameter(Mandatory)][object[]]$Items)
+    $latest = Get-LatestApprovals $LaneDir
+    @($Items | Where-Object { -not (Test-Approved $LaneDir $_ $latest) })
+}
+
 function Add-ToSendQueue {
     # Queues items (key, folder, channel, file) for email or WhatsApp. Skips any already queued or sent on that channel.
     # Each gets a provisional due (a follow-up: follow_up_days ahead), then Update-SendPlan plans every unsent row.
@@ -243,13 +250,13 @@ function Switch-SendItems {
 }
 
 function Get-DuePortalItems {
-    # Portal rows the portal runner should submit now, across lanes. With an email or WhatsApp for the company (queued or logged)
+    # Approved portal rows (as they now stand) the portal runner should submit now, across lanes. With an email or WhatsApp for the company (queued or logged)
     # the application is due once one of them is logged sent; a portal-only company is due on the day the planner gave it.
     param([Parameter(Mandatory)][string]$WorkspaceDir, [datetime]$Now = (Get-SgNow))
     foreach ($lane in Get-ChildItem -LiteralPath (Join-Path $WorkspaceDir 'lanes') -Directory -ErrorAction SilentlyContinue) {
         $rows = @(Read-SendQueue $lane.FullName)
         foreach ($r in $rows) {
-            if ($r.channel -ne 'portal' -or (Test-InLog $lane.FullName $r)) { continue }
+            if ($r.channel -ne 'portal' -or (Test-InLog $lane.FullName $r) -or -not (Test-Approved $lane.FullName $r (Get-LatestApprovals $lane.FullName))) { continue }
             $due = if (Test-PortalOnly $lane.FullName $r.key $rows) { $r.due -and [datetime]$r.due -le $Now }
             else { [bool](@('email', 'whatsapp' | ForEach-Object { Read-SendLog $lane.FullName $_ } | Where-Object { $_.key -eq $r.key -and $_.result -eq 'sent' }).Count) }
             if ($due) { [pscustomobject]@{ LaneDir = $lane.FullName; key = $r.key; folder = $r.folder; channel = $r.channel; file = $r.file; due = $r.due } }
@@ -444,4 +451,4 @@ function Invoke-LaneDue($WorkspaceDir, $lane, [datetime]$Now, $EmailCaller, $Wha
     }
 }
 
-Export-ModuleMember -Function Read-SendQueue, Add-ToSendQueue, Invoke-DueSends, Update-SendPlan, Move-SendItem, Switch-SendItems, Get-DuePortalItems
+Export-ModuleMember -Function Get-UnapprovedItems, Read-SendQueue, Add-ToSendQueue, Invoke-DueSends, Update-SendPlan, Move-SendItem, Switch-SendItems, Get-DuePortalItems

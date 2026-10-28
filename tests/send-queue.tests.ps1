@@ -592,4 +592,33 @@ $at4 = New-AttachLane $wsAt4
 Remove-Item "$($at4.Dir)/image.png"
 Assert-Throws { Add-ToSendQueue $at4.Lane @($at4.Item) -Now $planNow } 'an email whose attachment is missing is refused'
 
+
+# Unit 2: a portal item is due only while approved; its approval covers the pack PDF
+function New-PdfPortal([string]$Ws) {
+    $l = New-PlanLane $Ws 'a' 1
+    $dir = "$($l.Lane)/prospects/K9"; New-Item -ItemType Directory -Path $dir -Force | Out-Null
+    [IO.File]::WriteAllBytes("$dir/pack.pdf", [byte[]](1, 2, 3))
+    Set-Content "$dir/portal-answers.md" "Attachment: pack.pdf`n`nCover letter text`n`n| Question | Answer |"
+    $item = [pscustomobject]@{ key = 'K9'; folder = 'K9'; channel = 'portal'; file = 'portal-answers.md' }
+    Approve-TestItems $l.Lane @($item)
+    Add-Company $l.Lane @{ key = 'K9'; name = 'EXAMPLE 9' }
+    foreach ($s in 'qualified', 'selected', 'pack-ready') { Set-ProspectStatus $l.Lane 'K9' $s -Actor engine }
+    @{ Lane = $l.Lane; Item = $item; Dir = $dir }
+}
+$wsPd = New-TestLane; $pd1 = New-PdfPortal $wsPd
+Add-ToSendQueue $pd1.Lane @($pd1.Item) -Now $planNow | Out-Null
+Assert-Equal 1 @(Get-DuePortalItems -WorkspaceDir $wsPd -Now $planNow.AddDays(5)).Count 'an approved portal item is due'
+[IO.File]::WriteAllBytes("$($pd1.Dir)/pack.pdf", [byte[]](7, 7))
+Assert-Equal 0 @(Get-DuePortalItems -WorkspaceDir $wsPd -Now $planNow.AddDays(5)).Count 'a portal item whose PDF was swapped after approval is not due'
+$wsPd2 = New-TestLane; $pd2 = New-PdfPortal $wsPd2
+Add-ToSendQueue $pd2.Lane @($pd2.Item) -Now $planNow | Out-Null
+Add-Content "$($pd2.Dir)/portal-answers.md" 'edited'
+Assert-Equal 0 @(Get-DuePortalItems -WorkspaceDir $wsPd2 -Now $planNow.AddDays(5)).Count 'a portal item whose text was edited after approval is not due'
+
+$unap = @(Get-UnapprovedItems -LaneDir $pd2.Lane -Items @($pd2.Item))
+Assert-Equal 1 $unap.Count 'Get-UnapprovedItems returns an item edited after approval'
+Assert-Equal 'K9' $unap[0].key 'Get-UnapprovedItems returns the item itself'
+$pd3 = New-PdfPortal (New-TestLane)
+Assert-Equal 0 @(Get-UnapprovedItems -LaneDir $pd3.Lane -Items @($pd3.Item)).Count 'Get-UnapprovedItems returns nothing for an approved item'
+
 Complete-Test
