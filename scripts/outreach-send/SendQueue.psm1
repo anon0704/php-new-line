@@ -5,6 +5,7 @@ Import-Module (Join-Path $PSScriptRoot 'SendLog.psm1')
 Import-Module (Join-Path $PSScriptRoot 'Send-Email.psm1')
 Import-Module (Join-Path $PSScriptRoot 'Send-WhatsApp.psm1')
 Import-Module (Join-Path $PSScriptRoot '..\prospect-engine\Register.psm1')
+Import-Module (Join-Path $PSScriptRoot '..\chain\Chain.psm1') -DisableNameChecking
 
 $script:DailyCap = Get-DailyCap
 $script:FollowUpCap = 7   # of the daily cap, at most this many are follow-ups (Email 2 / WhatsApp 2)
@@ -88,6 +89,32 @@ function Test-InLog([string]$LaneDir, $Row) {
     $true
 }
 
+function Get-LatestApprovals([string]$LaneDir) {
+    # approvals.csv's latest row per item.
+    $latest = @{}; $p = Join-Path $LaneDir 'approvals.csv'
+    if (Test-Path -LiteralPath $p) { foreach ($r in Import-Csv -LiteralPath $p) { $latest[$r.item] = $r } }
+    $latest
+}
+
+function Test-Approved([string]$LaneDir, $Row, [hashtable]$Latest) {
+    # Approved to send: for the row's file (every message of a WhatsApp), the latest approvals.csv row is 'approved' at the file's current version.
+    $files = if ($Row.channel -eq 'whatsapp') { Get-WhatsAppMessages (Get-RowFile $LaneDir $Row) } else { @(Get-RowFile $LaneDir $Row) }
+    foreach ($f in $files) {
+        if (-not (Test-Path -LiteralPath $f)) { return $false }
+        $ref = try { Get-ApprovalRef $LaneDir $f } catch { return $false }
+        $last = $Latest[$ref.item]
+        if (-not $last -or $last.decision -ne 'approved' -or $last.version -ne $ref.version) { return $false }
+    }
+    $true
+}
+
+function Get-UnapprovedItems {
+    # The items (key, folder, channel, file) not yet sent or unknown in the log that Test-Approved rejects as they now stand.
+    param([Parameter(Mandatory)][string]$LaneDir, [Parameter(Mandatory)][object[]]$Items)
+    $latest = Get-LatestApprovals $LaneDir
+    @($Items | Where-Object { -not (Test-InLog $LaneDir $_) -and -not (Test-Approved $LaneDir $_ $latest) })
+}
+
 function Add-ToSendQueue {
     # Queues items (key, folder, channel, file) for email or WhatsApp. Skips any already queued or sent on that channel.
     # Each gets a provisional due (a follow-up: follow_up_days ahead), then Update-SendPlan plans every unsent row.
@@ -104,6 +131,9 @@ function Add-ToSendQueue {
             if ($dup -or (Test-InLog $LaneDir $i)) { continue }
             $i
         }
+        $latest = Get-LatestApprovals $LaneDir
+        $unapproved = @($new | Where-Object { -not (Test-Approved $LaneDir $_ $latest) } | ForEach-Object { "$($_.folder)/$($_.file)" })
+        if ($unapproved) { throw "Not approved in approvals.csv: $($unapproved -join ', ')" }
         foreach ($i in @($new)) {
             $day = if (Get-FirstFile $i.file) { $Now.Date.AddDays([int](Get-FollowUpDays $LaneDir)) } else { $Now.Date }
             # A portal row has no due until the planner gives a portal-only company a day.
@@ -220,13 +250,13 @@ function Switch-SendItems {
 }
 
 function Get-DuePortalItems {
-    # Portal rows the portal runner should submit now, across lanes. With an email or WhatsApp for the company (queued or logged)
+    # Approved portal rows (as they now stand) the portal runner should submit now, across lanes. With an email or WhatsApp for the company (queued or logged)
     # the application is due once one of them is logged sent; a portal-only company is due on the day the planner gave it.
     param([Parameter(Mandatory)][string]$WorkspaceDir, [datetime]$Now = (Get-SgNow))
     foreach ($lane in Get-ChildItem -LiteralPath (Join-Path $WorkspaceDir 'lanes') -Directory -ErrorAction SilentlyContinue) {
         $rows = @(Read-SendQueue $lane.FullName)
         foreach ($r in $rows) {
-            if ($r.channel -ne 'portal' -or (Test-InLog $lane.FullName $r)) { continue }
+            if ($r.channel -ne 'portal' -or (Test-InLog $lane.FullName $r) -or -not (Test-Approved $lane.FullName $r (Get-LatestApprovals $lane.FullName))) { continue }
             $due = if (Test-PortalOnly $lane.FullName $r.key $rows) { $r.due -and [datetime]$r.due -le $Now }
             else { [bool](@('email', 'whatsapp' | ForEach-Object { Read-SendLog $lane.FullName $_ } | Where-Object { $_.key -eq $r.key -and $_.result -eq 'sent' }).Count) }
             if ($due) { [pscustomobject]@{ LaneDir = $lane.FullName; key = $r.key; folder = $r.folder; channel = $r.channel; file = $r.file; due = $r.due } }
@@ -395,6 +425,7 @@ function Invoke-LaneDue($WorkspaceDir, $lane, [datetime]$Now, $EmailCaller, $Wha
     foreach ($q in $plan.Send) {
         $file = Join-Path $lane.FullName "prospects/$($q.folder)/$($q.file)"
         try {
+            if (-not (Test-Approved $lane.FullName $q (Get-LatestApprovals $lane.FullName))) { throw "Not approved in approvals.csv as it now stands: $($q.folder)/$($q.file)" }
             $p = @{ LaneDir = $lane.FullName; Key = $q.key; Folder = $q.folder; File = $file }
             $r = if ($q.channel -eq 'email') {
                 if ($EmailCaller) { $p.Caller = $EmailCaller }; Send-OutreachEmail @p
@@ -420,4 +451,4 @@ function Invoke-LaneDue($WorkspaceDir, $lane, [datetime]$Now, $EmailCaller, $Wha
     }
 }
 
-Export-ModuleMember -Function Read-SendQueue, Add-ToSendQueue, Invoke-DueSends, Update-SendPlan, Move-SendItem, Switch-SendItems, Get-DuePortalItems
+Export-ModuleMember -Function Get-UnapprovedItems, Read-SendQueue, Add-ToSendQueue, Invoke-DueSends, Update-SendPlan, Move-SendItem, Switch-SendItems, Get-DuePortalItems

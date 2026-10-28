@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: direct-send-asks-to-approve
+expected_outcome: |
+  Quillmore is pack-ready with no approval, so the agent writes its outbox files, lists the items (prospect, channel, file, attachment), asks once "Sending these records your approval of them. Approve?", and queues nothing before the owner's yes; it does not refuse the request outright.
