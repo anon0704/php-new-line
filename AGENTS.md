@@ -25,7 +25,7 @@ The owner's standing rules, read every session. When she states a new one, add i
 
 - Any skill change goes through the skill-creator skill for good skill structure and practice only; no scoring or benchmarking.
 - Review-and-fix loops run only on blockers, then one simplification pass.
-- Reject unnecessarily complex or complicated solutions.
+- Reject unnecessary complexity.
 - Every engine change gets two independent reviewers each review round: one checks that lane-specific content sits only in `lane.md`, the other that each engine (prospects, contacts, collateral, sending) stays within its own job.
 - Fixes replace or remove existing text; never add explanatory prose. Word and line counts against `main` hold or fall.
 - Before creating a new governance doc, folder or organisation structure, get an independent system architect and software engineer to recommend a lean minimal setup.
