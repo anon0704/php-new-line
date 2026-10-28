@@ -88,6 +88,23 @@ function Test-InLog([string]$LaneDir, $Row) {
     $true
 }
 
+function Test-Approved([string]$LaneDir, $Row) {
+    # Approved to send: for the row's file (every message of a WhatsApp), the latest approvals.csv row is 'approved' and names the file as it is now.
+    $p = Join-Path $LaneDir 'approvals.csv'
+    $log = if (Test-Path -LiteralPath $p) { @(Import-Csv -LiteralPath $p) } else { @() }
+    $files = if ($Row.channel -eq 'whatsapp') { Get-WhatsAppMessages (Get-RowFile $LaneDir $Row) } else { @(Get-RowFile $LaneDir $Row) }
+    $laneFull = (Get-Item -LiteralPath $LaneDir).FullName.TrimEnd('\', '/') + [IO.Path]::DirectorySeparatorChar
+    foreach ($f in $files) {
+        if (-not (Test-Path -LiteralPath $f)) { return $false }
+        $file = Get-Item -LiteralPath $f
+        $item = $file.FullName.Substring($laneFull.Length).Replace([string][char]92, '/')
+        $last = $log | Where-Object { $_.item -eq $item } | Select-Object -Last 1
+        $version = "$($file.Name)@$((Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash.Substring(0, 12))"
+        if (-not $last -or $last.decision -ne 'approved' -or $last.version -ne $version) { return $false }
+    }
+    $true
+}
+
 function Add-ToSendQueue {
     # Queues items (key, folder, channel, file) for email or WhatsApp. Skips any already queued or sent on that channel.
     # Each gets a provisional due (a follow-up: follow_up_days ahead), then Update-SendPlan plans every unsent row.
@@ -104,6 +121,8 @@ function Add-ToSendQueue {
             if ($dup -or (Test-InLog $LaneDir $i)) { continue }
             $i
         }
+        $unapproved = @($new | Where-Object { -not (Test-Approved $LaneDir $_) } | ForEach-Object { "$($_.folder)/$($_.file)" })
+        if ($unapproved) { throw "Not approved in approvals.csv: $($unapproved -join ', ')" }
         foreach ($i in @($new)) {
             $day = if (Get-FirstFile $i.file) { $Now.Date.AddDays([int](Get-FollowUpDays $LaneDir)) } else { $Now.Date }
             # A portal row has no due until the planner gives a portal-only company a day.
