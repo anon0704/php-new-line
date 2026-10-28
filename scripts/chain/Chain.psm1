@@ -63,13 +63,31 @@ function Add-ChainTelemetry {
     }
 }
 
+function Get-ApprovalAttachments([string]$FilePath) {
+    # Files named on the leading Attachment: lines, resolved as SendLog.psm1 does (relative to the parent of the file's folder);
+    # portal-answers.md sits in the prospect folder, so its attachments are relative to that folder.
+    $base = if ((Split-Path $FilePath -Leaf) -eq 'portal-answers.md') { Split-Path $FilePath -Parent } else { Split-Path (Split-Path $FilePath -Parent) -Parent }
+    foreach ($line in Get-Content -LiteralPath $FilePath -Encoding utf8) {
+        if ($line -notmatch '^(To|Subject|Attachment):\s*(.*)$') { break }
+        if ($Matches[1] -eq 'Attachment' -and $Matches[2].Trim()) { Join-Path $base $Matches[2].Trim() }
+    }
+}
+
 function Get-ApprovalRef([string]$LaneDir, [string]$ItemPath) {
     # The item (lane-relative path) and version (name@hash) an approvals.csv row names for this file as it is now.
+    # The hash covers the file's bytes, then each attachment's bytes in header order; a missing attachment throws.
     $file = Get-Item -LiteralPath $ItemPath
     $laneFull = (Get-Item -LiteralPath $LaneDir).FullName.TrimEnd('\', '/') + [IO.Path]::DirectorySeparatorChar
     if (-not $file.FullName.StartsWith($laneFull, [StringComparison]::OrdinalIgnoreCase)) { throw "Item '$ItemPath' is not inside the lane folder." }
+    $bytes = [Collections.Generic.List[byte]]::new()
+    $bytes.AddRange([IO.File]::ReadAllBytes($file.FullName))
+    foreach ($a in @(Get-ApprovalAttachments $file.FullName)) {
+        if (-not (Test-Path -LiteralPath $a -PathType Leaf)) { throw "Attachment '$a' is missing." }
+        $bytes.AddRange([IO.File]::ReadAllBytes($a))
+    }
+    $hash = [BitConverter]::ToString([Security.Cryptography.SHA256]::HashData($bytes.ToArray())).Replace('-', '')
     @{ item = $file.FullName.Substring($laneFull.Length).Replace([string][char]92, '/')
-       version = "$($file.Name)@$((Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash.Substring(0, 12))" }
+       version = "$($file.Name)@$($hash.Substring(0, 12))" }
 }
 
 function Add-Approval {

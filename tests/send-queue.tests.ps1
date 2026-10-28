@@ -558,4 +558,38 @@ Set-Content (Join-Path $wsS 'send-stop') ''
 Invoke-DueSends $wsS -Now $planNow | Out-Null
 Assert-True (-not (Test-Path (Join-Path $wsS 'last-run'))) 'a stopped sender does not write last-run'
 
+
+# Unit 1: an approval covers the outbox file and the image named on its Attachment line
+function New-AttachLane([string]$Ws) {
+    $lane = Join-Path $Ws 'lanes/a'; $dir = "$lane/prospects/p1"
+    New-Item -ItemType Directory -Path "$dir/outbox" -Force | Out-Null
+    Set-Content "$lane/lane.md" "reply_owner: Test Owner"
+    Set-Content "$dir/contacts.md" '- Email: p1@example.com'
+    Set-Content "$dir/outbox/email.txt" "To: p1@example.com`nSubject: Hi`nAttachment: image.png`n`nBody"
+    [IO.File]::WriteAllBytes("$dir/image.png", [byte[]](1, 2, 3))
+    Add-Company $lane @{ key = 'K1'; name = 'EXAMPLE 1' }
+    foreach ($s in 'qualified', 'selected', 'pack-ready') { Set-ProspectStatus $lane 'K1' $s -Actor engine }
+    $item = [pscustomobject]@{ key = 'K1'; folder = 'p1'; channel = 'email'; file = 'outbox/email.txt' }
+    Approve-TestItems $lane @($item)
+    @{ Lane = $lane; Item = $item; Dir = $dir }
+}
+$wsAt = New-TestLane
+$at = New-AttachLane $wsAt
+Assert-Equal 1 (Add-ToSendQueue $at.Lane @($at.Item) -Now $planNow) 'an approved email with its attachment unchanged is queued'
+$wsAt2 = New-TestLane
+$at2 = New-AttachLane $wsAt2
+[IO.File]::WriteAllBytes("$($at2.Dir)/image.png", [byte[]](9, 9, 9))
+Assert-Throws { Add-ToSendQueue $at2.Lane @($at2.Item) -Now $planNow } 'an email whose attachment was swapped after approval is refused'
+$wsAt3 = New-TestLane
+$at3 = New-AttachLane $wsAt3
+Add-ToSendQueue $at3.Lane @($at3.Item) -Now $planNow | Out-Null
+[IO.File]::WriteAllBytes("$($at3.Dir)/image.png", [byte[]](9, 9, 9))
+$script:sent = 0
+Invoke-DueSends $wsAt3 -Now ([datetime]'2026-11-02T19:59:00') -EmailCaller { param($m) $script:sent++ } | Out-Null
+Assert-Equal 0 $script:sent 'a queued email whose attachment was swapped after approval is not sent'
+$wsAt4 = New-TestLane
+$at4 = New-AttachLane $wsAt4
+Remove-Item "$($at4.Dir)/image.png"
+Assert-Throws { Add-ToSendQueue $at4.Lane @($at4.Item) -Now $planNow } 'an email whose attachment is missing is refused'
+
 Complete-Test
