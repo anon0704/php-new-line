@@ -633,6 +633,12 @@ Assert-Throws { Add-ToSendQueue $d3.Lane $d3.Items -Now $morning } 'it is not qu
 Import-Module (Join-Path $PSScriptRoot '..\scripts\chain\Chain.psm1') -DisableNameChecking
 Add-Approval -LaneDir $d3.Lane -ItemPath "$($d3.Lane)/prospects/p2/email.txt" -Decision approved
 Assert-Equal 0 @(Get-UnapprovedItems -LaneDir $d3.Lane -Items $d3.Items).Count 'after the owner confirms, nothing is left unapproved'
+$wsU = New-TestLane
+$u = New-WaQueueLane $wsU 'wu' -One
+Remove-Item (Join-Path $u.Lane 'approvals.csv')
+Start-Send -LaneDir $u.Lane -Channel whatsapp -Key 'W1' -Folder 'w1' -Recipient '91234567' -File "$($u.Lane)/prospects/w1/outbox/whatsapp.txt" | Out-Null
+Complete-Send -LaneDir $u.Lane -Channel whatsapp -Key 'W1' -Result unknown | Out-Null
+Assert-Equal 0 @(Get-UnapprovedItems -LaneDir $u.Lane -Items @($u.Item)).Count 'a WhatsApp whose last send is unknown is not put to the owner for approval'
 Assert-Equal 2 (Add-ToSendQueue $d3.Lane $d3.Items -Now $morning) 'after approval both items queue'
 
 Complete-Test

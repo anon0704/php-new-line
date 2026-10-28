@@ -109,10 +109,10 @@ function Test-Approved([string]$LaneDir, $Row, [hashtable]$Latest) {
 }
 
 function Get-UnapprovedItems {
-    # The items (key, folder, channel, file) that Test-Approved rejects as they now stand.
+    # The items (key, folder, channel, file) not yet sent or unknown in the log that Test-Approved rejects as they now stand.
     param([Parameter(Mandatory)][string]$LaneDir, [Parameter(Mandatory)][object[]]$Items)
     $latest = Get-LatestApprovals $LaneDir
-    @($Items | Where-Object { -not (Test-Approved $LaneDir $_ $latest) })
+    @($Items | Where-Object { -not (Test-InLog $LaneDir $_) -and -not (Test-Approved $LaneDir $_ $latest) })
 }
 
 function Add-ToSendQueue {
