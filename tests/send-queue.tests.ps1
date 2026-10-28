@@ -493,7 +493,8 @@ function Add-TestLogRow([string]$Lane, [string]$Channel, [hashtable]$F) {
 }
 function New-PortalItem([string]$Lane, [string]$Key) {
     New-Item -ItemType Directory -Path "$Lane/prospects/$Key" -Force | Out-Null
-    Set-Content "$Lane/prospects/$Key/portal-answers.md" '| Question | Answer |'
+    [IO.File]::WriteAllBytes("$Lane/prospects/$Key/pack.pdf", [byte[]](1))
+    Set-Content "$Lane/prospects/$Key/portal-answers.md" "Attachment: pack.pdf`n`n| Question | Answer |"
     $item = [pscustomobject]@{ key = $Key; folder = $Key; channel = 'portal'; file = 'portal-answers.md' }
     Approve-TestItems $Lane @($item)
     $item
@@ -605,6 +606,9 @@ function New-PdfPortal([string]$Ws) {
     foreach ($s in 'qualified', 'selected', 'pack-ready') { Set-ProspectStatus $l.Lane 'K9' $s -Actor engine }
     @{ Lane = $l.Lane; Item = $item; Dir = $dir }
 }
+$pdN = New-PdfPortal (New-TestLane)
+Set-Content "$($pdN.Dir)/portal-answers.md" "Cover letter text`n`n| Question | Answer |"
+Assert-Throws { Add-Approval -LaneDir $pdN.Lane -ItemPath "$($pdN.Dir)/portal-answers.md" -Decision approved } 'a portal-answers.md with no Attachment line cannot be approved'
 $wsPd = New-TestLane; $pd1 = New-PdfPortal $wsPd
 Add-ToSendQueue $pd1.Lane @($pd1.Item) -Now $planNow | Out-Null
 Assert-Equal 1 @(Get-DuePortalItems -WorkspaceDir $wsPd -Now $planNow.AddDays(5)).Count 'an approved portal item is due'

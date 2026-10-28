@@ -81,7 +81,9 @@ function Get-ApprovalRef([string]$LaneDir, [string]$ItemPath) {
     if (-not $file.FullName.StartsWith($laneFull, [StringComparison]::OrdinalIgnoreCase)) { throw "Item '$ItemPath' is not inside the lane folder." }
     $bytes = [Collections.Generic.List[byte]]::new()
     $bytes.AddRange([IO.File]::ReadAllBytes($file.FullName))
-    foreach ($a in @(Get-ApprovalAttachments $file.FullName)) {
+    $attachments = @(Get-ApprovalAttachments $file.FullName)
+    if ($file.Name -eq 'portal-answers.md' -and -not $attachments.Count) { throw "'$ItemPath' names no Attachment: PDF." }
+    foreach ($a in $attachments) {
         if (-not (Test-Path -LiteralPath $a -PathType Leaf)) { throw "Attachment '$a' is missing." }
         $bytes.AddRange([IO.File]::ReadAllBytes($a))
     }
