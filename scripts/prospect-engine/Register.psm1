@@ -113,7 +113,7 @@ function Test-StatusMove {
     if (-not $From) { return $To -in @('found', 'not-qualified') }
     if ($From -eq 'closed') { return $false }
     if ($To -eq 'closed') { return $true }
-    if ($To -eq 'not-qualified') { return $From -in @('found', 'qualified') }
+    if ($To -eq 'not-qualified') { return $From -in @('found', 'qualified', 'selected') }
     if ($From -eq 'not-qualified') { return $To -eq 'qualified' }
     # Two returns the plan allows: a skipped pick, and a rejected pack.
     if ($From -in @('selected', 'contacts-found') -and $To -eq 'qualified') { return $true }

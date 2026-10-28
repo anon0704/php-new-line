@@ -12,7 +12,8 @@ Assert-Throws { Set-ProspectStatus $lane 'UEN:T00TEST1A' 'found' -Actor engine }
 Set-ProspectStatus $lane 'UEN:T00TEST1A' 'qualified' -Actor runner -Reason 'skipped'
 Assert-Equal 'yes' (Read-Register $lane)[0].skipped 'a skipped pick is marked'
 
-Set-ProspectStatus $lane 'UEN:T00TEST1A' 'not-qualified' -Actor engine -Reason 'no phone'
+Set-ProspectStatus $lane 'UEN:T00TEST1A' 'selected' -Actor engine
+Set-ProspectStatus $lane 'UEN:T00TEST1A' 'not-qualified' -Actor agent -Reason 'no phone'
 Assert-Equal 'no phone' (Read-Register $lane)[0].reasons 'failure reason stored'
 Set-ProspectStatus $lane 'UEN:T00TEST1A' 'qualified' -Actor engine
 Assert-Equal '' (Read-Register $lane)[0].reasons 'reasons cleared on return to qualified'
@@ -21,7 +22,7 @@ foreach ($s in 'selected', 'pack-ready', 'approved', 'sent') { Set-ProspectStatu
 Set-ProspectStatus $lane 'UEN:T00TEST1A' 'meeting-booked' -Actor agent
 $log = Get-StatusLog $lane
 Assert-True ([bool]($log | Where-Object { $_.to -eq 'replied' -and $_.positive -eq 'yes' })) 'jump to meeting-booked logs a positive reply'
-Assert-Equal 12 @($log).Count 'every change is logged'
+Assert-Equal 13 @($log).Count 'every change is logged'
 
 Set-ProspectStatus $lane 'UEN:T00TEST1A' 'closed' -Actor agent
 Assert-Throws { Set-ProspectStatus $lane 'UEN:T00TEST1A' 'qualified' -Actor engine } 'closed is final'

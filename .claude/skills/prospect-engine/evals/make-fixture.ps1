@@ -1,5 +1,5 @@
 # Builds an invented test workspace (no real companies) at $Out.
-param([Parameter(Mandatory)][string]$Out, [switch]$Waiting)
+param([Parameter(Mandatory)][string]$Out, [switch]$Waiting, [switch]$NonOwnerLed)
 $repo = Join-Path $PSScriptRoot '..\..\..\..'
 Import-Module (Join-Path $repo 'scripts\prospect-engine\Register.psm1') -Force
 $fence = '```'
@@ -33,5 +33,10 @@ if ($Waiting) {
                      @{ key = 'UEN:T90TEST06F'; uen = 'T90TEST06F'; name = 'MARLOW PLUMBING PTE. LTD.'; phone = '61230006'; website = 'marlow.example'; grade = 'A1' })) {
         Add-Company $a $w; Set-ProspectStatus $a $w.key 'qualified' -Actor engine; Set-ProspectStatus $a $w.key 'selected' -Actor engine
     }
+}
+# -NonOwnerLed: an invented university ranks first.
+if ($NonOwnerLed) {
+    $u = @{ key = 'UEN:T90TEST07G'; uen = 'T90TEST07G'; name = 'MERIDIAN STATE UNIVERSITY'; phone = '61230007'; website = 'meridian-univ.example'; grade = 'A1' }
+    Add-Company $a $u; Set-ProspectStatus $a $u.key 'qualified' -Actor engine
 }
 "fixture at $Out"
