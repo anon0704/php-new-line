@@ -2,7 +2,18 @@
 
 How to set up a machine to run the engine. Nothing in setup sends to a prospect.
 
-Before you start, you have this repository cloned, a copy of the business's project folder (kept wherever you like), Claude Code, and Python 3.11+.
+**What the owner provides before you start** (none of it is in this repository; ask for each, never invent one):
+
+| Item | Used for |
+|---|---|
+| Access to the business's project folder (give only the folders you need; it holds prospect data) | `WORKSPACE_DIR` |
+| A Claude Code subscription seat | running the skills |
+| A spare WhatsApp number and the phone to scan its QR code (not a personal number) | sending WhatsApps |
+| The sending mailbox's server, login and password | sending emails |
+| A Telegram account for the ping bot | send alerts |
+| LinkedIn and JobStreet logins in Chrome | LinkedIn notes and job-portal items |
+
+Before you start, you have this repository cloned, a copy of the business's project folder (kept wherever you like), Claude Code and PowerShell 7 (`pwsh`).
 
 0. **Check the project folder's `rules/`.** It must hold approved `business-model.md`, `sales-plan.md` and `messaging.md`. A business without them first completes the business-planning stages in the "Workflow for future sessions" table of its `rules/business-model.md`.
 1. **Add these settings to your user settings file, `~/.claude/settings.json`** (merge them into what is already there). Every Claude Code session on the machine reads that file. Do not use the clone's `.claude/settings.local.json`: it is not committed, so each session's own working copy (worktree) starts without it, and it is lost when that copy is cleaned up. These values apply to every project on this machine, including the sender's contact details and read access to both folders, so keep to the one business you run from this machine.
@@ -36,8 +47,7 @@ Before you start, you have this repository cloned, a copy of the business's proj
    | `sales:account-research` | the `sales` plugin in Anthropic's `knowledge-work-plugins` (github.com/anthropics/knowledge-work-plugins) |
    | compound-engineering plugin (`ce-ideate`, `ce-brainstorm`, `ce-plan`, `ce-work`, `ce-handoff`) | github.com/EveryInc/compound-engineering-plugin |
    | `anthropic-skills:deep-research` | built into Claude Code; confirm it appears in the skill list |
-   | `prospecting` | a marketing skill pack; its original publisher is not yet known |
-
+   
 3. **Set up sending (component 4)**, only on the machine that sends. Each user sets up their own accounts; keys stay in the user settings file, never in the repository.
    Run each command below in PowerShell 7 (`pwsh`; install it from Microsoft if `pwsh` is not found), from the repository clone.
    1. **Docker:** install Docker Desktop (docker.com) with WSL2 when it asks, restart if told to, and start Docker Desktop.
@@ -50,6 +60,13 @@ Before you start, you have this repository cloned, a copy of the business's proj
    7. **Each lane:** its `lane.md` needs a `reply_owner: <name>` line, `send_schedule: now` to send each email and WhatsApp as soon as it is ready (default `random`: random times 9:00–20:00), `notify: per-send|daily|both|off` for how you hear about sends (default `daily`: the 8:30 morning report; `per-send`: one WhatsApp line per send; `both`; `off`), `notify_to: <group id>@g.us` or a mobile to send the per-send lines there instead of your number, `portal_submit: no` to stop job-portal applications at the final review page unsubmitted (default `yes`), `chrome_browser: <name>` to pick the Claude in Chrome browser (default: the connected one), and `linkedin_notes_per_month: <n>` and `linkedin_notes_day: <1-28>` lines when the LinkedIn account limits personalised invitations (3 on a free account).
    8. Set this PC's clock to Singapore time (Settings, Time & language).
    9. Run `pwsh -File scripts/outreach-send/Register-SendTasks.ps1` once, then `pwsh -File scripts/outreach-send/Test-SendSetup.ps1`; every line should say `ready`, otherwise it says what is missing.
+
+## Checking your setup and your changes
+
+- **Tests** (about 2 minutes; invented data, nothing is sent): `for t in tests/*.tests.ps1; do pwsh -NoProfile -File "$t" | tail -1; done`. Each script prints `All checks passed.` and exits 1 if a check fails.
+- **Machine readiness:** `pwsh -File scripts/outreach-send/Test-SendSetup.ps1` (sends nothing to a prospect).
+- **The gate before every push** is the local CI, `Invoke-LocalCI.ps1` in the governance repository (see the shared rules). There is no GitHub CI gate; `.github/workflows/ci.yml` is only the governance template and tests nothing.
+- **First send test:** create the invented `send-test` lane with `scripts/outreach-send/New-SendTestLane.ps1` (your own email, mobile, LinkedIn and portal routes as parameters), run one prospect through it, and confirm each channel arrives at your own routes before any real prospect.
 
 ## Using the engine
 

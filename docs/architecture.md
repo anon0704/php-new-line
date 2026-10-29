@@ -34,6 +34,28 @@ lane's lead source ──> [3] collect & rank prospects ──> prospect folder 
 
 Build state, order and acceptance are in [plans/engine-implementation-plan.md](plans/engine-implementation-plan.md), not here.
 
+## Scripts at a glance
+
+Run by skills and scheduled tasks; each takes a lane or workspace path, never a hard-coded folder. Tests are in `tests/`, one script per module.
+
+| Script | Does |
+|---|---|
+| `prospect-engine/Invoke-Refresh.ps1`, `sources/*.psm1` (`DataGovSg`, `Contractors`, `MyCareersFuture`) | Collect a lane's leads: data.gov.sg datasets, BCA contractors, MyCareersFuture job ads |
+| `prospect-engine/Acra.psm1` | Checks a company against the ACRA entities dataset |
+| `prospect-engine/LaneSettings.psm1` | Reads the `prospect-collection` block of a lane's `lane.md`; a lane without owner approval does not run |
+| `prospect-engine/Register.psm1` | The only writer of a lane's prospect register and status log |
+| `prospect-engine/Select-Prospects.ps1`, `Show-ControlLog.ps1` | Pick the day's prospects; write the lane's control log and meeting projection |
+| `chain/Chain.psm1` | The only writer of `approvals.csv`, `rotation-log.csv` and `chain-telemetry.csv` |
+| `outreach-send/SendLog.psm1`, `SendQueue.psm1` | The only writer of the send logs; the daily queue within the legal cap |
+| `outreach-send/Send-Email.psm1`, `Send-WhatsApp.psm1` | Send one outbox email or WhatsApp exactly as written (WhatsApp through the user's own WAHA gateway) |
+| `outreach-send/SendNotice.psm1` | One WhatsApp line per send to the lane's `notify_to` chat |
+| `outreach-send/MorningReport.psm1`, `Send-MorningReport.ps1` | The owner's 8:30 WhatsApp of yesterday's outreach |
+| `outreach-send/TimeoutPings.psm1`, `Send-TimeoutPings.ps1` | Hourly Telegram ping while any send's result is unknown |
+| `outreach-send/Invoke-DueSends.ps1` | Scheduled every 10 minutes: sends what is due |
+| `outreach-send/Start-PortalRun.ps1` | Headless portal run; not registered, portal runs happen on request in an app session |
+| `outreach-send/Set-SendSettings.ps1`, `Register-SendTasks.ps1`, `Test-SendSetup.ps1` | Setup: save sending settings, register the three scheduled tasks, check readiness |
+| `outreach-send/New-SendTestLane.ps1` | Builds the invented `send-test` lane for an end-to-end test to the owner's own routes |
+
 ## Where the rules come from
 
 Skills read the business rules at run time from the workspace's `rules/` documents, and each lane's settings from its `lane.md`, found through `WORKSPACE_DIR` (see [data-boundary.md](data-boundary.md)). Changing what the engine says or does for a lane means editing those documents, not the skills or scripts.

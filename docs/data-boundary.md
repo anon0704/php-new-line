@@ -17,4 +17,4 @@ The business workspace is one project folder per business, which can be any fold
 
 - Prospect, contact or other personal data (PDPA). The prospect engine's ACRA cache sits on the local machine (`%LOCALAPPDATA%/prospect-engine/`), outside git and the workspace. Test fixtures are invented. Scripts take the lane or prospect folder as a path argument, resolved from `WORKSPACE_DIR`; output is written to the workspace.
 - Contracts, fees, payment or bank details.
-- API keys, passwords, tokens; use a local `.env` (ignored) based on `config/example.env` once scripts need it.
+- API keys, passwords, tokens; they stay in the user settings file (`~/.claude/settings.json`), never in the repository.
