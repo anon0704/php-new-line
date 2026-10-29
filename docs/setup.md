@@ -65,7 +65,7 @@ Before you start, you have this repository cloned, a copy of the business's proj
 
 - **Tests** (about 2 minutes; invented data, nothing is sent): `for t in tests/*.tests.ps1; do pwsh -NoProfile -File "$t" | tail -1; done`. Each script prints `All checks passed.` and exits 1 if a check fails.
 - **Machine readiness:** `pwsh -File scripts/outreach-send/Test-SendSetup.ps1` (sends nothing to a prospect).
-- **The gate before every push** is the local CI, `Invoke-LocalCI.ps1` in the governance repository (see the shared rules). There is no GitHub CI gate; `.github/workflows/ci.yml` is only the governance template and tests nothing.
+- **The gate before every push** is the local CI, `Invoke-LocalCI.ps1` in the governance repository (see the shared rules). There is no GitHub CI gate; `.github/workflows/ci.yml` is the governance template; its tests job is a placeholder.
 - **First send test:** create the invented `send-test` lane with `scripts/outreach-send/New-SendTestLane.ps1` (your own email, mobile, LinkedIn and portal routes as parameters), run one prospect through it, and confirm each channel arrives at your own routes before any real prospect.
 
 ## Using the engine

@@ -44,7 +44,8 @@ Run by skills and scheduled tasks; each takes a lane or workspace path, never a 
 | `prospect-engine/Acra.psm1` | Checks a company against the ACRA entities dataset |
 | `prospect-engine/LaneSettings.psm1` | Reads the `prospect-collection` block of a lane's `lane.md`; a lane without owner approval does not run |
 | `prospect-engine/Register.psm1` | The only writer of a lane's prospect register and status log |
-| `prospect-engine/Select-Prospects.ps1`, `Show-ControlLog.ps1` | Pick the day's prospects; write the lane's control log and meeting projection |
+| `prospect-engine/Select-Prospects.ps1` | Picks the day's prospects |
+| `prospect-engine/Show-ControlLog.ps1` | Writes the lane's control log and meeting projection |
 | `chain/Chain.psm1` | The only writer of `approvals.csv`, `rotation-log.csv` and `chain-telemetry.csv` |
 | `outreach-send/SendLog.psm1`, `SendQueue.psm1` | The only writer of the send logs; the daily queue within the legal cap |
 | `outreach-send/Send-Email.psm1`, `Send-WhatsApp.psm1` | Send one outbox email or WhatsApp exactly as written (WhatsApp through the user's own WAHA gateway) |

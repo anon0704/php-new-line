@@ -31,7 +31,7 @@ Reports `ready` per channel and lane. "scheduled tasks not registered" means `Re
 ## Drive a script against real lane data safely
 `Show-ControlLog.ps1` writes into the lane folder, so run it on a copy:
 ```bash
-T="$TEMP/audit/lane"; mkdir -p "$T"; cp "$WORKSPACE_DIR/lanes/job-portals/"{lane.md,prospects.csv,prospect-log.csv} "$T/"
+T="$TEMP/audit/lane"; mkdir -p "$T"; cp "$WORKSPACE_DIR/lanes/<lane>/"{lane.md,prospects.csv,prospect-log.csv} "$T/"
 pwsh -NoProfile -File scripts/prospect-engine/Show-ControlLog.ps1 -LaneDir "$(cygpath -w "$T")" -Deadline 2026-12-31
 ```
 
