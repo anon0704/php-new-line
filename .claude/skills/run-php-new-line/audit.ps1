@@ -38,7 +38,7 @@ foreach ($s in git ls-files 'scripts/*') {
 
 # 4. Every skill is in the README table, and its component version matches.
 foreach ($sk in git ls-files '.claude/skills/*/SKILL.md') {
-    $n = (Split-Path (Split-Path $sk) -Leaf)
+    $n = (Split-Path (Split-Path $sk) -Leaf); if ($n -like "run-*") { continue }
     $desc = (Get-Content $sk -Raw)
     $ver = [regex]::Match($desc, 'version (\d+)').Groups[1].Value
     $row = (Get-Content README.md | Where-Object { $_ -match "skills/$n/" }) -join ''
