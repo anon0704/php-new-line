@@ -6,11 +6,11 @@ $fence = '```'
 $a = Join-Path $Out 'lanes\bca-test'; $b = Join-Path $Out 'lanes\jp-test'
 New-Item -ItemType Directory -Force (Join-Path $a 'reports'), (Join-Path $b 'reports'), (Join-Path $Out 'rules') | Out-Null
 Set-Content (Join-Path $a 'lane.md') -Encoding utf8 -Value @('# bca-test (invented test lane)', '', '## Prospect collection', '',
-    "${fence}prospect-collection", 'collector: contractors', 'sources: bca=d_test', 'refresh_days: 30', 'require: phone, website',
+    "${fence}prospect-collection", 'collector: contractors', 'sources: bca=d_test', 'refresh_days: 30', 'require: phone, website', 'exclude: not owner-led, education, government, charity, listed, multinational',
     'points: datasets, grade', 'grade_order: A1, B1, C1', 'daily_target: 3', 'meeting_target: 4', 'sent_to_held_rate: 0.02',
     'deadline: 2027-01-06', 'approved: 2026-10-23 test owner', $fence)
 Set-Content (Join-Path $b 'lane.md') -Encoding utf8 -Value @('# jp-test (invented test lane)', '', '## Prospect collection', '',
-    "${fence}prospect-collection", 'collector: mycareersfuture', 'sources: mcf=api', 'refresh_days: 1', 'require: website',
+    "${fence}prospect-collection", 'collector: mycareersfuture', 'sources: mcf=api', 'refresh_days: 1', 'require: website', 'exclude: not owner-led, education, government, charity, listed, multinational',
     'daily_target: 5', 'meeting_target: 4', $fence)
 Set-Content (Join-Path $a 'approvals.csv') -Value 'date,company,item,decision,by'
 $co = @(
