@@ -68,4 +68,27 @@ Assert-Equal $text $script:calls[0][1].text 'the message is the report'
 Assert-Equal 0 @(Compare-Object $before $after).Count 'no send-log or other file written'
 Assert-Equal 0 (Get-SentToday $ws) 'does not count toward the cap'
 
+# The notify switch (R4): per-send and off lanes are left out; both stays in
+Set-Content (Join-Path $a 'lane.md') "# Lane`nnotify: per-send"
+Set-Content (Join-Path $b 'lane.md') "# Lane`nnotify: both"
+$t3 = Get-MorningReport -WorkspaceDir $ws -Now $now
+Assert-True ($t3 -match 'Emails sent: 0\b') 'a per-send lane''s emails are absent'
+Assert-True ($t3 -match 'WhatsApps sent: 2\b') 'a both lane''s whatsapps are present'
+Assert-True ($t3 -match 'Portal applications submitted: 1\b') 'a both lane''s portal is present'
+Assert-True ($t3 -match 'Responses: 0\b') 'a per-send lane''s replies are absent'
+Assert-True ($t3 -match 'Waiting to send: 1\b') 'a per-send lane''s backlog is absent'
+Set-Content (Join-Path $a 'lane.md') "# Lane`nnotify: off"
+Set-Content (Join-Path $b 'lane.md') "# Lane`nnotify: per-send"
+Assert-Equal $null (Get-MorningReport -WorkspaceDir $ws -Now $now) 'every lane left out gives no report'
+$ws3 = New-TestLane
+New-Item -ItemType Directory -Path (Join-Path $ws3 'lanes/a') | Out-Null
+Set-Content (Join-Path $ws3 'lanes/a/lane.md') "# Lane`nnotify: off"
+Assert-True ((Get-MorningReport -WorkspaceDir $ws3 -Now $now) -match 'sender did not run') 'a sender that did not run is reported even when every lane is left out'
+$script:calls = @()
+$none = Send-MorningReport -WorkspaceDir $ws -Now $now -Caller { param($p, $b) $script:calls += , @($p, $b) }
+Assert-Equal 0 $script:calls.Count 'no gateway call when there is no report'
+Assert-Equal $null $none 'Send-MorningReport returns nothing'
+$ws4 = New-TestLane
+Assert-True ((Get-MorningReport -WorkspaceDir $ws4 -Now $now) -match 'did not run') 'a workspace with no lanes keeps today''s output'
+
 Complete-Test
