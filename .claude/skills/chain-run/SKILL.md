@@ -27,7 +27,7 @@ Work in the lane folder, `<WORKSPACE_DIR>/lanes/<lane>/`, resolving every worksp
 ## Setup (once per run)
 
 1. Check this session runs in the engine repository and `WORKSPACE_DIR` is set. If not, stop and say to reopen Claude Code in the repo clone.
-2. Read `AGENTS.md`, the lane's `lane.md`, and the `rules/messaging.md` sections `AGENTS.md` lists. Note the rotation table's row count from `lane.md`.
+2. Read `AGENTS.md`, the lane's `lane.md`, and the `rules/messaging.md` sections `AGENTS.md` lists. Note the rotation table's row count from `lane.md`; with none, skip "Assign rotation rows".
 3. Check the sender settings are present (`SENDER_NAME`, `SENDER_TITLE`, `SENDER_EMAIL`, `SENDER_MOBILE`, `BRAND_DIR`). Check presence only; never print a value. Stop and name any missing one.
 4. Load the modules:
 
@@ -41,7 +41,7 @@ Import-Module ./scripts/chain/Chain.psm1, ./scripts/prospect-engine/Register.psm
 
 ### 1. Get the batch
 
-`Get-ChainBatch -LaneDir <lane>` returns the part-way prospects (each with its folder and `NextStage`) and `NewPicksNeeded`. If it is above 0, follow prospect-engine's "Pick today's prospects" for that many, then run `Get-ChainBatch` again.
+`Get-ChainBatch -LaneDir <lane>` returns the part-way prospects (each with its folder and `NextStage`) and `NewPicksNeeded`. If it is above 0, follow prospect-engine's "Pick today's prospects" for that many, then run `Get-ChainBatch` again. If the owner named a number, pick that many with `-Count`, then run `Get-ChainBatch -Keys <picked keys>`; the rest of the run uses that batch only.
 
 ### 2. Assign rotation rows
 
@@ -52,13 +52,13 @@ For each prospect in the batch, one at a time, `Get-RotationRow -LaneDir <lane> 
 For each prospect, from its `NextStage`:
 
 1. `contact-discovery` (status `selected`). When it returns with `contacts.md` written, `Set-ProspectStatus <lane> <key> contacts-found -Actor agent`.
-2. `collateral-prep` (status `contacts-found`). When it returns, check the prospect's status is `pack-ready`; if not, the stage failed.
+2. `collateral-prep` (status `contacts-found`). When it returns with the pack check passed, `Set-ProspectStatus <lane> <key> pack-ready -Actor agent`; if the check failed, the stage failed.
 
 Prospects may run in parallel, one subagent each. After each subagent returns, `Add-ChainTelemetry` for that stage and prospect from what it reports (minutes, tokens, sub-skills that ran, result). A stage that fails: record the result, leave the status, report the prospect in the summary.
 
 ### 4. Build the review batch
 
-Dispatch outreach-send (`model: sonnet`, `effort: medium`, told to follow its skill in full, that this is a chain run, and the context block) for the job "build review batch" on every prospect at `pack-ready`. It writes the outbox files, saves the email drafts, writes `portal-answers.md` and returns the items.
+Dispatch outreach-send (`model: sonnet`, `effort: medium`, told to follow its skill in full, that this is a chain run, and the context block) for the job "build review batch" on every prospect in the batch at `pack-ready`. It writes the outbox files, saves the email drafts, writes `portal-answers.md` and returns the items.
 
 Then write one summary: for each item, the prospect, channel, file, version and route label as returned. Say where the drafts are. Ask: "Say yes, or yes except <items>." **Stop and wait.** This is the only stop.
 
