@@ -12,8 +12,7 @@
 param(
     [Parameter(Mandatory)][string]$LaneDir,
     [switch]$Confirm,
-    [int]$Count = 0, [string[]]$Keys = @(), # Count overrides the daily target; Keys hand-picks qualified companies.
-    [string[]]$Skip = @(),
+    [int]$Count = 0, [string[]]$Keys = @(), [string[]]$Skip = @(), # Count overrides the daily target; Keys hand-picks qualified companies.
     [string[]]$NoWebsiteKeys = @()
 )
 $ErrorActionPreference = 'Stop'
