@@ -26,14 +26,14 @@ function Get-ProspectFolder($LaneDir, $Row) {
 }
 
 function Get-ChainBatch {
-    param([Parameter(Mandatory)][string]$LaneDir)
-    $part = @(Read-Register $LaneDir | Where-Object { $script:NextStage.Contains($_.status) } | ForEach-Object {
+    param([Parameter(Mandatory)][string]$LaneDir, [string[]]$Keys = @())
+    $part = @(Read-Register $LaneDir | Where-Object { $script:NextStage.Contains($_.status) -and (-not $Keys -or $_.key -in $Keys) } | ForEach-Object {
             [pscustomobject]@{ key = $_.key; folder = (Get-ProspectFolder $LaneDir $_); status = $_.status; NextStage = $script:NextStage[$_.status] }
         })
     $missing = @($part | Where-Object { -not $_.folder } | ForEach-Object key)
     if ($missing) { throw "No prospect folder for: $($missing -join ', '). Create the folder(s) before running the chain." }
     $target = (Read-LaneSettings (Join-Path $LaneDir 'lane.md')).daily_target
-    [pscustomobject]@{ Prospects = $part; NewPicksNeeded = [Math]::Max(0, $target - $part.Count) }
+    [pscustomobject]@{ Prospects = $part; NewPicksNeeded = if ($Keys) { 0 } else { [Math]::Max(0, $target - $part.Count) } }
 }
 
 function Get-RotationRow {
