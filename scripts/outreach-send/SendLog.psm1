@@ -85,16 +85,31 @@ function Get-OpenSends {
 }
 
 function Get-SentToday {
-    # Email and WhatsApp attempts today across every lane in the workspace (R5). Each send has one attempting row.
+    # Email and WhatsApp items attempted today across every lane in the workspace (R5); a retried item counts once.
     param([Parameter(Mandatory)][string]$WorkspaceDir)
     $today = (Get-SgNow).ToString('yyyy-MM-dd')
     $n = 0
     foreach ($lane in Get-ChildItem -LiteralPath (Join-Path $WorkspaceDir 'lanes') -Directory -ErrorAction SilentlyContinue) {
         foreach ($ch in $script:Capped) {
-            $n += @(Read-SendLog $lane.FullName $ch | Where-Object { $_.result -eq 'attempting' -and $_.time.StartsWith($today) }).Count
+            $n += @(Read-SendLog $lane.FullName $ch | Where-Object { $_.result -eq 'attempting' -and $_.time.StartsWith($today) } | Group-Object key, file).Count
         }
     }
     $n
+}
+
+function Test-AttemptedToday([string]$LaneDir, [string]$Channel, [string]$Key, [string]$File) {
+    $part = Get-SendPart $Channel $File; $today = (Get-SgNow).ToString('yyyy-MM-dd')
+    [bool](Read-SendLog $LaneDir $Channel | Where-Object { $_.result -eq 'attempting' -and $_.key -eq $Key -and $_.time.StartsWith($today) -and (Get-SendPart $Channel $_.file) -eq $part })
+}
+
+function Get-RetryAt {
+    # When a failed WhatsApp send (already in the log) is tried again: 30 minutes on, for a gateway fault, up to 3 retries, before 20:00. Otherwise nothing.
+    param([Parameter(Mandatory)][string]$LaneDir, [Parameter(Mandatory)][string]$Channel, [Parameter(Mandatory)][string]$Key, [string]$File = '', [string]$Message = '', [datetime]$Now = (Get-SgNow))
+    if ($Channel -ne 'whatsapp' -or $Message -match 'no LID|numberExists' -or $Message -notmatch '(?i)connection (dropped|refused|reset)|\b5\d\d\b') { return }
+    $part = Get-SendPart $Channel $File; $today = $Now.ToString('yyyy-MM-dd')
+    $failed = @(Read-SendLog $LaneDir $Channel | Where-Object { $_.result -eq 'failed' -and $_.key -eq $Key -and $_.time.StartsWith($today) -and (Get-SendPart $Channel $_.file) -eq $part }).Count
+    $at = $Now.AddMinutes(30)
+    if ($failed -le 3 -and $at.Date -eq $Now.Date -and $at.Hour -lt 20) { $at }
 }
 
 function Get-ReplyOwner([string]$LaneDir) {
@@ -172,7 +187,7 @@ function Test-Sendable {
     }
     if (@(Get-OpenSends $LaneDir $Channel).Count) { return "$Channel is stopped until an unknown send is resolved" }
     if ($Channel -in $script:Capped) {
-        if ((Get-SentToday $ws) + $Count -gt $script:DailyCap) { return "today's cap of $script:DailyCap is reached" }
+        if ((Get-SentToday $ws) + [Math]::Max(0, $Count - [int](Test-AttemptedToday $LaneDir $Channel $Key $File)) -gt $script:DailyCap) { return "today's cap of $script:DailyCap is reached" }
     }
     if ($Channel -eq 'linkedin') {
         $day = Select-String -LiteralPath (Join-Path $LaneDir 'lane.md') -Pattern '^\s*linkedin_notes_day:\s*(\d+)' | Select-Object -First 1
@@ -227,9 +242,10 @@ function Complete-Send {
     }
     # The per-send notice (lane notify: per-send or both). It reports the result and never changes the send.
     try {
-        if ((Get-NotifyMode $LaneDir) -in 'per-send', 'both') {
+        $retry = $Result -eq 'failed' -and (Get-RetryAt $LaneDir $Channel $Key $last.file $Message)   # a retry sends no notice
+        if ((Get-NotifyMode $LaneDir) -in 'per-send', 'both' -and -not $retry) {
             Import-Module (Join-Path $PSScriptRoot 'SendNotice.psm1')   # loaded here because SendNotice imports SendLog
-            $notice = @{ LaneDir = $LaneDir; Channel = $Channel; Key = $Key; Result = $Result; Last = $last }
+            $notice = @{ LaneDir = $LaneDir; Channel = $Channel; Key = $Key; Result = $Result; Last = $last; Message = $Message }
             if ($script:NoticeCaller) { $notice.Caller = $script:NoticeCaller }
             Send-SendNotice @notice
         }
@@ -256,4 +272,4 @@ function Invoke-Send {
     $result
 }
 
-Export-ModuleMember -Function Get-WhatsAppContact, Get-SendPart, Get-LastSend, Get-DailyCap, Get-SendSetting, Read-Outbox, Get-SgNow, Read-SendLog, Get-OpenSends, Get-SentToday, Get-LinkedInMonthly, Get-ReplyOwner, Get-NotifyMode, Set-NoticeCaller, Test-Sendable, Start-Send, Complete-Send, Invoke-Send
+Export-ModuleMember -Function Get-WhatsAppContact, Get-SendPart, Get-LastSend, Get-DailyCap, Get-SendSetting, Read-Outbox, Get-SgNow, Read-SendLog, Get-OpenSends, Get-SentToday, Test-AttemptedToday, Get-RetryAt, Get-LinkedInMonthly, Get-ReplyOwner, Get-NotifyMode, Set-NoticeCaller, Test-Sendable, Start-Send, Complete-Send, Invoke-Send

@@ -645,4 +645,34 @@ Complete-Send -LaneDir $u.Lane -Channel whatsapp -Key 'W1' -Result unknown | Out
 Assert-Equal 0 @(Get-UnapprovedItems -LaneDir $u.Lane -Items @($u.Item)).Count 'a WhatsApp whose last send is unknown is not put to the owner for approval'
 Assert-Equal 2 (Add-ToSendQueue $d3.Lane $d3.Items -Now $morning) 'after approval both items queue'
 
+# A dropped gateway connection stays queued, pinned 30 minutes on; a number not on WhatsApp leaves; a success after a retry leaves
+$wsR = New-TestLane; $rq = New-WaQueueLane $wsR 'r' -One
+Add-ToSendQueue $rq.Lane @($rq.Item) -Now ([datetime]'2026-11-02T08:00:00') | Out-Null
+Invoke-DueSends $wsR -Now ([datetime]'2026-11-02T06:00:00') | Out-Null   # plans the day once
+$row = (Read-SendQueue $rq.Lane)[0]; $row.due = '2026-11-02T09:00:00'; Write-Output $row | Export-Csv (Join-Path $rq.Lane 'send-queue.csv') -NoTypeInformation
+$noon = [datetime]'2026-11-02T12:00:00'
+Invoke-DueSends $wsR -Now $noon -WhatsAppCaller { param($p, $b) throw 'Connection dropped' } | Out-Null
+$kept = @(Read-SendQueue $rq.Lane)
+Assert-Equal 1 $kept.Count 'a dropped connection keeps the row'
+Assert-Equal 'pinned' $kept[0].note 'the retry row is pinned'
+Assert-Equal '2026-11-02T12:30:00' $kept[0].due 'the retry is due 30 minutes on'
+$script:wa = @()
+Invoke-DueSends $wsR -Now $noon.AddMinutes(10) -WhatsAppCaller { param($p, $b) $script:wa += $p } | Out-Null
+Assert-Equal 0 $script:wa.Count 'the retry waits for its time'
+Invoke-DueSends $wsR -Now $noon.AddMinutes(31) -WhatsAppCaller { param($p, $b) $script:wa += $p } | Out-Null
+Assert-Equal 1 $script:wa.Count 'the retry goes at its time'
+Assert-Equal 0 @(Read-SendQueue $rq.Lane).Count 'a successful retry leaves the queue'
+$wsN = New-TestLane; $nq = New-WaQueueLane $wsN 'n' -One
+Add-ToSendQueue $nq.Lane @($nq.Item) -Now ([datetime]'2026-11-02T08:00:00') | Out-Null
+Invoke-DueSends $wsN -Now ([datetime]'2026-11-02T06:00:00') | Out-Null   # plans the day once
+$row = (Read-SendQueue $nq.Lane)[0]; $row.due = '2026-11-02T09:00:00'; Write-Output $row | Export-Csv (Join-Path $nq.Lane 'send-queue.csv') -NoTypeInformation
+Invoke-DueSends $wsN -Now $noon -WhatsAppCaller { param($p, $b) throw '(500) no LID found for 6591234567@s.whatsapp.net' } | Out-Null
+Assert-Equal 0 @(Read-SendQueue $nq.Lane).Count 'a number not on WhatsApp leaves the queue'
+$wsL = New-TestLane; $lq = New-WaQueueLane $wsL 'l' -One
+Add-ToSendQueue $lq.Lane @($lq.Item) -Now ([datetime]'2026-11-02T08:00:00') | Out-Null
+Invoke-DueSends $wsL -Now ([datetime]'2026-11-02T06:00:00') | Out-Null   # plans the day once
+$row = (Read-SendQueue $lq.Lane)[0]; $row.due = '2026-11-02T09:00:00'; Write-Output $row | Export-Csv (Join-Path $lq.Lane 'send-queue.csv') -NoTypeInformation
+Invoke-DueSends $wsL -Now ([datetime]'2026-11-02T19:45:00') -WhatsAppCaller { param($p, $b) throw 'Connection dropped' } | Out-Null
+Assert-Equal 0 @(Read-SendQueue $lq.Lane).Count 'a failure at 19:45 is not retried'
+
 Complete-Test

@@ -74,9 +74,11 @@ function Get-FirstFile([string]$File) {
 function Get-RowFile([string]$LaneDir, $Row) { Join-Path $LaneDir "prospects/$($Row.folder)/$($Row.file)" }
 
 function Get-RowWeight([string]$LaneDir, $Row) {
-    # Places in the daily cap the row will use: 1, or a WhatsApp's unsent messages.
+    # Places in the daily cap the row will use: 1, or a WhatsApp's unsent messages not yet attempted today (a retry uses none).
     if ($Row.channel -ne 'whatsapp') { return 1 }
-    [Math]::Max(1, @(Get-UnsentWhatsApp $LaneDir $Row.key (Get-RowFile $LaneDir $Row)).Count)
+    $unsent = @(Get-UnsentWhatsApp $LaneDir $Row.key (Get-RowFile $LaneDir $Row))
+    if (-not $unsent.Count) { return 1 }
+    @($unsent | Where-Object { -not (Test-AttemptedToday $LaneDir whatsapp $Row.key $_) }).Count
 }
 
 function Test-InLog([string]$LaneDir, $Row) {
@@ -156,7 +158,7 @@ function Get-SentFollowUpsToday([string]$WorkspaceDir) {
     $sgToday = (Get-SgNow).ToString('yyyy-MM-dd'); $n = 0
     foreach ($lane in Get-ChildItem -LiteralPath (Join-Path $WorkspaceDir 'lanes') -Directory -ErrorAction SilentlyContinue) {
         foreach ($ch in 'email', 'whatsapp') {
-            $n += @(Read-SendLog $lane.FullName $ch | Where-Object { $_.result -eq 'attempting' -and $_.time.StartsWith($sgToday) -and "$($_.file)" -match '(^|[\\/])(email-\d+|whatsapp2(-\d+)?)\.txt$' }).Count
+            $n += @(Read-SendLog $lane.FullName $ch | Where-Object { $_.result -eq 'attempting' -and $_.time.StartsWith($sgToday) -and "$($_.file)" -match '(^|[\\/])(email-\d+|whatsapp2(-\d+)?)\.txt$' } | Group-Object key, file).Count
         }
     }
     $n
@@ -433,6 +435,12 @@ function Invoke-LaneDue($WorkspaceDir, $lane, [datetime]$Now, $EmailCaller, $Wha
                 if ($WhatsAppCaller) { $p.Caller = $WhatsAppCaller }; Send-OutreachWhatsApp @p
             }
             $done[(Get-RowId $lane.FullName $q)] = $null
+            if ($r -eq 'failed' -and $q.channel -eq 'whatsapp') {
+                # A gateway fault stays on the list, pinned at the retry time (Get-RetryAt decides).
+                $l = Read-SendLog $lane.FullName whatsapp | Where-Object key -EQ $q.key | Select-Object -Last 1
+                $at = Get-RetryAt $lane.FullName whatsapp $q.key $l.file $l.error -Now $Now
+                if ($at) { $done[(Get-RowId $lane.FullName $q)] = $at }
+            }
             "$r`: $($q.key) $($q.channel)"
         } catch {
             $done[(Get-RowId $lane.FullName $q)] = $_.Exception.Message
@@ -445,10 +453,11 @@ function Invoke-LaneDue($WorkspaceDir, $lane, [datetime]$Now, $EmailCaller, $Wha
         $rows = foreach ($row in @(Read-SendQueue $lane.FullName)) {
             $id = Get-RowId $lane.FullName $row
             if (-not $done.ContainsKey($id)) { $row; continue }
-            if ($null -ne $done[$id]) { $row.note = $done[$id]; $row }
+            if ($done[$id] -is [datetime]) { $row.due = $done[$id].ToString('s'); $row.note = 'pinned'; $row }
+            elseif ($null -ne $done[$id]) { $row.note = $done[$id]; $row }
         }
         Write-SendQueue $lane.FullName @($rows)
     }
 }
 
-Export-ModuleMember -Function Get-UnapprovedItems, Read-SendQueue, Add-ToSendQueue, Invoke-DueSends, Update-SendPlan, Move-SendItem, Switch-SendItems, Get-DuePortalItems
+Export-ModuleMember -Function Get-UnapprovedItems, Read-SendQueue, Add-ToSendQueue, Invoke-DueSends, Update-SendPlan, Move-SendItem, Switch-SendItems, Get-DuePortalItems, Get-RowWeight

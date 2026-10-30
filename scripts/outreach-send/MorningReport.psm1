@@ -37,7 +37,7 @@ function Get-MorningReport {
     $lanes = @($allLanes | Where-Object { (Get-NotifyMode $_.FullName) -in 'daily', 'both' })
     if ($allLanes.Count -and -not $lanes.Count) { return }
 
-    $reached = @{}; $emails = 0; $whatsapps = 0; $followUps = 0; $portal = 0; $replies = 0; $waiting = 0; $last = $null
+    $reached = @{}; $emails = 0; $whatsapps = 0; $followUps = 0; $portal = 0; $replies = 0; $going = 0
     foreach ($lane in $lanes) {
         foreach ($ch in $script:Channels) {
             foreach ($r in Read-SendLog $lane.FullName $ch) {
@@ -52,14 +52,9 @@ function Get-MorningReport {
         if (Test-Path -LiteralPath $log) {
             $replies += @(Import-Csv -LiteralPath $log | Where-Object { $_.to -eq 'replied' -and ([datetime]$_.time).Date -eq $day }).Count
         }
-        foreach ($q in Read-SendQueue $lane.FullName) {
-            $waiting++
-            $due = $q.due -as [datetime]
-            if ($due -and (-not $last -or $due -gt $last)) { $last = $due }
-        }
+        foreach ($q in Read-SendQueue $lane.FullName | Where-Object { $_.channel -in 'email', 'whatsapp' -and ($_.due -as [datetime]).Date -eq $Now.Date }) { $going += Get-RowWeight $lane.FullName $q }
     }
 
-    $backlog = if ($waiting -and $last) { "Waiting to send: $waiting. The last is due $($last.ToString('d MMM yyyy', $script:Culture))." } elseif ($waiting) { "Waiting to send: $waiting, no due date yet." } else { 'Waiting to send: 0.' }
     (@(
         "Outreach report for ${dayName}"
         "Companies reached: $($reached.Count)"
@@ -68,7 +63,7 @@ function Get-MorningReport {
         "Follow-ups sent: $followUps (included above)"
         "Portal applications submitted: $portal"
         "Responses: $replies"
-        $backlog
+        "Going today: $going of $(Get-DailyCap)"
     ) | Where-Object { $_ }) -join "`n"
 }
 

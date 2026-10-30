@@ -108,6 +108,30 @@ Invoke-Send $fl whatsapp $key $folder '91234567' (Join-Path $fd 'whatsapp-2.txt'
 Assert-Equal 1 $script:notices.Count 'a failure on message 2 gives one notice'
 Assert-True ($script:notices[0][1].text -match '^Failed: ') 'and it says Failed'
 
+# R5/R6: a failure or unknown line ends with its reason; a failure that will be retried sends nothing
+$script:notices = @()
+$rw2 = New-NoticeLane (New-TestLane) 'lane-r' 'both'
+$rf = Join-Path $rw2 "prospects/$folder/email.txt"; Set-Content $rf "To: boss@example.com`nSubject: Hello`nBody"
+Invoke-Send $rw2 email $key $folder 'boss@example.com' $rf -Sender { throw '(500) no LID found for 6591234567@s.whatsapp.net' } | Out-Null
+Assert-True ($script:notices[0][1].text -match ' · not on WhatsApp$') 'no LID gives "not on WhatsApp"'
+$script:notices = @()
+Invoke-Send $rw2 email $key $folder 'boss@example.com' $rf -Sender { throw 'Connection dropped' } | Out-Null
+Assert-True ($script:notices[0][1].text -match ' · gateway connection dropped$') 'a dropped connection is named'
+$script:notices = @()
+Invoke-Send $rw2 email $key $folder 'boss@example.com' $rf -Sender { throw ('x' * 100) } | Out-Null
+Assert-True ($script:notices[0][1].text -match ' · x{60}$') 'other error text is cut to 60 characters'
+$script:notices = @()
+Invoke-Send $rw2 email $key $folder 'boss@example.com' $rf -Sender { throw [TimeoutException]::new('slow') } | Out-Null
+Assert-True ($script:notices[0][1].text -match ' · timed out, may have gone$') 'an unknown send says it may have gone'
+$script:notices = @()
+$tw2 = New-NoticeLane (New-TestLane) 'lane-s' 'both'
+$sf = Join-Path $tw2 "prospects/$folder/whatsapp.txt"; Set-Content $sf "To: 91234567`n`nHi"
+Invoke-Send $tw2 whatsapp $key $folder '91234567' $sf -Sender { throw 'Connection dropped' } | Out-Null
+Assert-Equal 0 $script:notices.Count 'a WhatsApp failure that will be retried sends no notice'
+Invoke-Send $tw2 whatsapp $key $folder '91234567' $sf -Sender { } | Out-Null
+Assert-True ($script:notices[0][1].text -match '^Sent: ') 'the retry that works sends the Sent line'
+Assert-True ($script:notices[0][1].text -notmatch 'Connection') 'the Sent line has no reason'
+
 # AE4: a throwing caller, and OWNER_MOBILE unset, never disturb the send
 Set-NoticeCaller { throw 'gateway down' }
 $tw = New-TestLane; $tl = New-NoticeLane $tw 'lane-t' 'both'
