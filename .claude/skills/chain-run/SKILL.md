@@ -12,8 +12,7 @@ Work in the lane folder, `<WORKSPACE_DIR>/lanes/<lane>/`, resolving every worksp
 ## Inputs
 
 1. Lane from the request. Ask only if it cannot be told; there is no default lane.
-2. Optionally a number of new prospects ("one new prospect only").
-3. The owner's answer at the check: "yes", or "yes except <items>". Any other reply is not an approval.
+2. The owner's answer at the check: "yes", or "yes except <items>". Any other reply is not an approval.
 
 ## Rules
 
@@ -28,7 +27,7 @@ Work in the lane folder, `<WORKSPACE_DIR>/lanes/<lane>/`, resolving every worksp
 ## Setup (once per run)
 
 1. Check this session runs in the engine repository and `WORKSPACE_DIR` is set. If not, stop and say to reopen Claude Code in the repo clone.
-2. Read `AGENTS.md`, the lane's `lane.md`, and the `rules/messaging.md` sections `AGENTS.md` lists. Note the rotation table's row count from `lane.md`; with no table, skip step 2.
+2. Read `AGENTS.md`, the lane's `lane.md`, and the `rules/messaging.md` sections `AGENTS.md` lists. Note the rotation table's row count from `lane.md`; with none, skip "Assign rotation rows".
 3. Check the sender settings are present (`SENDER_NAME`, `SENDER_TITLE`, `SENDER_EMAIL`, `SENDER_MOBILE`, `BRAND_DIR`). Check presence only; never print a value. Stop and name any missing one.
 4. Load the modules:
 
