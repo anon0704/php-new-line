@@ -30,10 +30,10 @@ Add-SendRow $b portal K7 application.md "${y}14:00:00"
 # Replies: one yesterday, one earlier
 Add-Csv (Join-Path $a 'prospect-log.csv') ([pscustomobject]@{ time = "${y}15:00:00"; key = 'K1'; from = 'contacted'; to = 'replied'; actor = 'owner'; reason = ''; positive = '' })
 Add-Csv (Join-Path $a 'prospect-log.csv') ([pscustomobject]@{ time = '2026-10-30T15:00:00'; key = 'K4'; from = 'contacted'; to = 'replied'; actor = 'owner'; reason = ''; positive = '' })
-# Backlog: 3 unsent queue rows, latest due 2026-11-09
-Add-Csv (Join-Path $a 'send-queue.csv') ([pscustomobject]@{ key = 'K8'; folder = 'f8'; channel = 'email'; file = 'email.txt'; due = '2026-11-04T10:00:00'; note = '' })
+# Queue: K8 and K10 are due on the report day (K10 is a two-message WhatsApp), K9 later
+Add-Csv (Join-Path $a 'send-queue.csv') ([pscustomobject]@{ key = 'K8'; folder = 'f8'; channel = 'email'; file = 'email.txt'; due = '2026-11-03T10:00:00'; note = '' })
 Add-Csv (Join-Path $a 'send-queue.csv') ([pscustomobject]@{ key = 'K9'; folder = 'f9'; channel = 'email'; file = 'email.txt'; due = '2026-11-09T10:00:00'; note = '' })
-Add-Csv (Join-Path $b 'send-queue.csv') ([pscustomobject]@{ key = 'K10'; folder = 'f10'; channel = 'whatsapp'; file = 'whatsapp.txt'; due = '2026-11-05T10:00:00'; note = '' })
+Add-Csv (Join-Path $b 'send-queue.csv') ([pscustomobject]@{ key = 'K10'; folder = 'f10'; channel = 'whatsapp'; file = 'whatsapp.txt'; due = '2026-11-03T11:00:00'; note = '' })
 
 Set-LastRun -WorkspaceDir $ws -Now ([datetime]'2026-11-02T19:50:00')
 $t = Get-MorningReport -WorkspaceDir $ws -Now $now
@@ -43,8 +43,8 @@ Assert-True ($t -match 'WhatsApps sent: 3\b') 'whatsapps sent'
 Assert-True ($t -match 'Follow-ups sent: 2\b') 'follow-ups are email-N and whatsapp2'
 Assert-True ($t -match 'Portal applications submitted: 1\b') 'portal applications'
 Assert-True ($t -match 'Responses: 1\b') 'only yesterday''s replies'
-Assert-True ($t -match 'Waiting to send: 3\b') 'backlog count'
-Assert-True ($t -match '9 Nov 2026') 'last due date'
+Assert-True ($t -match 'Going today: 2 of 27') 'going today counts only email and WhatsApp places due today'
+Assert-True ($t -notmatch 'Waiting to send|9 Nov') 'nothing about later days'
 Assert-True ($t -notmatch 'did not run') 'ran, so no warning'
 
 # AE4: the sender did not run
@@ -76,7 +76,7 @@ Assert-True ($t3 -match 'Emails sent: 0\b') 'a per-send lane''s emails are absen
 Assert-True ($t3 -match 'WhatsApps sent: 2\b') 'a both lane''s whatsapps are present'
 Assert-True ($t3 -match 'Portal applications submitted: 1\b') 'a both lane''s portal is present'
 Assert-True ($t3 -match 'Responses: 0\b') 'a per-send lane''s replies are absent'
-Assert-True ($t3 -match 'Waiting to send: 1\b') 'a per-send lane''s backlog is absent'
+Assert-True ($t3 -match 'Going today: 1 of 27') 'a per-send lane''s queue is absent'
 Set-Content (Join-Path $a 'lane.md') "# Lane`nnotify: off"
 Set-Content (Join-Path $b 'lane.md') "# Lane`nnotify: per-send"
 Assert-Equal $null (Get-MorningReport -WorkspaceDir $ws -Now $now) 'every lane left out gives no report'

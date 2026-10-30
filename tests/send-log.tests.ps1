@@ -61,7 +61,7 @@ Assert-True ((Test-Sendable $crash email $key $folder 'boss@example.com') -match
 $capWs = New-TestLane
 $l1 = New-TestSendLane $capWs 'one'; $l2 = New-TestSendLane $capWs 'two'
 $today = (Get-SgNow).ToString('s')
-$rows = foreach ($i in 1..14) { foreach ($ch in 'email', 'whatsapp') { [pscustomobject]@{ time = $today; key = "K$i"; folder = 'f'; account = ''; recipient = ''; file = ''; hash = ''; result = 'attempting'; error = '' } } }
+$rows = foreach ($i in 1..14) { foreach ($ch in 'email', 'whatsapp') { [pscustomobject]@{ time = $today; key = "K$i-$ch"; folder = 'f'; account = ''; recipient = ''; file = ''; hash = ''; result = 'attempting'; error = '' } } }
 $rows[0..13] | Export-Csv "$l1/sends-email.csv" -NoTypeInformation
 $rows[14..26] | Export-Csv "$l2/sends-whatsapp.csv" -NoTypeInformation
 Assert-Equal 27 (Get-SentToday $capWs) 'email and WhatsApp count together across lanes'
@@ -120,5 +120,41 @@ Set-Content "$nl/lane.md" "# Lane`nnotify: both # note"
 Assert-Equal 'both' (Get-NotifyMode $nl) 'a trailing comment is ignored'
 Set-Content "$nl/lane.md" "# Lane`nreply_owner: Test Owner`nlinkedin_notes_day: 3`nnotify: per-send"
 Assert-Equal 'per-send' (Get-NotifyMode $nl) 'the line works anywhere in the file'
+
+# Retry of a temporary WhatsApp fault (R1-R4)
+$rw = New-TestSendLane (New-TestLane) 'lane-r'
+$noon = (Get-SgNow).Date.AddHours(12)
+$drop = 'Connection dropped'; $noLid = 'The remote server returned an error: (500) Internal Server Error. no LID found for 6591234567@s.whatsapp.net'
+$bl = New-TestSendLane (New-TestLane) 'lane-b'
+Invoke-Send $bl whatsapp $key $folder '91234567' -Sender { $e = [Management.Automation.ErrorRecord]::new([Exception]'Response status code does not indicate success: 500', 'x', 'NotSpecified', $null); $e.ErrorDetails = '{"message":"no LID found for 6591234567@s.whatsapp.net"}'; throw $e } | Out-Null
+$bodyErr = (Read-SendLog $bl whatsapp)[-1].error
+Assert-True ($bodyErr -match 'no LID') "the gateway's reply body is logged ($bodyErr)"
+Assert-Equal $null (Get-RetryAt $bl whatsapp $key '' $bodyErr) 'and it is not retried'
+Invoke-Send $rw whatsapp $key $folder '91234567' -Sender { throw 'Connection dropped' } | Out-Null
+Assert-Equal $noon.AddMinutes(30) (Get-RetryAt $rw whatsapp $key '' $drop -Now $noon) 'a dropped connection is retried 30 minutes on'
+Assert-Equal $noon.AddMinutes(30) (Get-RetryAt $rw whatsapp $key '' '(502) Bad Gateway' -Now $noon) 'a 5xx is retried'
+Assert-Equal $null (Get-RetryAt $rw whatsapp $key '' $noLid -Now $noon) 'a number not on WhatsApp is not retried'
+Assert-Equal $null (Get-RetryAt $rw whatsapp $key '' '(400) Bad Request' -Now $noon) 'a refusal that is not a gateway fault is not retried'
+Assert-Equal $null (Get-RetryAt $rw email $key '' $drop -Now $noon) 'email is never retried'
+Assert-Equal $null (Get-RetryAt $rw whatsapp $key '' $drop -Now $noon.Date.AddHours(19).AddMinutes(45)) 'a 19:45 failure is not retried'
+Assert-Equal $null (Get-RetryAt $rw whatsapp $key '' $drop -Now $noon.Date.AddHours(23).AddMinutes(45)) 'a retry never crosses midnight'
+Invoke-Send $rw whatsapp $key $folder '91234567' -Sender { throw 'Connection dropped' } | Out-Null
+Invoke-Send $rw whatsapp $key $folder '91234567' -Sender { throw 'Connection dropped' } | Out-Null
+Assert-Equal 3 @(Read-SendLog $rw whatsapp | Where-Object result -EQ 'failed').Count 'three failures are logged'
+Assert-True ($null -ne (Get-RetryAt $rw whatsapp $key '' $drop -Now $noon)) 'the 3rd failure still gets its 3rd retry'
+Invoke-Send $rw whatsapp $key $folder '91234567' -Sender { throw 'Connection dropped' } | Out-Null
+Assert-Equal $null (Get-RetryAt $rw whatsapp $key '' $drop -Now $noon) 'the 4th failure gets no retry'
+Assert-Equal 1 (Get-SentToday (Split-Path (Split-Path $rw -Parent) -Parent)) 'four attempts at one item count once'
+Assert-True (Test-AttemptedToday $rw whatsapp $key '') 'the item is marked attempted today'
+
+# A retried message takes no extra place at the cap
+$cw = New-TestLane; $cl = New-TestSendLane $cw 'one'
+$capRows = foreach ($i in 1..26) { [pscustomobject]@{ time = (Get-SgNow).ToString('s'); key = "K$i"; folder = 'f'; account = ''; recipient = ''; file = ''; hash = ''; result = 'attempting'; error = '' } }
+$capRows | Export-Csv "$cl/sends-email.csv" -NoTypeInformation
+Invoke-Send $cl whatsapp $key $folder '91234567' -Sender { throw 'Connection dropped' } | Out-Null
+Assert-Equal 27 (Get-SentToday $cw) 'the 27th place is taken by the first attempt'
+Assert-Equal '' (Test-Sendable $cl whatsapp $key $folder '91234567') 'its retry is allowed at the cap'
+Assert-Equal 'sent' (Invoke-Send $cl whatsapp $key $folder '91234567' -Sender { }) 'the retry sends'
+Assert-Equal 27 (Get-SentToday $cw) 'the retry leaves the day count unchanged'
 
 Complete-Test

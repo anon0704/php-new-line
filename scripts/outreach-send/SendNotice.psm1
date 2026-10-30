@@ -28,10 +28,17 @@ function Get-NoticeChat([string]$LaneDir) {
     if ($to -match '^[\d-]+@g\.us$') { $to } else { ConvertTo-ChatId $to }
 }
 
+function Get-FailReason([string]$Result, [string]$Message) {
+    if ($Message -match 'no LID|numberExists') { 'not on WhatsApp' }
+    elseif ($Message -match 'Connection dropped') { 'gateway connection dropped' }
+    elseif ($Result -eq 'unknown') { 'timed out, may have gone' }
+    else { ($Message -replace '\s+', ' ').Trim() -replace '^(.{60}).+$', '$1' }
+}
+
 function Send-SendNotice {
     param(
         [Parameter(Mandatory)][string]$LaneDir, [Parameter(Mandatory)][string]$Channel, [Parameter(Mandatory)][string]$Key,
-        [Parameter(Mandatory)][string]$Result, [Parameter(Mandatory)]$Last,
+        [Parameter(Mandatory)][string]$Result, [Parameter(Mandatory)]$Last, [string]$Message = '',
         [scriptblock]$Caller = { param($path, $body) Invoke-Waha $path $body -TimeoutSec 10 }
     )
     if (-not (Test-NoticeDue $Channel $Result $Last.file)) { return }
@@ -41,6 +48,7 @@ function Send-SendNotice {
     $label = switch ($Result) { 'sent' { 'Sent' } 'failed' { 'Failed' } default { 'Unknown' } }
     $line = "${label}: $(Split-Path $LaneDir -Leaf) · $prospect · $Channel $(Get-PackNumber $Last.file) to $($Last.recipient) · $((Get-SgNow).ToString('HH:mm'))"
     if ($Channel -in 'email', 'whatsapp') { $line += " · $(Get-SentToday $ws) of $(Get-DailyCap) today" }
+    if ($Result -ne 'sent' -and ($why = Get-FailReason $Result $Message)) { $line += " · $why" }
     & $Caller '/api/sendText' @{ chatId = (Get-NoticeChat $LaneDir); text = $line } | Out-Null
 }
 
