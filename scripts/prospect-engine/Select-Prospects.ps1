@@ -6,18 +6,21 @@
     marks the top ones selected with a one-line reason. A company with no known
     website is not picked; it is listed in NeedsWebsite for the skill to look up,
     and -NoWebsiteKeys records the ones whose lookup found none.
+    -Count picks that many instead of the lane's daily target; -Keys picks exactly those qualified companies in place of the ranking.
     Confirm (-Confirm): companies in -Skip go back to qualified; every other
     selected company gets its prospect folder.
 #>
 param(
     [Parameter(Mandatory)][string]$LaneDir,
     [switch]$Confirm,
+    [int]$Count = 0,
+    [string[]]$Keys = @(),
     [string[]]$Skip = @(),
     [string[]]$NoWebsiteKeys = @()
 )
 $ErrorActionPreference = 'Stop'
 # pwsh -File passes a list as one comma-joined string.
-$Skip = @($Skip -split ',' | ForEach-Object Trim | Where-Object { $_ }); $NoWebsiteKeys = @($NoWebsiteKeys -split ',' | ForEach-Object Trim | Where-Object { $_ })
+$Skip = @($Skip -split ',' | ForEach-Object Trim | Where-Object { $_ }); $Keys = @($Keys -split ',' | ForEach-Object Trim | Where-Object { $_ }); $NoWebsiteKeys = @($NoWebsiteKeys -split ',' | ForEach-Object Trim | Where-Object { $_ })
 Import-Module (Join-Path $PSScriptRoot 'Register.psm1') -Force
 Import-Module (Join-Path $PSScriptRoot 'LaneSettings.psm1') -Force
 $settings = Read-LaneSettings (Join-Path $LaneDir 'lane.md')
@@ -82,9 +85,10 @@ $ranked = foreach ($r in Read-Register $LaneDir | Where-Object status -EQ 'quali
 }
 $ranked = @($ranked | Sort-Object @{ Expression = 'Skipped' }, @{ Expression = 'Sort'; Descending = $true })
 
-$needWebsite = 'website' -in $settings.require
+if ($Keys) { $ranked = @($ranked | Where-Object { $_.Row.key -in $Keys }) }
+$needWebsite = 'website' -in $settings.require -and -not $Keys
 $waiting = @(Read-Register $LaneDir | Where-Object status -EQ 'selected' | ForEach-Object key)
-$open = $settings.daily_target
+$open = if ($Keys) { $Keys.Count } elseif ($Count) { $Count } else { $settings.daily_target }
 $picked = @(); $needsWebsite = @()
 foreach ($c in $ranked) {
     if ($picked.Count -ge $open) { break }
