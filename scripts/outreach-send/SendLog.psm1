@@ -97,17 +97,18 @@ function Get-SentToday {
     $n
 }
 
-function Test-AttemptedToday([string]$LaneDir, [string]$Channel, [string]$Key, [string]$File) {
-    $part = Get-SendPart $Channel $File; $today = (Get-SgNow).ToString('yyyy-MM-dd')
-    [bool](Read-SendLog $LaneDir $Channel | Where-Object { $_.result -eq 'attempting' -and $_.key -eq $Key -and $_.time.StartsWith($today) -and (Get-SendPart $Channel $_.file) -eq $part })
+function Read-ItemToday([string]$LaneDir, [string]$Channel, [string]$Key, [string]$File, [string]$Result, [datetime]$Now = (Get-SgNow)) {
+    $part = Get-SendPart $Channel $File; $today = $Now.ToString('yyyy-MM-dd')
+    Read-SendLog $LaneDir $Channel | Where-Object { $_.result -eq $Result -and $_.key -eq $Key -and $_.time.StartsWith($today) -and (Get-SendPart $Channel $_.file) -eq $part }
 }
+
+function Test-AttemptedToday([string]$LaneDir, [string]$Channel, [string]$Key, [string]$File) { [bool](Read-ItemToday $LaneDir $Channel $Key $File attempting) }
 
 function Get-RetryAt {
     # When a failed WhatsApp send (already in the log) is tried again: 30 minutes on, for a gateway fault, up to 3 retries, before 20:00. Otherwise nothing.
     param([Parameter(Mandatory)][string]$LaneDir, [Parameter(Mandatory)][string]$Channel, [Parameter(Mandatory)][string]$Key, [string]$File = '', [string]$Message = '', [datetime]$Now = (Get-SgNow))
     if ($Channel -ne 'whatsapp' -or $Message -match 'no LID|numberExists' -or $Message -notmatch '(?i)connection (dropped|refused|reset)|\b5\d\d\b') { return }
-    $part = Get-SendPart $Channel $File; $today = $Now.ToString('yyyy-MM-dd')
-    $failed = @(Read-SendLog $LaneDir $Channel | Where-Object { $_.result -eq 'failed' -and $_.key -eq $Key -and $_.time.StartsWith($today) -and (Get-SendPart $Channel $_.file) -eq $part }).Count
+    $failed = @(Read-ItemToday $LaneDir $Channel $Key $File failed $Now).Count
     $at = $Now.AddMinutes(30)
     if ($failed -le 3 -and $at.Date -eq $Now.Date -and $at.Hour -lt 20) { $at }
 }
@@ -242,8 +243,7 @@ function Complete-Send {
     }
     # The per-send notice (lane notify: per-send or both). It reports the result and never changes the send.
     try {
-        $retry = $Result -eq 'failed' -and (Get-RetryAt $LaneDir $Channel $Key $last.file $Message)   # a retry sends no notice
-        if ((Get-NotifyMode $LaneDir) -in 'per-send', 'both' -and -not $retry) {
+        if ((Get-NotifyMode $LaneDir) -in 'per-send', 'both' -and -not ($Result -eq 'failed' -and (Get-RetryAt $LaneDir $Channel $Key $last.file $Message -Now ([datetime](Get-LastSend $LaneDir $Channel $Key $File).time)))) {
             Import-Module (Join-Path $PSScriptRoot 'SendNotice.psm1')   # loaded here because SendNotice imports SendLog
             $notice = @{ LaneDir = $LaneDir; Channel = $Channel; Key = $Key; Result = $Result; Last = $last; Message = $Message }
             if ($script:NoticeCaller) { $notice.Caller = $script:NoticeCaller }
@@ -264,7 +264,7 @@ function Invoke-Send {
     Start-Send -LaneDir $LaneDir -Channel $Channel -Key $Key -Folder $Folder -Recipient $Recipient -File $File -Account $Account -Count $Count
     try { $err = [string](& $Sender); $result = 'sent' }
     catch {
-        $err = $_.Exception.Message
+        $err = "$($_.Exception.Message) $($_.ErrorDetails.Message)".Trim()   # the gateway's reply body says why
         $timeout = $_.Exception -is [TimeoutException] -or $_.Exception.InnerException -is [TimeoutException] -or $err -match 'timed? ?out'
         $result = if ($timeout) { 'unknown' } else { 'failed' }
     }

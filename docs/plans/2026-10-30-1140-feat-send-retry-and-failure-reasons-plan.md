@@ -33,13 +33,13 @@ date: 2026-10-30
 ### Scope boundaries
 
 - No change to how prospects or packs are picked, or to approval rules.
-- The ID21 number is not changed by this work.
+- Contact numbers are not changed by this work.
 - `lane.md` gets no new setting: the retry policy is the same for every lane. Any lane-specific retry setting would belong in `lane.md`, and none is wanted.
 
 ### Success criteria
 
-- A gateway connection drop at 15:11, like Cy Construction's on 28 Oct, sends successfully on its own by about 15:45, with no owner action.
-- A number not on WhatsApp, like ID21's, gives one line ending `· not on WhatsApp`, with no retry.
+- A gateway connection drop at 15:11 sends successfully on its own by about 15:45, with no owner action.
+- A number not on WhatsApp gives one line ending `· not on WhatsApp`, with no retry.
 - The morning report reads `Going today: <n> of 27` with the real n.
 
 ## Planning Contract

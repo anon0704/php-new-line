@@ -125,6 +125,11 @@ Assert-Equal 'per-send' (Get-NotifyMode $nl) 'the line works anywhere in the fil
 $rw = New-TestSendLane (New-TestLane) 'lane-r'
 $noon = (Get-SgNow).Date.AddHours(12)
 $drop = 'Connection dropped'; $noLid = 'The remote server returned an error: (500) Internal Server Error. no LID found for 6591234567@s.whatsapp.net'
+$bl = New-TestSendLane (New-TestLane) 'lane-b'
+Invoke-Send $bl whatsapp $key $folder '91234567' -Sender { $e = [Management.Automation.ErrorRecord]::new([Exception]'Response status code does not indicate success: 500', 'x', 'NotSpecified', $null); $e.ErrorDetails = '{"message":"no LID found for 6591234567@s.whatsapp.net"}'; throw $e } | Out-Null
+$bodyErr = (Read-SendLog $bl whatsapp)[-1].error
+Assert-True ($bodyErr -match 'no LID') "the gateway's reply body is logged ($bodyErr)"
+Assert-Equal $null (Get-RetryAt $bl whatsapp $key '' $bodyErr) 'and it is not retried'
 Invoke-Send $rw whatsapp $key $folder '91234567' -Sender { throw 'Connection dropped' } | Out-Null
 Assert-Equal $noon.AddMinutes(30) (Get-RetryAt $rw whatsapp $key '' $drop -Now $noon) 'a dropped connection is retried 30 minutes on'
 Assert-Equal $noon.AddMinutes(30) (Get-RetryAt $rw whatsapp $key '' '(502) Bad Gateway' -Now $noon) 'a 5xx is retried'

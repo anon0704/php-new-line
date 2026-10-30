@@ -436,9 +436,8 @@ function Invoke-LaneDue($WorkspaceDir, $lane, [datetime]$Now, $EmailCaller, $Wha
             }
             $done[(Get-RowId $lane.FullName $q)] = $null
             if ($r -eq 'failed' -and $q.channel -eq 'whatsapp') {
-                # A gateway fault stays on the list, pinned at the retry time (Get-RetryAt decides).
                 $l = Read-SendLog $lane.FullName whatsapp | Where-Object key -EQ $q.key | Select-Object -Last 1
-                $at = Get-RetryAt $lane.FullName whatsapp $q.key $l.file $l.error -Now $Now
+                $at = Get-RetryAt $lane.FullName whatsapp $q.key $l.file $l.error -Now ([datetime]$l.time)   # both deciders use the failure's own time
                 if ($at) { $done[(Get-RowId $lane.FullName $q)] = $at }
             }
             "$r`: $($q.key) $($q.channel)"
