@@ -34,7 +34,7 @@ function Test-WahaSentMessage {
         $o = Read-Outbox $File
         $msgs = @(& $Caller "/api/$(Get-SendSetting WAHA_SESSION)/chats/$(ConvertTo-ChatId $o.To)/messages" @{ limit = $limit; downloadMedia = 'false' })
     } catch { return }
-    if (-not $msgs.Count) { return }
+    if (-not $msgs.Count -or ($msgs | Where-Object { $null -eq $_.timestamp })) { return }
     $from = [DateTimeOffset]::new($Since, [TimeSpan]::FromHours(8)).ToUnixTimeSeconds()
     $want = ($o.Body -replace '\s+', ' ').Trim(); $blind = $false
     foreach ($m in $msgs | Where-Object { $_.fromMe -and [long]$_.timestamp -ge $from }) {
