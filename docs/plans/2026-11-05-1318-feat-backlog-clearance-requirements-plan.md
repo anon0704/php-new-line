@@ -46,7 +46,7 @@ Sends from 1 to 5 Nov were 3, 3, 2, 0 and 0 against a cap of 27, because no new 
 
 - R5. The override is ignored (cap 27) if its value is above 60 or its window is longer than 7 days.
 - R6. A send is refused if the capped sends in the previous 30 days across all lanes, plus this one, would exceed 900. Any 30 days hold at most 5 days at 54 and 25 at 27, about 945, so this is a backstop; planning confirms it against the real logs (about 80 in the last 30 days) before the window opens.
-- R7. The yearly line (10,000 a year, per the collateral-deployment plan R5) is checked once against the real send logs before the window opens and the result is reported to the owner; it gets no code.
+- R7. The yearly line (10,000 a year, per the collateral-deployment plan R5) is checked once against the real send logs before the window opens and the result is reported to the owner; it gets no code. The same check confirms that the 30-day count plus the batch fits under 900, since planning does not read that backstop; if not, the batch shrinks.
 
 **Production**
 

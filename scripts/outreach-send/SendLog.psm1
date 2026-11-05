@@ -98,11 +98,11 @@ function Get-OpenSends {
 function Get-SentToday {
     # Email and WhatsApp items attempted today across every lane in the workspace (R5); a retried item counts once.
     param([Parameter(Mandatory)][string]$WorkspaceDir, [int]$Days = 0)
-    $since = (Get-SgNow).Date.AddDays(-$Days)
+    $since = (Get-SgNow).Date.AddDays(-$Days)   # log times are ISO, so they compare as text and a bad row cannot throw
     $n = 0
     foreach ($lane in Get-ChildItem -LiteralPath (Join-Path $WorkspaceDir 'lanes') -Directory -ErrorAction SilentlyContinue) {
         foreach ($ch in $script:Capped) {
-            $n += @(Read-SendLog $lane.FullName $ch | Where-Object { $_.result -eq 'attempting' -and [datetime]$_.time -ge $since } | Group-Object key, file).Count
+            $n += @(Read-SendLog $lane.FullName $ch | Where-Object { $_.result -eq 'attempting' -and $_.time -ge $since.ToString('s') } | Group-Object key, file).Count
         }
     }
     $n

@@ -417,5 +417,11 @@ Assert-Equal '2026-11-02T15:00:00' $qq['K2'].due 'a pinned row keeps its due (to
 Assert-Equal 27 @($qq.Values | Where-Object { (Get-DueDay $_) -eq $d0 }).Count 'a pinned row counts toward today''s 27'
 Assert-Equal 3 @($qq.Values | Where-Object { (Get-DueDay $_) -eq $d1 }).Count 'pinned and unpinned fill tomorrow'
 
+# An override lifts the day's cap in planning
+$wsO = New-TestLane
+$pO = New-PlanLane $wsO 'a' 60
+Set-Content (Join-Path $wsO 'cap-override.json') (@{ cap = 54; from = $d0; until = $d0 } | ConvertTo-Json)
+Add-ToSendQueue $pO.Lane $pO.Items -Now $planNow | Out-Null
+Assert-Equal 54 @(Read-SendQueue $pO.Lane | Where-Object { (Get-DueDay $_) -eq $d0 }).Count 'inside an override window a day takes 54'
 # Queue writes take the lock
 Complete-Test
