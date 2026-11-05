@@ -56,7 +56,7 @@ date: 2026-11-06
 - **U1 — Read endpoint and verifier** (`scripts/outreach-send/Send-WhatsApp.psm1`, `tests/send-whatsapp.tests.ps1`)
   - Add a GET helper beside `Invoke-Waha` using the same session, key and timeout settings, and `Test-WahaSentMessage` returning `sent`, `missing` or nothing per the matching rule.
   - Before relying on it, check the endpoint's parameters and whether history is returned on this machine's engine, from the running gateway's own API documentation page, and record what was found in the PR body. Do not read or resolve the Create Logic chat as part of this check.
-  - Tests with an injected caller: message present is `sent`; list present but message absent is `missing`; empty list, caller throws, and an older identical message are each nothing; an image caption is matched.
+  - Tests with an injected caller: message present is `sent`; list present but message absent is `missing`; empty list, caller throws and a message of ours with no readable text are each nothing; an older identical message is `missing`; an image caption is matched.
 - **U2 — Rule in `Invoke-Send`** (`scripts/outreach-send/SendLog.psm1`, `tests/send-log.tests.ps1`)
   - Add `-Verifier`. A timeout or error with a verifier result of `sent` logs `sent`; `missing` logs `failed` (also after a timeout); nothing keeps today's mapping.
   - Tests: timeout and verifier `sent` gives `sent` and no open send; timeout and `missing` gives `failed` and `Get-RetryAt` returns a time for that timeout text (add this case beside the existing `Get-RetryAt` tests); timeout and no answer stays `unknown` and the channel stops; an email send with no verifier is unchanged; a verifier that throws is treated as no answer.
