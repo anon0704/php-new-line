@@ -158,6 +158,27 @@ Assert-Equal 'sent' (Invoke-Send $cl whatsapp $key $folder '91234567' -Sender { 
 Assert-Equal 27 (Get-SentToday $cw) 'the retry leaves the day count unchanged'
 
 
+# A timeout or error is checked at the gateway first: found is sent, missing is failed, no answer keeps today's result
+$vw = New-TestSendLane (New-TestLane) 'lane-v1'
+Assert-Equal 'sent' (Invoke-Send $vw whatsapp $key $folder '91234567' -Sender { throw [TimeoutException]::new('slow') } -Verifier { 'sent' }) 'a timeout the gateway shows delivered is sent'
+Assert-Equal 0 @(Get-OpenSends $vw).Count 'and the channel is not stopped'
+$vm = New-TestSendLane (New-TestLane) 'lane-v2'
+Assert-Equal 'failed' (Invoke-Send $vm whatsapp $key $folder '91234567' -Sender { throw [TimeoutException]::new('The request timed out') } -Verifier { 'missing' }) 'a timeout the gateway shows missing is failed'
+Assert-Equal 0 @(Get-OpenSends $vm).Count 'and it is not an open send'
+Assert-True ($null -ne (Get-RetryAt $vm whatsapp $key '' (Read-SendLog $vm whatsapp)[-1].error -Now $noon)) 'a failed timeout is retried like a gateway fault'
+$vn = New-TestSendLane (New-TestLane) 'lane-v3'
+Assert-Equal 'unknown' (Invoke-Send $vn whatsapp $key $folder '91234567' -Sender { throw [TimeoutException]::new('slow') } -Verifier { }) 'a timeout the gateway cannot settle is unknown'
+Assert-Equal 1 @(Get-OpenSends $vn).Count 'and the channel stops'
+$vt = New-TestSendLane (New-TestLane) 'lane-v4'
+Assert-Equal 'unknown' (Invoke-Send $vt whatsapp $key $folder '91234567' -Sender { throw [TimeoutException]::new('slow') } -Verifier { throw 'gateway down' }) 'a check that throws leaves the timeout unknown'
+$ve = New-TestSendLane (New-TestLane) 'lane-v5'
+Assert-Equal 'sent' (Invoke-Send $ve whatsapp $key $folder '91234567' -Sender { throw 'Connection dropped' } -Verifier { 'sent' }) 'an error the gateway shows delivered is sent'
+$vf = New-TestSendLane (New-TestLane) 'lane-v6'
+Assert-Equal 'failed' (Invoke-Send $vf whatsapp $key $folder '91234567' -Sender { throw 'Connection dropped' } -Verifier { }) 'an error the gateway cannot settle is failed'
+$vs = New-TestSendLane (New-TestLane) 'lane-v7'; $script:asked = 0
+Assert-Equal 'sent' (Invoke-Send $vs whatsapp $key $folder '91234567' -Sender { } -Verifier { $script:asked++; 'missing' }) 'a send that works is sent'
+Assert-Equal 0 $script:asked 'and the gateway is not asked'
+
 # One-time cap override (cap-override.json in the workspace)
 $capWs = New-TestLane; $today = (Get-SgNow).Date
 function Set-CapOverride($Cap, $From, $Until) { Set-Content (Join-Path $capWs 'cap-override.json') (@{ cap = $Cap; from = $From.ToString('yyyy-MM-dd'); until = $Until.ToString('yyyy-MM-dd') } | ConvertTo-Json) }
