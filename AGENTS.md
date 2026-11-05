@@ -30,3 +30,4 @@ The owner's standing rules, read every session. When she states a new one, add i
 - Fixes replace or remove existing text; never add explanatory prose. Word and line counts against `main` hold or fall.
 - Before creating a new governance doc, folder or organisation structure, get an independent system architect and software engineer to recommend a lean minimal setup.
 - Maximise token efficiency: Haiku or Sonnet agents at the lowest acceptable effort without compromising quality.
+- Claude in Chrome: use one tab per task, reuse it, and close every tab you opened before you finish; never leave unused tabs open.
