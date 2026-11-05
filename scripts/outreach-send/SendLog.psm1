@@ -10,8 +10,6 @@ $script:DailyCap = 27
 $script:StaleMinutes = 15
 $script:Columns = 'time', 'key', 'folder', 'account', 'recipient', 'file', 'hash', 'result', 'error'
 
-$script:CapCeiling = 60       # an override above this is ignored
-$script:CapMaxDays = 7        # as is one whose window is longer than this
 $script:Rolling30Limit = 900  # backstop under the Spam Control Act's 1,000 in 30 days
 
 function Get-DailyCap {
@@ -20,22 +18,9 @@ function Get-DailyCap {
     try {
         $o = Get-Content -LiteralPath (Join-Path $WorkspaceDir 'cap-override.json') -Raw -ErrorAction Stop | ConvertFrom-Json
         $from = ([datetime]$o.from).Date; $until = ([datetime]$o.until).Date
-        if ([int]$o.cap -gt $script:DailyCap -and [int]$o.cap -le $script:CapCeiling -and ($until - $from).TotalDays + 1 -le $script:CapMaxDays -and $Day.Date -ge $from -and $Day.Date -le $until) { return [int]$o.cap }
+        if ([int]$o.cap -gt $script:DailyCap -and [int]$o.cap -le 60 -and ($until - $from).TotalDays + 1 -le 7 -and $Day.Date -ge $from -and $Day.Date -le $until) { return [int]$o.cap }
     } catch { }
     $script:DailyCap
-}
-
-function Get-SentLast30Days {
-    # Email and WhatsApp items attempted in the last 30 days across every lane in the workspace; a retried item counts once.
-    param([Parameter(Mandatory)][string]$WorkspaceDir)
-    $since = (Get-SgNow).AddDays(-30)
-    $n = 0
-    foreach ($lane in Get-ChildItem -LiteralPath (Join-Path $WorkspaceDir 'lanes') -Directory -ErrorAction SilentlyContinue) {
-        foreach ($ch in $script:Capped) {
-            $n += @(Read-SendLog $lane.FullName $ch | Where-Object { $_.result -eq 'attempting' -and [datetime]$_.time -ge $since } | Group-Object key, file).Count
-        }
-    }
-    $n
 }
 
 function Set-NoticeCaller([scriptblock]$Caller) { $script:NoticeCaller = $Caller }   # tests: where per-send notices go instead of the gateway
@@ -112,12 +97,12 @@ function Get-OpenSends {
 
 function Get-SentToday {
     # Email and WhatsApp items attempted today across every lane in the workspace (R5); a retried item counts once.
-    param([Parameter(Mandatory)][string]$WorkspaceDir)
-    $today = (Get-SgNow).ToString('yyyy-MM-dd')
+    param([Parameter(Mandatory)][string]$WorkspaceDir, [int]$Days = 0)
+    $since = (Get-SgNow).Date.AddDays(-$Days)
     $n = 0
     foreach ($lane in Get-ChildItem -LiteralPath (Join-Path $WorkspaceDir 'lanes') -Directory -ErrorAction SilentlyContinue) {
         foreach ($ch in $script:Capped) {
-            $n += @(Read-SendLog $lane.FullName $ch | Where-Object { $_.result -eq 'attempting' -and $_.time.StartsWith($today) } | Group-Object key, file).Count
+            $n += @(Read-SendLog $lane.FullName $ch | Where-Object { $_.result -eq 'attempting' -and [datetime]$_.time -ge $since } | Group-Object key, file).Count
         }
     }
     $n
@@ -214,10 +199,10 @@ function Test-Sendable {
     }
     if (@(Get-OpenSends $LaneDir $Channel).Count) { return "$Channel is stopped until an unknown send is resolved" }
     if ($Channel -in $script:Capped) {
-        $need = (Get-SentToday $ws) + [Math]::Max(0, $Count - [int](Test-AttemptedToday $LaneDir $Channel $Key $File))
+        $add = [Math]::Max(0, $Count - [int](Test-AttemptedToday $LaneDir $Channel $Key $File))
         $cap = Get-DailyCap -WorkspaceDir $ws
-        if ($need -gt $cap) { return "today's cap of $cap is reached" }
-        if ((Get-SentLast30Days $ws) + $need - (Get-SentToday $ws) -gt $script:Rolling30Limit) { return "the 30-day limit of $script:Rolling30Limit is reached" }
+        if ((Get-SentToday $ws) + $add -gt $cap) { return "today's cap of $cap is reached" }
+        if ((Get-SentToday $ws -Days 30) + $add -gt $script:Rolling30Limit) { return "the 30-day limit of $script:Rolling30Limit is reached" }
     }
     if ($Channel -eq 'linkedin') {
         $day = Select-String -LiteralPath (Join-Path $LaneDir 'lane.md') -Pattern '^\s*linkedin_notes_day:\s*(\d+)' | Select-Object -First 1
@@ -301,4 +286,4 @@ function Invoke-Send {
     $result
 }
 
-Export-ModuleMember -Function Get-WhatsAppContact, Get-SendPart, Get-LastSend, Get-DailyCap, Get-SentLast30Days, Get-SendSetting, Read-Outbox, Get-SgNow, Read-SendLog, Get-OpenSends, Get-SentToday, Test-AttemptedToday, Get-RetryAt, Get-LinkedInMonthly, Get-ReplyOwner, Get-NotifyMode, Set-NoticeCaller, Test-Sendable, Start-Send, Complete-Send, Invoke-Send
+Export-ModuleMember -Function Get-WhatsAppContact, Get-SendPart, Get-LastSend, Get-DailyCap, Get-SendSetting, Read-Outbox, Get-SgNow, Read-SendLog, Get-OpenSends, Get-SentToday, Test-AttemptedToday, Get-RetryAt, Get-LinkedInMonthly, Get-ReplyOwner, Get-NotifyMode, Set-NoticeCaller, Test-Sendable, Start-Send, Complete-Send, Invoke-Send

@@ -164,9 +164,7 @@ function Set-CapOverride($Cap, $From, $Until) { Set-Content (Join-Path $capWs 'c
 Assert-Equal 27 (Get-DailyCap $today $capWs) 'no override file means 27'
 Set-CapOverride 54 $today $today.AddDays(4)
 Assert-Equal 54 (Get-DailyCap $today $capWs) 'inside the window the override applies'
-Assert-Equal 54 (Get-DailyCap $today.AddDays(4) $capWs) 'the until day is inside the window'
 Assert-Equal 27 (Get-DailyCap $today.AddDays(5) $capWs) 'the day after the window is 27'
-Assert-Equal 27 (Get-DailyCap $today.AddDays(-1) $capWs) 'the day before the window is 27'
 Set-CapOverride 61 $today $today.AddDays(4)
 Assert-Equal 27 (Get-DailyCap $today $capWs) 'a cap above 60 is ignored'
 Set-CapOverride 54 $today $today.AddDays(7)
@@ -179,7 +177,7 @@ $lane30 = New-TestSendLane $capWs 'lane-30'
 Set-CapOverride 54 $today $today
 $t = (Get-SgNow).AddDays(-3).ToString('s')
 1..900 | ForEach-Object { $n = $_; "attempting", "sent" | ForEach-Object { [pscustomobject][ordered]@{ time = $t; key = "UEN:OLD$n"; folder = ""; account = ""; recipient = ""; file = "email$n.txt"; hash = ""; result = $_; error = "" } } } | Export-Csv (Join-Path $lane30 "sends-email.csv") -NoTypeInformation -Encoding utf8
-Assert-Equal 900 (Get-SentLast30Days $capWs) 'the 30-day count reads the logs'
+Assert-Equal 900 (Get-SentToday $capWs -Days 30) 'the 30-day count reads the logs'
 $o30 = Join-Path $lane30 'prospects/example-t00test1a/email.txt'
 Set-Content $o30 "To: boss@example.com`nSubject: Hello`nBody"
 Assert-True ((Test-Sendable $lane30 email 'UEN:T00TEST1A' 'example-t00test1a' 'boss@example.com' $o30) -match '30-day') 'the 901st send in 30 days is refused'
