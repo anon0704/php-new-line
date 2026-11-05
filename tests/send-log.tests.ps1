@@ -157,7 +157,6 @@ Assert-Equal '' (Test-Sendable $cl whatsapp $key $folder '91234567') 'its retry 
 Assert-Equal 'sent' (Invoke-Send $cl whatsapp $key $folder '91234567' -Sender { }) 'the retry sends'
 Assert-Equal 27 (Get-SentToday $cw) 'the retry leaves the day count unchanged'
 
-Complete-Test
 
 # One-time cap override (cap-override.json in the workspace)
 $capWs = New-TestLane; $today = (Get-SgNow).Date
@@ -184,3 +183,5 @@ Assert-Equal 900 (Get-SentLast30Days $capWs) 'the 30-day count reads the logs'
 $o30 = Join-Path $lane30 'prospects/example-t00test1a/email.txt'
 Set-Content $o30 "To: boss@example.com`nSubject: Hello`nBody"
 Assert-True ((Test-Sendable $lane30 email 'UEN:T00TEST1A' 'example-t00test1a' 'boss@example.com' $o30) -match '30-day') 'the 901st send in 30 days is refused'
+
+Complete-Test
