@@ -114,9 +114,8 @@ function Read-ItemToday([string]$LaneDir, [string]$Channel, [string]$Key, [strin
 }
 
 function Get-AttemptStart([string]$LaneDir, [string]$Channel, [string]$Key, [string]$File) {
-    # When the item was first attempted today, else its last attempt: the gateway check looks for the message from then on.
-    $row = @(Read-ItemToday $LaneDir $Channel $Key $File attempting)[0]
-    if (-not $row) { $row = Read-SendLog $LaneDir $Channel | Where-Object { $_.result -eq 'attempting' -and $_.key -eq $Key -and (Get-SendPart $Channel $_.file) -eq (Get-SendPart $Channel $File) } | Select-Object -Last 1 }
+    # When the item was first attempted: the gateway check looks for the message from then on.
+    $row = @(Read-SendLog $LaneDir $Channel | Where-Object { $_.result -eq 'attempting' -and $_.key -eq $Key -and (Get-SendPart $Channel $_.file) -eq (Get-SendPart $Channel $File) })[0]
     if ($row) { [datetime]$row.time }
 }
 

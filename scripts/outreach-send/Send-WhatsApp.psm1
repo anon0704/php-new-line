@@ -31,12 +31,13 @@ function Test-WahaSentMessage {
     param([Parameter(Mandatory)][string]$File, [Parameter(Mandatory)][datetime]$Since, [Parameter(Mandatory)][scriptblock]$Caller)
     try {
         $o = Read-Outbox $File
-        $msgs = @(& $Caller "/api/$(Get-SendSetting WAHA_SESSION)/chats/$(ConvertTo-ChatId $o.To)/messages" @{ limit = 20 })
+        $msgs = @(& $Caller "/api/$(Get-SendSetting WAHA_SESSION)/chats/$(ConvertTo-ChatId $o.To)/messages" @{ limit = 20; downloadMedia = 'false' })
     } catch { return }
     if (-not $msgs.Count) { return }
     $from = [DateTimeOffset]::new($Since, [TimeSpan]::FromHours(8)).ToUnixTimeSeconds()
     $want = ($o.Body -replace '\s+', ' ').Trim(); $blind = $false
     foreach ($m in $msgs | Where-Object { $_.fromMe -and [long]$_.timestamp -ge $from }) {
+        if ($null -ne $m.ack -and $m.ack -lt 1) { $blind = $blind -or $m.ack -eq 0; continue }   # an errored message did not go; a pending one may still
         $text = if ($m.body) { $m.body } elseif ($m.caption) { $m.caption } else { $m._data.caption }
         if (-not $text) { $blind = $true; continue }
         if (($text -replace '\s+', ' ').Trim() -eq $want) { return 'sent' }
@@ -94,14 +95,16 @@ function Send-OutreachWhatsApp {
     $result = 'sent'; $n = 0
     foreach ($q in $requests) {
         if ($n++) { Start-Sleep -Seconds $PauseSeconds }
-        $check = @{}
-        if ($VerifyCaller) { $check.Verifier = { Test-WahaSentMessage $q.File (Get-AttemptStart $LaneDir whatsapp $Key $q.File).AddSeconds(-60) $VerifyCaller } }
-        # A retry asks first: a message the gateway already shows is logged sent, not sent again.
-        if ($check.Verifier -and (Get-LastSend $LaneDir whatsapp $Key $q.File).result -eq 'failed' -and (& $check.Verifier) -eq 'sent') {
-            Complete-Send -LaneDir $LaneDir -Channel whatsapp -Key $Key -Result sent -Message 'found at the gateway before the retry' -File $q.File
-            $result = 'sent'; continue
+        $verify = if ($VerifyCaller) { { Test-WahaSentMessage $q.File (Get-AttemptStart $LaneDir whatsapp $Key $q.File).AddSeconds(-60) $VerifyCaller } }
+        if ($verify -and (Get-LastSend $LaneDir whatsapp $Key $q.File).result -eq 'failed') {
+            $seen = try { & $verify } catch { }
+            if ($seen -ne 'missing') {
+                $result = if ($seen -eq 'sent') { 'sent' } else { 'unknown' }
+                Complete-Send -LaneDir $LaneDir -Channel whatsapp -Key $Key -Result $result -Message $(if ($seen) { 'found at the gateway before the retry' } else { 'the gateway could not confirm it before the retry' }) -File $q.File
+                if ($result -eq 'sent') { continue } else { break }
+            }
         }
-        $result = Invoke-Send -LaneDir $LaneDir -Channel whatsapp -Key $Key -Folder $Folder -Recipient $q.To -File $q.File -Account $account -Count ($requests.Count - $n + 1) -Sender { & $Caller $q.Path $q.Body | Out-Null } @check
+        $result = Invoke-Send -LaneDir $LaneDir -Channel whatsapp -Key $Key -Folder $Folder -Recipient $q.To -File $q.File -Account $account -Count ($requests.Count - $n + 1) -Sender { & $Caller $q.Path $q.Body | Out-Null } -Verifier $verify
         if ($result -ne 'sent') { break }
     }
     $result

@@ -167,7 +167,18 @@ $v6 = New-WaLane 'v-retry3' "To: 91234567`n`nHi, a quick idea."
 $f6 = "$v6/prospects/example/outbox/whatsapp.txt"
 Send-OutreachWhatsApp $v6 K1 example $f6 -Caller { throw 'Connection dropped' } -VerifyCaller { @(& $mine 'Something else') } | Out-Null
 $script:calls = @()
-Assert-Equal 'sent' (Send-OutreachWhatsApp $v6 K1 example $f6 -Caller $rec -VerifyCaller { throw 'gateway down' }) 'a retry the gateway cannot check goes as before'
-Assert-Equal 1 $script:calls.Count 'it sends once'
+Assert-Equal 'unknown' (Send-OutreachWhatsApp $v6 K1 example $f6 -Caller $rec -VerifyCaller { throw 'gateway down' }) 'a retry the gateway cannot check stops as unknown'
+Assert-Equal 0 $script:calls.Count 'and sends nothing'
+Assert-Equal 1 @(Get-OpenSends $v6).Count 'and the channel stops'
+$v7 = New-WaLane 'v-retry4' "To: 91234567`n`nHi, a quick idea."
+$f7 = "$v7/prospects/example/outbox/whatsapp.txt"
+Send-OutreachWhatsApp $v7 K1 example $f7 -Caller $timeout -VerifyCaller { @(& $mine 'Something else') } | Out-Null
+$script:calls = @()
+Assert-Equal 'unknown' (Send-OutreachWhatsApp $v7 K1 example $f7 -Caller $rec -VerifyCaller { @() }) 'a failed timeout is not retried when the retry check cannot tell'
+Assert-Equal 0 $script:calls.Count 'and nothing is sent'
+$ack = { param($n) @(@{ fromMe = $true; body = 'Hi, a quick idea.'; timestamp = $nowEpoch; ack = $n }) }
+Assert-Equal 'missing' (Test-WahaSentMessage $vf $since { & $ack -1 }) 'a message that errored did not go'
+Assert-Equal $null (Test-WahaSentMessage $vf $since { & $ack 0 }) 'a pending message cannot tell'
+Assert-Equal 'sent' (Test-WahaSentMessage $vf $since { & $ack 1 }) 'an acknowledged message went'
 
 Complete-Test

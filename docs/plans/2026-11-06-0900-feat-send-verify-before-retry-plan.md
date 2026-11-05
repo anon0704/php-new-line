@@ -25,7 +25,7 @@ date: 2026-11-06
 - **R1 — Check before settling or retrying.** After a WhatsApp send errors or times out, the engine asks the gateway whether that message went out, before it logs a result and before any retry sends again.
 - **R2 — Found means sent.** If the gateway shows the message, the send is logged `sent`, nothing stops, and no retry runs.
 - **R3 — Clearly missing means failed.** If the gateway answered and the message is not there, the send is logged `failed` even after a timeout, and `Get-RetryAt` decides the retry as today (30 minutes on, 3 retries, before 20:00). A retry runs the same check before it sends again.
-- **R4 — Cannot tell keeps today's stop.** If the check errors, returns no history, or cannot match the message, the result stays as today: a timeout is `unknown` and stops the channel; any other error is `failed`. No blind retry follows an error the check could not settle.
+- **R4 — Cannot tell never retries.** If the check errors, returns no history, or cannot match the message, the first result stays as today: a timeout is `unknown` and stops the channel; any other error is `failed`. A retry whose own check cannot tell is logged `unknown` and stops the channel instead of sending, so no retry is ever blind.
 - **R5 — Retries run out.** After the last retry fails, the item ends as `failed`, as today. The owner is not asked unless the result is `unknown`.
 - **R6 — Nothing else changes.** Email, LinkedIn and portals keep today's behaviour. `lane.md` gets no setting.
 
@@ -47,9 +47,9 @@ date: 2026-11-06
 - **Verifier lives with WhatsApp.** `Send-WhatsApp.psm1` gets a read call beside `Invoke-Waha` (which is POST-only) and a verifier built from the outbox file. Tests inject a caller, as the send tests do.
 - **Matching.** The verifier reads the chat's recent messages and counts a message as ours when it is from us, its text (or image caption) equals the outbox body after trimming whitespace, and its time is at or after the attempt's logged time minus 60 seconds. This is the plan's choice from the evidence and is checked live in U1. A readable list that holds a message from us whose text or caption the matcher cannot read is `cannot tell`; only a readable list with no such message is `missing`.
 - **`missing` needs proof the history is readable.** A successful reply with an empty list is `cannot tell`, because an engine that keeps no history would otherwise read every message as missing and cause a double send. A new chat whose first send times out therefore stays `unknown`, as today. Conservative by choice.
-- **Retry checks first.** `Send-OutreachWhatsApp` runs the verifier before it re-sends a message whose latest row is `failed`. A crash-left `attempting` row keeps today's owner resolution, since `Test-Sendable` refuses it before any send. The verifier reads the attempt time from the message's latest `attempting` row in the log, and a retry's check uses the earlier attempt's time too. If it finds the message it logs `sent` through `Complete-Send` and does not send.
+- **Retry checks first.** `Send-OutreachWhatsApp` runs the verifier before it re-sends a message whose latest row is `failed`: found logs `sent`, missing sends, and no answer logs `unknown` and stops. A crash-left `attempting` row keeps today's owner resolution, since `Test-Sendable` refuses it before any send. The verifier reads the attempt time from the message's latest `attempting` row in the log, and a retry's check uses the earlier attempt's time too. If it finds the message it logs `sent` through `Complete-Send` and does not send.
 - **`Get-RetryAt` gains the timeout text.** Its gateway-fault pattern (`SendLog.psm1:121`) also matches `timed? ?out`, the pattern `Invoke-Send` uses, because a `failed` row carrying timeout text can only come from a verified-missing result. The retry time, count and 20:00 cut-off are unchanged, and `Invoke-LaneDue` keeps pinning the row.
-- **Skill text is replaced, not added to.** `SKILL.md:24` becomes one line stating that an unknown send is retried only after the gateway check shows it missing, and otherwise waits for the owner. The #64 plan's R3 is superseded by R3 here for this one case; the plan file is left as history.
+- **Skill text stays.** `SKILL.md:24` (never retry an unknown send) still governs the agent. The #64 plan's R3 is superseded by R3 here for the scripts only: an unknown WhatsApp send is retried only after the check proves it missing.
 
 ## Implementation Units
 
@@ -64,7 +64,7 @@ date: 2026-11-06
   - `Send-OutreachWhatsApp` passes the verifier to `Invoke-Send` and runs it before re-sending a message whose latest row is `failed`.
   - Tests: a retry whose message is already at the gateway logs `sent` and sends nothing; a retry whose message is missing sends it; a multi-message pack still stops after a message that is not sent.
 - **U4 — Skill line** (`.claude/skills/outreach-send/SKILL.md`)
-  - Replace line 24 as the Planning Contract says. Word and line counts against `main` hold or fall.
+  - Left as it is. Review found the agent has no gateway access, so "never retry an unknown send" still governs the agent; the scripts settle an unknown only through the check.
 
 ## Verification Contract
 
