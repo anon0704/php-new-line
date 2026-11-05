@@ -128,7 +128,7 @@ $needPhone = 'phone' -in $settings.require
 foreach ($r in Read-Register $LaneDir) {
     $lanes = @(@(if ($r.uen) { $otherByUen[$r.uen] }) + @($otherByName[(ConvertTo-CleanName $r.name)]) | Where-Object { $_ } | Select-Object -Unique)
     if (($lanes -join ';') -ne $r.other_lanes) { Update-Company $LaneDir $r.key @{ other_lanes = ($lanes -join ';') } }
-    if ($r.status -notin 'found', 'qualified', 'not-qualified' -or $r.reasons -eq 'not owner-led') { continue }
+    if ($r.status -notin 'found', 'qualified', 'not-qualified' -or $r.reasons -match '^(excluded:|not owner-led)') { continue }
     $fails = @()
     if (-not $r.uen) { $fails += 'UEN not confirmed' } elseif (-not (Test-AcraLive $acra $r.uen)) { $fails += 'not live in ACRA' }
     if ($needPhone -and -not $r.phone) { $fails += 'no phone' }
