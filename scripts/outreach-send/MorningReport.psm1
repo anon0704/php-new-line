@@ -63,7 +63,7 @@ function Get-MorningReport {
         "Follow-ups sent: $followUps (included above)"
         "Portal applications submitted: $portal"
         "Responses: $replies"
-        "Going today: $going of $(Get-DailyCap)"
+        "Going today: $going of $(Get-DailyCap $Now $WorkspaceDir)"
     ) | Where-Object { $_ }) -join "`n"
 }
 

@@ -7,7 +7,6 @@ Import-Module (Join-Path $PSScriptRoot 'Send-WhatsApp.psm1')
 Import-Module (Join-Path $PSScriptRoot '..\prospect-engine\Register.psm1')
 Import-Module (Join-Path $PSScriptRoot '..\chain\Chain.psm1') -DisableNameChecking
 
-$script:DailyCap = Get-DailyCap
 $script:FollowUpCap = 7   # of the daily cap, at most this many are follow-ups (Email 2 / WhatsApp 2)
 $script:HeldLocks = @{}
 $script:StartHour = 9
@@ -187,7 +186,8 @@ function Get-DayLoad {
 function Assert-DayHasRoom([string]$WorkspaceDir, [datetime]$Day, [datetime]$Now, [string[]]$Exclude, [int]$AddW, [int]$AddFu) {
     $load = Get-DayLoad -WorkspaceDir $WorkspaceDir -Day $Day -Now $Now -Exclude $Exclude
     $d = $Day.ToString('yyyy-MM-dd')
-    if ($load.W + $AddW -gt $script:DailyCap) { throw "Refused: $d is full ($($load.W) of $script:DailyCap places taken, this item needs $AddW)." }
+    $cap = Get-DailyCap $Day $WorkspaceDir
+    if ($load.W + $AddW -gt $cap) { throw "Refused: $d is full ($($load.W) of $cap places taken, this item needs $AddW)." }
     if ($AddFu -and $load.Fu + $AddFu -gt $script:FollowUpCap) { throw "Refused: $d already has $($load.Fu) of $script:FollowUpCap follow-ups, this item needs $AddFu." }
 }
 
@@ -332,7 +332,7 @@ function Update-SendPlan {
         $sentFu = Get-SentFollowUpsToday $WorkspaceDir
         for ($i = 0; $i -lt 366 -and ($fups.Count -or @($perLane.Values | Where-Object Count).Count); $i++) {
             $day = $today.AddDays($i); $k = $day.ToString('yyyy-MM-dd'); $win = Get-Window $day $Now
-            $free = $script:DailyCap - [int]$pinW[$k]; $fuFree = $script:FollowUpCap - [int]$pinFu[$k]
+            $free = (Get-DailyCap $day $WorkspaceDir) - [int]$pinW[$k]; $fuFree = $script:FollowUpCap - [int]$pinFu[$k]
             if ($i -eq 0) { $free -= $sent; $fuFree -= $sentFu; if ($win[0] -ge $win[1]) { $free = 0 } }
             $placed = [Collections.Generic.List[object]]::new()
             foreach ($f in @($fups)) {
@@ -411,7 +411,7 @@ function Invoke-LaneDue($WorkspaceDir, $lane, [datetime]$Now, $EmailCaller, $Wha
             }
             if ([datetime]$q.due -gt $Now -or ($script:SentThisRun -and -not $atOnce)) { $keep += $q; continue }
             $weight = Get-RowWeight $lane.FullName $q
-            if ((Get-SentToday $WorkspaceDir) + $pending + $weight -gt $script:DailyCap -or $Now.Hour -ge $script:EndHour) {
+            if ((Get-SentToday $WorkspaceDir) + $pending + $weight -gt (Get-DailyCap $Now $WorkspaceDir) -or $Now.Hour -ge $script:EndHour) {
                 $w = Get-Window $Now.Date.AddDays(1) $Now
                 $q.due = (Get-RandomTimes 1 $w[0] $w[1])[0].ToString('s'); $keep += $q; $lines += "moved to tomorrow: $($q.key) $($q.channel)"; continue
             }

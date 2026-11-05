@@ -10,7 +10,18 @@ $script:DailyCap = 27
 $script:StaleMinutes = 15
 $script:Columns = 'time', 'key', 'folder', 'account', 'recipient', 'file', 'hash', 'result', 'error'
 
-function Get-DailyCap { $script:DailyCap }
+$script:Rolling30Limit = 900  # backstop under the Spam Control Act's 1,000 in 30 days
+
+function Get-DailyCap {
+    # 27, or the cap in WORKSPACE_DIR/cap-override.json ({cap, from, until}) on a day inside its window. A missing, malformed, oversized or expired file means 27.
+    param([datetime]$Day = (Get-SgNow), [string]$WorkspaceDir = $env:WORKSPACE_DIR)
+    try {
+        $o = Get-Content -LiteralPath (Join-Path $WorkspaceDir 'cap-override.json') -Raw -ErrorAction Stop | ConvertFrom-Json
+        $from = ([datetime]$o.from).Date; $until = ([datetime]$o.until).Date
+        if ([int]$o.cap -gt $script:DailyCap -and [int]$o.cap -le 60 -and ($until - $from).TotalDays + 1 -le 7 -and $Day.Date -ge $from -and $Day.Date -le $until) { return [int]$o.cap }
+    } catch { }
+    $script:DailyCap
+}
 
 function Set-NoticeCaller([scriptblock]$Caller) { $script:NoticeCaller = $Caller }   # tests: where per-send notices go instead of the gateway
 
@@ -86,12 +97,12 @@ function Get-OpenSends {
 
 function Get-SentToday {
     # Email and WhatsApp items attempted today across every lane in the workspace (R5); a retried item counts once.
-    param([Parameter(Mandatory)][string]$WorkspaceDir)
-    $today = (Get-SgNow).ToString('yyyy-MM-dd')
+    param([Parameter(Mandatory)][string]$WorkspaceDir, [int]$Days = 0)
+    $since = (Get-SgNow).Date.AddDays(-$Days)   # log times are ISO, so they compare as text and a bad row cannot throw
     $n = 0
     foreach ($lane in Get-ChildItem -LiteralPath (Join-Path $WorkspaceDir 'lanes') -Directory -ErrorAction SilentlyContinue) {
         foreach ($ch in $script:Capped) {
-            $n += @(Read-SendLog $lane.FullName $ch | Where-Object { $_.result -eq 'attempting' -and $_.time.StartsWith($today) } | Group-Object key, file).Count
+            $n += @(Read-SendLog $lane.FullName $ch | Where-Object { $_.result -eq 'attempting' -and $_.time -ge $since.ToString('s') } | Group-Object key, file).Count
         }
     }
     $n
@@ -188,7 +199,10 @@ function Test-Sendable {
     }
     if (@(Get-OpenSends $LaneDir $Channel).Count) { return "$Channel is stopped until an unknown send is resolved" }
     if ($Channel -in $script:Capped) {
-        if ((Get-SentToday $ws) + [Math]::Max(0, $Count - [int](Test-AttemptedToday $LaneDir $Channel $Key $File)) -gt $script:DailyCap) { return "today's cap of $script:DailyCap is reached" }
+        $add = [Math]::Max(0, $Count - [int](Test-AttemptedToday $LaneDir $Channel $Key $File))
+        $cap = Get-DailyCap -WorkspaceDir $ws
+        if ((Get-SentToday $ws) + $add -gt $cap) { return "today's cap of $cap is reached" }
+        if ((Get-SentToday $ws -Days 30) + $add -gt $script:Rolling30Limit) { return "the 30-day limit of $script:Rolling30Limit is reached" }
     }
     if ($Channel -eq 'linkedin') {
         $day = Select-String -LiteralPath (Join-Path $LaneDir 'lane.md') -Pattern '^\s*linkedin_notes_day:\s*(\d+)' | Select-Object -First 1

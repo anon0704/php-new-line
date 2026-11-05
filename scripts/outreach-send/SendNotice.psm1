@@ -47,7 +47,7 @@ function Send-SendNotice {
     $prospect = if ($company -and $company.name) { $company.name } else { $Key }
     $label = switch ($Result) { 'sent' { 'Sent' } 'failed' { 'Failed' } default { 'Unknown' } }
     $line = "${label}: $(Split-Path $LaneDir -Leaf) · $prospect · $Channel $(Get-PackNumber $Last.file) to $($Last.recipient) · $((Get-SgNow).ToString('HH:mm'))"
-    if ($Channel -in 'email', 'whatsapp') { $line += " · $(Get-SentToday $ws) of $(Get-DailyCap) today" }
+    if ($Channel -in 'email', 'whatsapp') { $line += " · $(Get-SentToday $ws) of $(Get-DailyCap -WorkspaceDir $ws) today" }
     if ($Result -ne 'sent' -and ($why = Get-FailReason $Result $Message)) { $line += " · $why" }
     & $Caller '/api/sendText' @{ chatId = (Get-NoticeChat $LaneDir); text = $line } | Out-Null
 }
