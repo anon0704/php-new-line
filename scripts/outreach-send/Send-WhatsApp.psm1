@@ -29,20 +29,23 @@ function Test-WahaSentMessage {
     # Did this outbox message reach the chat? 'sent' when the chat history lists it from us since $Since; 'missing' when the history
     # is readable and it is not there; nothing when that cannot be told (no history, an unreadable reply, a message of ours with no text).
     param([Parameter(Mandatory)][string]$File, [Parameter(Mandatory)][datetime]$Since, [Parameter(Mandatory)][scriptblock]$Caller)
+    $limit = 20
     try {
         $o = Read-Outbox $File
-        $msgs = @(& $Caller "/api/$(Get-SendSetting WAHA_SESSION)/chats/$(ConvertTo-ChatId $o.To)/messages" @{ limit = 20; downloadMedia = 'false' })
+        $msgs = @(& $Caller "/api/$(Get-SendSetting WAHA_SESSION)/chats/$(ConvertTo-ChatId $o.To)/messages" @{ limit = $limit; downloadMedia = 'false' })
     } catch { return }
     if (-not $msgs.Count) { return }
     $from = [DateTimeOffset]::new($Since, [TimeSpan]::FromHours(8)).ToUnixTimeSeconds()
     $want = ($o.Body -replace '\s+', ' ').Trim(); $blind = $false
     foreach ($m in $msgs | Where-Object { $_.fromMe -and [long]$_.timestamp -ge $from }) {
-        if ($null -ne $m.ack -and $m.ack -lt 1) { $blind = $blind -or $m.ack -eq 0; continue }   # an errored message did not go; a pending one may still
+        if ($null -eq $m.ack -or $m.ack -lt 1) { $blind = $blind -or $m.ack -ne -1; continue }   # an errored message did not go; a pending or unmarked one may still
         $text = if ($m.body) { $m.body } elseif ($m.caption) { $m.caption } else { $m._data.caption }
         if (-not $text) { $blind = $true; continue }
         if (($text -replace '\s+', ' ').Trim() -eq $want) { return 'sent' }
     }
-    if (-not $blind) { 'missing' }
+    # A full window that starts after the attempt may have pushed the message out of view.
+    $oldest = ($msgs | ForEach-Object { [long]$_.timestamp } | Measure-Object -Minimum).Minimum
+    if (-not $blind -and -not ($msgs.Count -ge $limit -and $oldest -ge $from)) { 'missing' }
 }
 
 function Get-WhatsAppMessages([string]$File) {

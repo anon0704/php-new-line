@@ -126,7 +126,7 @@ Assert-Equal 3 (Get-SentToday (Split-Path (Split-Path $t8 -Parent) -Parent)) 'a 
 
 # Check before settling or retrying: the gateway's own history decides
 $nowEpoch = [DateTimeOffset]::new((Get-SgNow), [TimeSpan]::FromHours(8)).ToUnixTimeSeconds()
-$mine = { param($text, $at = $nowEpoch) @{ fromMe = $true; body = $text; timestamp = $at } }
+$mine = { param($text, $at = $nowEpoch) @{ fromMe = $true; body = $text; timestamp = $at; ack = 1 } }
 $vo = New-WaLane 'verify' "To: 91234567`n`nHi, a quick idea."
 $vf = "$vo/prospects/example/outbox/whatsapp.txt"
 $since = (Get-SgNow).AddMinutes(-1)
@@ -139,7 +139,7 @@ Assert-Equal $null (Test-WahaSentMessage $vf $since { @() }) 'an empty history c
 Assert-Equal $null (Test-WahaSentMessage $vf $since { throw 'gateway down' }) 'an unreadable gateway cannot tell'
 Assert-Equal $null (Test-WahaSentMessage $vf $since { @(@{ fromMe = $true; body = ""; timestamp = $nowEpoch }) }) 'a message of ours with no readable text cannot tell'
 $vi = New-WaLane 'verify-img' "To: 91234567`nAttachment: workflow.png`n`nSee the picture."
-Assert-Equal 'sent' (Test-WahaSentMessage "$vi/prospects/example/outbox/whatsapp.txt" $since { @(@{ fromMe = $true; body = ""; caption = 'See the picture.'; timestamp = $nowEpoch }) }) 'an image is matched by its caption'
+Assert-Equal 'sent' (Test-WahaSentMessage "$vi/prospects/example/outbox/whatsapp.txt" $since { @(@{ fromMe = $true; body = ""; caption = 'See the picture.'; timestamp = $nowEpoch; ack = 1 }) }) 'an image is matched by its caption'
 
 $timeout = { throw [TimeoutException]::new('The request timed out') }
 $v1 = New-WaLane 'v-sent' "To: 91234567`n`nHi, a quick idea."
@@ -180,5 +180,9 @@ $ack = { param($n) @(@{ fromMe = $true; body = 'Hi, a quick idea.'; timestamp = 
 Assert-Equal 'missing' (Test-WahaSentMessage $vf $since { & $ack -1 }) 'a message that errored did not go'
 Assert-Equal $null (Test-WahaSentMessage $vf $since { & $ack 0 }) 'a pending message cannot tell'
 Assert-Equal 'sent' (Test-WahaSentMessage $vf $since { & $ack 1 }) 'an acknowledged message went'
+Assert-Equal $null (Test-WahaSentMessage $vf $since { @(@{ fromMe = $true; body = 'Hi, a quick idea.'; timestamp = $nowEpoch }) }) 'a message with no ack cannot tell'
+Assert-Equal $null (Test-WahaSentMessage $vf $since { 1..20 | ForEach-Object { & $mine "other $_" ($nowEpoch + $_) } }) 'a full window newer than the attempt cannot tell'
+Assert-Equal 'missing' (Test-WahaSentMessage $vf $since { 1..19 | ForEach-Object { & $mine "other $_" ($nowEpoch + $_) } }) 'a window that is not full is readable'
+Assert-Equal 'missing' (Test-WahaSentMessage $vf $since { @(& $mine 'old' ($nowEpoch - 3600)) + (1..19 | ForEach-Object { & $mine "other $_" ($nowEpoch + $_) }) }) 'a full window that reaches back before the attempt is readable'
 
 Complete-Test
