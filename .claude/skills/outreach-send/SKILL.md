@@ -21,7 +21,7 @@ Work in the lane folder, `<WORKSPACE_DIR>/lanes/<lane>/`, resolving every worksp
 
 - Copy pack text exactly. The outbox file carries the approved item word for word; never rewrite, shorten or fill a placeholder. An item still holding `[Name]` or another bracket placeholder is not sent: report it for collateral-prep.
 - The recipient comes only from the prospect's `contacts.md`, for that channel. A number marked "Read before calling" goes to the caller with that line.
-- Never retry a send whose result is unknown. Only the owner says whether it went.
+- Retry an unknown send only if the gateway shows it missing; else the owner decides.
 - In Chrome, stop at any CAPTCHA, sign-in or unexpected page and hand it to the person; never work around one.
 - Everything here is logged by the scripts; a send outside them breaks the duplicate check and the cap.
 
