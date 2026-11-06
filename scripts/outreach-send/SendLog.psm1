@@ -113,12 +113,18 @@ function Read-ItemToday([string]$LaneDir, [string]$Channel, [string]$Key, [strin
     Read-SendLog $LaneDir $Channel | Where-Object { $_.result -eq $Result -and $_.key -eq $Key -and $_.time.StartsWith($today) -and (Get-SendPart $Channel $_.file) -eq $part }
 }
 
+function Get-AttemptStart([string]$LaneDir, [string]$Channel, [string]$Key, [string]$File) {
+    # When the item was first attempted: the gateway check looks for the message from then on.
+    $row = @(Read-SendLog $LaneDir $Channel | Where-Object { $_.result -eq 'attempting' -and $_.key -eq $Key -and (Get-SendPart $Channel $_.file) -eq (Get-SendPart $Channel $File) })[0]
+    if ($row) { [datetime]$row.time }
+}
+
 function Test-AttemptedToday([string]$LaneDir, [string]$Channel, [string]$Key, [string]$File) { [bool](Read-ItemToday $LaneDir $Channel $Key $File attempting) }
 
 function Get-RetryAt {
-    # When a failed WhatsApp send (already in the log) is tried again: 30 minutes on, for a gateway fault, up to 3 retries, before 20:00. Otherwise nothing.
+    # When a failed WhatsApp send (already in the log) is tried again: 30 minutes on, for a gateway fault or a timeout, up to 3 retries, before 20:00. Otherwise nothing.
     param([Parameter(Mandatory)][string]$LaneDir, [Parameter(Mandatory)][string]$Channel, [Parameter(Mandatory)][string]$Key, [string]$File = '', [string]$Message = '', [datetime]$Now = (Get-SgNow))
-    if ($Channel -ne 'whatsapp' -or $Message -match 'no LID|numberExists' -or $Message -notmatch '(?i)connection (dropped|refused|reset)|\b5\d\d\b') { return }
+    if ($Channel -ne 'whatsapp' -or $Message -match 'no LID|numberExists' -or $Message -notmatch '(?i)connection (dropped|refused|reset)|\b5\d\d\b|timed? ?out') { return }
     $failed = @(Read-ItemToday $LaneDir $Channel $Key $File failed $Now).Count
     $at = $Now.AddMinutes(30)
     if ($failed -le 3 -and $at.Date -eq $Now.Date -and $at.Hour -lt 20) { $at }
@@ -269,11 +275,12 @@ function Complete-Send {
 function Invoke-Send {
     # Start-Send, run the sender, Complete-Send. The sender returns nothing (or a warning to log) on success and throws on failure;
     # a TimeoutException (or any exception whose message says timed out) is logged as unknown.
+    # A Verifier asks the gateway after an error: 'sent' means it went, 'missing' means it did not, nothing keeps the result.
     param(
         [Parameter(Mandatory)][string]$LaneDir, [Parameter(Mandatory)][string]$Channel,
         [Parameter(Mandatory)][string]$Key, [Parameter(Mandatory)][string]$Folder,
         [Parameter(Mandatory)][string]$Recipient, [string]$File = '', [string]$Account = '', [int]$Count = 1,
-        [Parameter(Mandatory)][scriptblock]$Sender
+        [Parameter(Mandatory)][scriptblock]$Sender, [scriptblock]$Verifier
     )
     Start-Send -LaneDir $LaneDir -Channel $Channel -Key $Key -Folder $Folder -Recipient $Recipient -File $File -Account $Account -Count $Count
     try { $err = [string](& $Sender); $result = 'sent' }
@@ -281,9 +288,11 @@ function Invoke-Send {
         $err = "$($_.Exception.Message) $($_.ErrorDetails.Message)".Trim()   # the gateway's reply body says why
         $timeout = $_.Exception -is [TimeoutException] -or $_.Exception.InnerException -is [TimeoutException] -or $err -match 'timed? ?out'
         $result = if ($timeout) { 'unknown' } else { 'failed' }
+        $seen = if ($Verifier) { try { & $Verifier } catch { } }
+        if ($seen -eq 'sent') { $result = 'sent'; $err = "found at the gateway after: $err" } elseif ($seen -eq 'missing') { $result = 'failed' }
     }
     Complete-Send -LaneDir $LaneDir -Channel $Channel -Key $Key -Result $result -Message $err -File $File
     $result
 }
 
-Export-ModuleMember -Function Get-WhatsAppContact, Get-SendPart, Get-LastSend, Get-DailyCap, Get-SendSetting, Read-Outbox, Get-SgNow, Read-SendLog, Get-OpenSends, Get-SentToday, Test-AttemptedToday, Get-RetryAt, Get-LinkedInMonthly, Get-ReplyOwner, Get-NotifyMode, Set-NoticeCaller, Test-Sendable, Start-Send, Complete-Send, Invoke-Send
+Export-ModuleMember -Function Get-WhatsAppContact, Get-SendPart, Get-LastSend, Get-DailyCap, Get-SendSetting, Read-Outbox, Get-SgNow, Read-SendLog, Get-OpenSends, Get-SentToday, Test-AttemptedToday, Get-RetryAt, Get-AttemptStart, Get-LinkedInMonthly, Get-ReplyOwner, Get-NotifyMode, Set-NoticeCaller, Test-Sendable, Start-Send, Complete-Send, Invoke-Send
