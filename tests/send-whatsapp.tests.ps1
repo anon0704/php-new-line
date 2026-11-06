@@ -181,6 +181,8 @@ Assert-Equal 'missing' (Test-WahaSentMessage $vf $since { & $ack -1 }) 'a messag
 Assert-Equal $null (Test-WahaSentMessage $vf $since { & $ack 0 }) 'a pending message cannot tell'
 Assert-Equal 'sent' (Test-WahaSentMessage $vf $since { & $ack 1 }) 'an acknowledged message went'
 Assert-Equal 'sent' (Test-WahaSentMessage $vf $since { ,@((& $ack 1), (& $mine 'Something else')) }) 'a reply that arrives as one nested array is read'
+Assert-Equal $null (Test-WahaSentMessage $vf $since { $null }) 'an empty reply cannot tell'
+Assert-Equal $null (Test-WahaSentMessage $vf $since { '' }) 'a blank reply cannot tell'
 Assert-Equal $null (Test-WahaSentMessage $vf $since { @(@{ fromMe = $true; body = 'Hi, a quick idea.'; timestamp = $nowEpoch }) }) 'a message with no ack cannot tell'
 Assert-Equal $null (Test-WahaSentMessage $vf $since { 1..20 | ForEach-Object { & $mine "other $_" ($nowEpoch + $_) } }) 'a full window newer than the attempt cannot tell'
 Assert-Equal $null (Test-WahaSentMessage $vf $since { @(@{ fromMe = $false; body = 'x' }) + (1..19 | ForEach-Object { & $mine "other $_" ($nowEpoch + $_) }) }) 'a message with no timestamp cannot tell'
