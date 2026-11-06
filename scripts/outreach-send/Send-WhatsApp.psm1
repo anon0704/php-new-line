@@ -32,7 +32,7 @@ function Test-WahaSentMessage {
     $limit = 20
     try {
         $o = Read-Outbox $File
-        $msgs = @(& $Caller "/api/$(Get-SendSetting WAHA_SESSION)/chats/$(ConvertTo-ChatId $o.To)/messages" @{ limit = $limit; downloadMedia = 'false' })
+        $msgs = @(@(& $Caller "/api/$(Get-SendSetting WAHA_SESSION)/chats/$(ConvertTo-ChatId $o.To)/messages" @{ limit = $limit; downloadMedia = 'false' }) | ForEach-Object { $_ })   # a one-message reply arrives nested
     } catch { return }
     if (-not $msgs.Count -or ($msgs | Where-Object { $null -eq $_.timestamp })) { return }
     $from = [DateTimeOffset]::new($Since, [TimeSpan]::FromHours(8)).ToUnixTimeSeconds()
