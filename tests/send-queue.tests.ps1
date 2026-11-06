@@ -165,6 +165,15 @@ Assert-Equal 2 $script:wa.Count 'both WhatsApp messages went'
 Assert-Equal 0 @(Read-SendQueue $h.Lane).Count 'the sent WhatsApp leaves the queue'
 Assert-Equal 0 (Add-ToSendQueue $h.Lane @($h.Item) -Now ([datetime]'2026-11-02T08:00:00')) 'a WhatsApp with both messages sent is not queued again'
 
+# A WhatsApp stopped by an unknown send does not take the run's one send from the emails
+$wsU = New-TestLane; $u = New-WaQueueLane $wsU 'u'; $ub = New-QueueLane $wsU 'ub' 1
+Add-ToSendQueue $u.Lane @($u.Item) -Now ([datetime]'2026-11-02T08:00:00') | Out-Null
+Add-ToSendQueue $ub.Lane $ub.Items -Now ([datetime]'2026-11-02T08:00:00') | Out-Null
+[pscustomobject][ordered]@{ time = '2026-11-01T10:00:00'; key = 'OTHER'; folder = ''; account = ''; recipient = '+6591234567'; file = 'whatsapp.txt'; hash = ''; result = 'unknown'; error = 'timeout' } | Export-Csv (Join-Path $u.Lane 'sends-whatsapp.csv') -NoTypeInformation -Encoding utf8
+$script:sent = 0
+Invoke-DueSends $wsU -Now ([datetime]'2026-11-02T19:59:59') -WhatsAppCaller { param($p, $b) } -EmailCaller { param($m) $script:sent++ } | Out-Null
+Assert-Equal 1 $script:sent 'the email still goes while a WhatsApp is stopped by an unknown send'
+
 $ws9 = New-TestLane; $k = New-WaQueueLane $ws9 'k'
 Add-ToSendQueue $k.Lane @($k.Item) -Now ([datetime]'2026-11-02T08:00:00') | Out-Null
 Invoke-DueSends $ws9 -Now ([datetime]'2026-11-02T19:59:59') -WhatsAppCaller { param($p, $b) if ($p -eq '/api/sendText' -and $b.text -eq 'More?') { throw 'refused' } } | Out-Null
