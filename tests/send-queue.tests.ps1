@@ -159,7 +159,7 @@ Add-ToSendQueue $h.Lane @($h.Item) -Now ([datetime]'2026-11-02T08:00:00') | Out-
 Add-ToSendQueue $hb.Lane $hb.Items -Now ([datetime]'2026-11-02T08:00:00') | Out-Null
 $script:wa = @(); $script:sent = 0
 Invoke-DueSends $ws8 -Now ([datetime]'2026-11-02T19:59:59') -WhatsAppCaller { param($p, $b) $script:wa += $p } -EmailCaller { param($m) $script:sent++ } | Out-Null
-Assert-Equal 1 ([int]($script:wa.Count -eq 2) + [int]($script:sent -eq 1)) 'one run sends either both WhatsApp messages or the email, not both'
+Assert-Equal 3 ($script:wa.Count + $script:sent) 'one run sends a WhatsApp and an email together: each channel has its own slot'
 Invoke-DueSends $ws8 -Now ([datetime]'2026-11-02T19:59:59') -WhatsAppCaller { param($p, $b) $script:wa += $p } -EmailCaller { param($m) $script:sent++ } | Out-Null
 Assert-Equal 2 $script:wa.Count 'both WhatsApp messages went'
 Assert-Equal 0 @(Read-SendQueue $h.Lane).Count 'the sent WhatsApp leaves the queue'
