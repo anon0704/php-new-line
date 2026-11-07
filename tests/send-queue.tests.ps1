@@ -30,7 +30,7 @@ $q = Read-SendQueue $a.Lane
 $today = @($q | Where-Object { $_.due.StartsWith('2026-11-02') })
 Assert-Equal 27 $today.Count 'today takes the cap of 27'
 Assert-Equal 3 @($q | Where-Object { $_.due.StartsWith('2026-11-03') }).Count 'three wait for tomorrow'
-Assert-True (-not ($today | Where-Object { ([datetime]$_.due).Hour -lt 9 -or ([datetime]$_.due).Hour -ge 20 })) 'every time is between 9:00 and 20:00'
+Assert-True (-not ($today | Where-Object { ([datetime]$_.due).Hour -lt 8 -or ([datetime]$_.due).Hour -ge 20 })) 'every time is between 8:00 and 20:00'
 Assert-Equal 0 (Add-ToSendQueue $a.Lane $a.Items -Now $morning) 'queueing again adds nothing'
 Assert-Throws { Add-ToSendQueue $a.Lane @([pscustomobject]@{ key = 'K1'; folder = 'p1'; channel = 'linkedin'; file = 'x' }) -Now $morning } 'LinkedIn is not queued'
 
@@ -388,7 +388,7 @@ Assert-Equal 10 @($todayA | Where-Object { $_.file -eq 'email.txt' }).Count 'AE1
 Assert-Equal 10 $todayB.Count 'AE1: 10 first contacts from lane b go today'
 Assert-Equal 2 @($qa | Where-Object { $_.file -eq 'email-2.txt' -and (Get-DueDay $_) -eq $d1 }).Count 'AE1: the other 2 follow-ups go tomorrow'
 Assert-Equal 20 @($qa | Where-Object { $_.file -eq 'email.txt' -and (Get-DueDay $_) -gt $d0 }).Count 'AE1: 20 first contacts wait for later'
-Assert-True (-not ($qa + $qb | Where-Object { ([datetime]$_.due).Hour -lt 9 -or ([datetime]$_.due).Hour -ge 20 })) 'planned times stay between 9:00 and 20:00'
+Assert-True (-not ($qa + $qb | Where-Object { ([datetime]$_.due).Hour -lt 8 -or ([datetime]$_.due).Hour -ge 20 })) 'planned times stay between 8:00 and 20:00'
 
 # AE2: the engine's order within a lane: batch, then rank; no rank row goes last
 $wsR = New-TestLane

@@ -1,4 +1,4 @@
-# The lane's send-queue.csv: today's emails and WhatsApps at random times between 9:00 and 20:00
+# The lane's send-queue.csv: today's emails and WhatsApps at random times between 8:00 and 20:00
 # Singapore time, within the shared daily cap (U4). The queue only says when; the send log says what went.
 
 Import-Module (Join-Path $PSScriptRoot 'SendLog.psm1')
@@ -9,7 +9,7 @@ Import-Module (Join-Path $PSScriptRoot '..\chain\Chain.psm1') -DisableNameChecki
 
 $script:FollowUpCap = 7   # of the daily cap, at most this many are follow-ups (Email 2 / WhatsApp 2)
 $script:HeldLocks = @{}
-$script:StartHour = 9
+$script:StartHour = 8
 $script:EndHour = 20
 $script:FollowUp = @{ 'email-\d+\.txt$' = 'email.txt'; 'whatsapp2\.txt$' = 'whatsapp.txt' }   # Email 2 / WhatsApp 2: due follow_up_days after the first's logged send
 
