@@ -383,8 +383,8 @@ function Invoke-DueSends {
         Update-SendPlan -WorkspaceDir $WorkspaceDir -Now $Now
         Set-Content -LiteralPath $marker -Value $today
     }
-    # At most one send per run (every 10 minutes) from random lanes, so overdue items still go out spread apart; now lanes send all due.
-    $script:SentThisRun = $false
+    # At most one email and one WhatsApp per run (every 10 minutes), from any lane, so overdue items still go out spread apart; now lanes send all due.
+    $script:SentThisRun = @{}
     foreach ($lane in Get-ChildItem -LiteralPath (Join-Path $WorkspaceDir 'lanes') -Directory -ErrorAction SilentlyContinue) {
         Invoke-LaneDue $WorkspaceDir $lane $Now $EmailCaller $WhatsAppCaller
     }
@@ -410,14 +410,14 @@ function Invoke-LaneDue($WorkspaceDir, $lane, [datetime]$Now, $EmailCaller, $Wha
                 $at = ([datetime]$first.time).AddDays($days)
                 if ($at -gt [datetime]$q.due) { $q.due = $at.ToString('s') }
             }
-            if ([datetime]$q.due -gt $Now -or ($script:SentThisRun -and -not $atOnce)) { $keep += $q; continue }
+            if ([datetime]$q.due -gt $Now -or ($script:SentThisRun[$q.channel] -and -not $atOnce)) { $keep += $q; continue }
             $weight = Get-RowWeight $lane.FullName $q
             if ((Get-SentToday $WorkspaceDir) + $pending + $weight -gt (Get-DailyCap $Now $WorkspaceDir) -or $Now.Hour -ge $script:EndHour) {
                 $w = Get-Window $Now.Date.AddDays(1) $Now
                 $q.due = (Get-RandomTimes 1 $w[0] $w[1])[0].ToString('s'); $keep += $q; $lines += "moved to tomorrow: $($q.key) $($q.channel)"; continue
             }
             $keep += $q; $send += $q; $pending += $weight
-            if (-not $atOnce) { $script:SentThisRun = $true }
+            if (-not $atOnce) { $script:SentThisRun[$q.channel] = $true }
         }
         Write-SendQueue $lane.FullName $keep
         @{ Lines = $lines; Send = $send }
