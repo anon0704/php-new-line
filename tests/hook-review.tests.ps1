@@ -104,6 +104,60 @@ $r = & $write -LaneDir $t.Lane
 Assert-Equal 0 @($r.Dropped).Count 'reported only once'
 Assert-Equal 3 $r.Listed 'still not listed'
 
+# U3. AE1: 'B yes all' approves every file of every item, named.
+$t = New-ReviewLane
+& $write -LaneDir $t.Lane | Out-Null
+$a = Add-HookReviewAnswer -LaneDir $t.Lane -Reply 'B yes all'
+Assert-Equal '1,2,3,4' (@($a.Approved).number -join ',') 'every listed number approved'
+$rows = @(Import-Csv (Join-Path $t.Lane 'approvals.csv'))
+Assert-Equal 5 @($rows | Where-Object { $_.decision -eq 'approved' -and $_.note -like 'named via hook-review *' }).Count 'one named row per file'
+Assert-Equal 'UEN:T00TEST1A,whatsapp,outbox/whatsapp.txt' ("$($a.Approved[1].key),$($a.Approved[1].channel),$($a.Approved[1].file)") 'approved item gives key, channel, first file'
+Assert-Equal 0 (& $write -LaneDir $t.Lane).Listed 'nothing left to review'
+
+# AE2: 'B yes except 2' approves the rest and rejects 2.
+$t = New-ReviewLane
+& $write -LaneDir $t.Lane | Out-Null
+$a = Add-HookReviewAnswer -LaneDir $t.Lane -Reply 'B yes except 2'
+Assert-True ((@($a.Approved).number -join ',') -eq '1,3,4' -and ($a.Rejected -join ',') -eq '2') '1, 3, 4 approved; 2 rejected'
+Assert-Equal 2 @(Import-Csv (Join-Path $t.Lane 'approvals.csv') | Where-Object { $_.decision -eq 'rejected' -and $_.note -like 'rejected via hook-review *' }).Count 'both WhatsApp messages rejected'
+Assert-Equal 0 (& $write -LaneDir $t.Lane).Listed 'the rejected item is not listed again'
+
+# A note wins over any yes line.
+$t = New-ReviewLane
+& $write -LaneDir $t.Lane | Out-Null
+$a = Add-HookReviewAnswer -LaneDir $t.Lane -Reply "B yes except 3`nB 3: shorter opener"
+Assert-True (-not $a.Rejected -and $a.Redraft[0].number -eq 3 -and $a.Redraft[0].note -eq 'shorter opener') 'except plus a note is a redraft'
+Assert-True (@(Import-Csv (Join-Path $t.Lane 'approvals.csv')).note -contains 'redraft: shorter opener') 'redraft note recorded'
+$t = New-ReviewLane
+& $write -LaneDir $t.Lane | Out-Null
+$a = Add-HookReviewAnswer -LaneDir $t.Lane -Reply "B yes all`r`nB2: warmer"
+Assert-True ((@($a.Approved).number -join ',') -eq '1,3,4' -and $a.Redraft[0].number -eq 2) 'yes all plus a note: the note wins for its number'
+
+# AE3: an edit after the build is reported changed; the same text with CRLF endings is approved at its new version.
+$t = New-ReviewLane
+& $write -LaneDir $t.Lane | Out-Null
+Set-Content (Join-Path $t.A 'email.txt') "To: a@example.com`nSubject: Your tender`n`nEdited hook"
+[IO.File]::WriteAllText((Join-Path $t.B 'email.txt'), "To: b@example.com`r`nSubject: Hi`r`n`r`nBeta hook line`r`n")
+$newRef = Get-ApprovalRef $t.Lane (Join-Path $t.B 'email.txt')
+$a = Add-HookReviewAnswer -LaneDir $t.Lane -Reply 'B yes all'
+Assert-Equal '1' ($a.Changed -join ',') 'the edited item is reported changed'
+$rows = @(Import-Csv (Join-Path $t.Lane 'approvals.csv'))
+Assert-True (-not ($rows.item -match 'alpha.*email')) 'no row for the changed item'
+Assert-Equal $newRef.version (@($rows | Where-Object item -EQ $newRef.item)[0].version) 'a copied-back draft with the same text is approved at its new version'
+
+# Bad replies and a missing chain-run marker throw before writing.
+$t = New-ReviewLane
+& $write -LaneDir $t.Lane | Out-Null
+Assert-Throws { Add-HookReviewAnswer -LaneDir $t.Lane -Reply 'B yes some' } 'an unknown form throws'
+Assert-Throws { Add-HookReviewAnswer -LaneDir $t.Lane -Reply "B yes all`nB 9: x" } 'an unknown number throws'
+Remove-Item (Join-Path $t.Lane 'chain-run.active')
+Assert-Throws { Add-HookReviewAnswer -LaneDir $t.Lane -Reply 'B yes all' } 'no chain-run marker throws'
+Assert-True (-not (Test-Path (Join-Path $t.Lane 'approvals.csv'))) 'nothing written'
+
+# AE5: after the build a bare approval of an arm-B item is still refused below 50.
+Start-ChainRun $t.Lane test
+Assert-Throws { Add-Approval $t.Lane -ItemPath (Join-Path $t.A 'email.txt') -Decision approved } 'a bare yes cannot approve an arm-B item'
+
 # Test off: nothing written.
 $t = New-ReviewLane
 Set-Content (Join-Path $t.Lane 'lane.md') 'daily_target: 3'
