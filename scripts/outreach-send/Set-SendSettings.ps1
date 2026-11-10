@@ -17,6 +17,7 @@ $fields = @(
     @{ Name = 'WAHA_API_KEY'; Ask = 'WAHA API key'; Secret = $true }
     @{ Name = 'WAHA_SESSION'; Ask = 'WAHA session name of the sending number' }
     @{ Name = 'OWNER_MOBILE'; Ask = 'Your mobile number for the 8:30 morning report (Singapore, e.g. 91234567)' }
+    @{ Name = 'REPORT_TO'; Ask = 'Optional: WhatsApp group id (ends @g.us) or mobile to send the morning report to (Enter = your mobile)' }
     @{ Name = 'TELEGRAM_BOT_TOKEN'; Ask = 'Telegram bot token (from @BotFather)'; Secret = $true }
     @{ Name = 'TELEGRAM_CHAT_ID'; Ask = 'Telegram chat id for the pings' }
 )

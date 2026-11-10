@@ -1,5 +1,5 @@
 # Registers this machine's three outreach tasks for the current user (run once in setup; see docs/setup.md):
-#   'Outreach morning report' daily 8:30: WhatsApps the owner yesterday's report
+#   'Outreach morning report' daily 8:30: WhatsApps the report chat yesterday's report
 #   'Outreach due sends'      every 10 minutes, 8:00-20:00: sends queued emails and WhatsApps that are due
 #   'Outreach timeout pings'  every hour, 9:00-24:00: Telegram ping while any send's result is unknown
 # Times are this PC's clock, which must be on Singapore time. Remove with Unregister-ScheduledTask.

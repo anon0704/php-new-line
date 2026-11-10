@@ -11,6 +11,11 @@ function ConvertTo-ChatId([string]$Mobile) {
     "$d@c.us"
 }
 
+function ConvertTo-ChatTarget([string]$To) {
+    # A WhatsApp group id as it is, else a Singapore mobile as a chat id. Report and notice chats only; recipients stay mobile-only.
+    if ($To -match '^[\d-]+@g\.us$') { $To } else { ConvertTo-ChatId $To }
+}
+
 function Invoke-Waha {
     param([Parameter(Mandatory)][string]$Path, [Parameter(Mandatory)][hashtable]$Body, [int]$TimeoutSec = 60)
     $Body.session = Get-SendSetting WAHA_SESSION
@@ -113,4 +118,4 @@ function Send-OutreachWhatsApp {
     $result
 }
 
-Export-ModuleMember -Function Send-OutreachWhatsApp, ConvertTo-ChatId, Get-WhatsAppMessages, Get-UnsentWhatsApp, Invoke-Waha, Invoke-WahaGet, Test-WahaSentMessage
+Export-ModuleMember -Function Send-OutreachWhatsApp, ConvertTo-ChatId, ConvertTo-ChatTarget, Get-WhatsAppMessages, Get-UnsentWhatsApp, Invoke-Waha, Invoke-WahaGet, Test-WahaSentMessage
