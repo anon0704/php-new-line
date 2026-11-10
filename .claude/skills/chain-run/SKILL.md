@@ -1,6 +1,6 @@
 ---
 name: chain-run
-description: Run a lane's whole first-contact chain for one batch and stop once, at the owner's check (component 5, version 1). Resumes each prospect from its status in the lane register, picks new prospects to reach the lane's daily target, runs contact discovery and collateral preparation on each, builds one review batch (email drafts in the sending mailbox, WhatsApp text, portal answers), then on the owner's "yes" or "yes except ..." approves the items and hands them to the sender. Use whenever the user asks to run the chain, run a lane end to end, prepare today's batch, resume an interrupted run, or says "yes" or "yes except ..." to a review batch, even if they only name the lane. Do not use for one stage alone (use prospect-engine, contact-discovery, collateral-prep or outreach-send).
+description: Run a lane's whole first-contact chain for one batch and stop once, at the owner's check (component 5, version 1). Resumes each prospect from its status in the lane register, picks new prospects to reach the lane's daily target, runs contact discovery and collateral preparation on each, builds one review batch (email drafts in the sending mailbox, WhatsApp text, LinkedIn items, portal answers), then on the owner's "yes" or "yes except ..." approves the items and hands them to the sender. Use whenever the user asks to run the chain, run a lane end to end, prepare today's batch, resume an interrupted run, or says "yes" or "yes except ..." to a review batch, even if they only name the lane. Do not use for one stage alone (use prospect-engine, contact-discovery, collateral-prep or outreach-send).
 ---
 
 # Chain run
@@ -60,14 +60,14 @@ Prospects may run in parallel, one subagent each. After each subagent returns, `
 
 Dispatch outreach-send (`model: sonnet`, `effort: medium`, told to follow its skill in full, that this is a chain run, and the context block) for the job "build review batch" on every prospect in the batch at `pack-ready`. It writes the outbox files, saves the email drafts, writes `portal-answers.md` and returns the items.
 
-Then write one summary: for each item, the prospect, channel, file, version and route label as returned. Say where the drafts are. Ask: "Say yes, or yes except <items>." **Stop and wait.** This is the only stop.
+Then write one summary: for each item, the prospect, channel, file, version and route label as returned; for each LinkedIn item, the recipient, type, InMail credit yes/no and text. Say where the drafts are. Ask: "Say yes, or yes except <items>." **Stop and wait.** This is the only stop.
 
 ### 5. On the owner's answer
 
 1. Dispatch outreach-send (same settings) for "after yes", call 1, *copy back*, on the approved email items. Hold back any item it reports as failed.
 2. For each approved item not held back: `Add-Approval -LaneDir <lane> -ItemPath <file> -Decision approved` (use `rejected` for a named exception).
 3. When every item of a prospect is approved, `Set-ProspectStatus <lane> <key> approved -Actor agent`. A prospect with a held-back or excepted item stays `pack-ready`.
-4. Dispatch outreach-send for "after yes", call 2, *queue and submit*, on the approved items. The sender's cap and order decide when each goes.
+4. Dispatch outreach-send for "after yes", call 2, *queue and submit*, on the approved items. The sender's cap and order decide when each goes; approved LinkedIn items are sent one at a time.
 
 ### 6. Return
 

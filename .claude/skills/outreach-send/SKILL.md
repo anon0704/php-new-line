@@ -1,11 +1,11 @@
 ---
 name: outreach-send
-description: Send a lane's first-contact packs and keep the send logs (component 4, version 3). Queues today's emails and WhatsApps within the legal daily cap, sends LinkedIn notes and job-portal items with Claude in Chrome, does a portal run on request, shows the send list by day, moves or swaps queued items, logs calls, resolves a send whose result is unknown, stops or resumes sending, and shows what went out. Use whenever the user asks to send, queue, show the list, move or swap an item, run the portals, stop, resume or check outreach for a lane, say a call was made or a message did or did not go, even if they only name the lane. Do not use for picking prospects (prospect-engine), writing packs (collateral-prep) or finding contacts (contact-discovery).
+description: Send a lane's first-contact packs and keep the send logs (component 4, version 3). Queues today's emails and WhatsApps within the legal daily cap, sends LinkedIn items through Sales Navigator and job-portal items with Claude in Chrome, does a portal run on request, shows the send list by day, moves or swaps queued items, logs calls, resolves a send whose result is unknown, stops or resumes sending, and shows what went out. Use whenever the user asks to send, queue, show the list, move or swap an item, run the portals, stop, resume or check outreach for a lane, say a call was made or a message did or did not go, even if they only name the lane. Do not use for picking prospects (prospect-engine), writing packs (collateral-prep) or finding contacts (contact-discovery).
 ---
 
 # Outreach send
 
-Scripts in `scripts/outreach-send/` do the checks, logging, queueing and sending; this skill decides which to run and does the two things a script cannot: copying each pack item into its outbox file, and the LinkedIn and job-portal sends in Chrome. Sending works on the audit basis in `AGENTS.md`.
+Scripts in `scripts/outreach-send/` do the checks, logging, queueing and sending; this skill decides which to run and does the two things a script cannot: copying each pack item into its outbox file, and the LinkedIn sends through the sales-navigator skill and the job-portal sends in Chrome. Sending works on the audit basis in `AGENTS.md`.
 
 Work in the lane folder, `<WORKSPACE_DIR>/lanes/<lane>/`, resolving every workspace path from `WORKSPACE_DIR`.
 
@@ -41,30 +41,37 @@ In `lanes/<lane>/reports/outreach-send-workings.md`, under **"Outreach send run 
 
 ### 1. Check the lane
 
-Run `pwsh -NoProfile -File scripts/outreach-send/Test-SendSetup.ps1`. With no `reply_owner:` (input 3), record why, point the owner to `docs/setup.md` and go to step 5. A channel the job uses that is not `ready` is skipped and reported in step 4 as "not possible: <reason>"; the others carry on. For LinkedIn or job-portal sends, select the `chrome_browser:` browser (else the connected one; not connected is "not possible: Chrome <name> not connected"), then open the site; if it is not signed in, that channel is not ready.
+Run `pwsh -NoProfile -File scripts/outreach-send/Test-SendSetup.ps1`. With no `reply_owner:` (input 3), record why, point the owner to `docs/setup.md` and go to step 5. A channel the job uses that is not `ready` is skipped and reported in step 4 as "not possible: <reason>"; the others carry on. For job-portal sends, select the `chrome_browser:` browser (else the connected one; not connected is "not possible: Chrome <name> not connected"), then open the site; if it is not signed in, that channel is not ready.
 
 ### 2. Do the job
 
 **Send a prospect's pack** (the default when a request names a lane or prospect; "queue today's sends" is this for every prospect at `pack-ready`, `approved` or `sent` in `prospects.csv`). Cover every channel of the lane's pack:
 1. Email, and each WhatsApp message, with no `sent` or `unknown` row for that outbox file in the channel's log: write `prospects/<folder>/outbox/<channel>.txt`, and each further message or email the pack shows (architecture `1 → 4`) as `whatsapp-2.txt`, `whatsapp-3.txt`…, `email-2.txt`, or WhatsApp 2's messages as `whatsapp2.txt`, `whatsapp2-2.txt`… in send order: line 1 `To: <its address or mobile from contacts.md>`, for email line 2 `Subject: <the item's subject>`, `Attachment: <image file in the prospect folder>` when the item's brief or the message places an image, then a blank line and that body exactly (items may be sections of one `text-pack.md`; never copy a draft's own "To:" line). No route in `contacts.md` means not possible. Before `Add-ToSendQueue`, run `Get-UnapprovedItems -LaneDir <lane> -Items <the same list>`; for the items it returns, show the owner the list (prospect, channel, file, attachment) and ask once: "Sending these records your approval of them. Approve?" On her yes, run `Add-Approval -LaneDir <lane> -ItemPath <file> -Decision approved` for each and `Set-ProspectStatus <lane> <key> approved -Actor agent` for a prospect at `pack-ready` once `Get-UnapprovedItems` returns none of its items. Then run `Add-ToSendQueue` with only the items `Get-UnapprovedItems` no longer returns: `-LaneDir <lane> -Items <list of @{ key; folder; channel; file = 'outbox/<channel>.txt' }>`, one item per prospect and channel, plus one each for `email-2.txt` and `whatsapp2.txt`; the sender sends a WhatsApp's further messages after it, in order, and Email 2 or WhatsApp 2 the lane's `follow_up_days` after the first's logged send (timing follows the lane's `send_schedule:`: absent or `random`, random times 9:00–20:00; `now`, due at once; both within the shared daily cap of 27, the rest on later days, skipping anything queued or sent). For a `now` lane, run `Invoke-DueSends $env:WORKSPACE_DIR` right after; otherwise the scheduled task sends when due. Show `Read-SendQueue <lane>`.
-2. LinkedIn: if `contacts.md` lists the owner's or director's own LinkedIn profile, the prospect is a candidate for the month's shortlist; otherwise no LinkedIn outreach.
+2. LinkedIn: each `outbox/linkedin-<type>-<n>.txt` (`<type>` `inmail`, `open` or `note`) is one item, sent as in "Send LinkedIn items"; none, no LinkedIn outreach.
 3. Job portal: when `contacts.md` has a posting URL, apply with the pack's PDF as below.
 
-**Send LinkedIn notes or job-portal items** (Claude in Chrome):
-1. For each prospect, take the profile or portal URL from `contacts.md` and the item text from the pack. LinkedIn notes go on the lane's `linkedin_notes_day` when set (any day when not), to the top `linkedin_notes_per_month` candidates (from `lane.md`) by the lane's ranking; the rest get no LinkedIn send.
-2. The item file is `outbox/linkedin.txt` (written as in "Send a prospect's pack" step 1, `To: <profile url>`) or `portal-answers.md` (written as in "Chain run: build review batch" step 3). Check `Get-UnapprovedItems -LaneDir <lane> -Items <the item>` returns nothing, else ask once as in "Send a prospect's pack" step 1. Run `Start-Send` (SendLog.psm1) `-LaneDir <lane> -Channel linkedin|portal -Key <key> -Folder <folder> -Recipient <url> -File <full path of the item file>`. If it throws, do not send; report why.
+**Send job-portal items** (Claude in Chrome):
+1. For each prospect, take the portal URL from `contacts.md` and the item text from the pack.
+2. The item file is `portal-answers.md` (written as in "Chain run: build review batch" step 3). Check `Get-UnapprovedItems -LaneDir <lane> -Items <the item>` returns nothing, else ask once as in "Send a prospect's pack" step 1. Run `Start-Send` (SendLog.psm1) `-LaneDir <lane> -Channel portal -Key <key> -Folder <folder> -Recipient <url> -File <full path of the item file>`. If it throws, do not send; report why.
    Job portal: first check the pack names this posting's company and role, else "not possible: pack does not match posting". Open the posting's `/apply` page if the apply button does not move. Upload the `Attachment:` PDF named in `portal-answers.md`, untick "Make this my default resumé" and confirm it stays unticked; upload that PDF as the cover letter too, and paste the cover-letter text from `portal-answers.md` into the cover-letter box only, never as a screening answer. Before answering any screening question (in a chain run, answer from `portal-answers.md` instead), stop and show the owner the full table, one row per question: question, type (free text, multiple choice, drop-down, checkbox, yes/no), every option offered, for every question a proposed answer most likely to pass screening (never blank) and the fact it rests on, or where no fact fits, the answer screening favours labelled "no fact in ABOUT-FIRM or pack — owner to confirm", from `docs/firm/ABOUT-FIRM.md` or the pack; where options differ from those facts, pick the one they best support (the firm's 20 years over a person's 5). Ask only "Shall I proceed with these?"; answer after she confirms or corrects, clicking radio buttons and checkboxes, not form_input. With `portal_submit: no` in `lane.md`, stop on the final review page without submitting, leave it open, and log `-Result failed -Message "stopped at review page"`.
 3. Send it in Chrome exactly as written, then `Complete-Send -LaneDir <lane> -Channel <channel> -Key <key> -Result sent`. If it failed, `-Result failed -Message <what happened>`; if you cannot tell whether it went, `-Result unknown`.
+
+**Send LinkedIn items** (in an app session the owner can see; one at a time through the sales-navigator skill, `.claude/skills/sales-navigator/`):
+1. Item file `outbox/linkedin-<type>-<n>.txt` (written as in "Send a prospect's pack" step 1, `To: <profile url>`). Check `Get-UnapprovedItems -LaneDir <lane> -Items <the item>` returns nothing, else ask once as there.
+2. `Invoke-Send -LaneDir <lane> -Channel linkedin -Key <key> -Folder <folder> -Recipient <profile url> -File <full path of the item file> -Sender { <the sales-navigator send of that item> }`. The sender returns `credits-left: <n>`; it is logged.
+3. A refusal from `Test-Sendable` means hold the item and report its reason; never change its type or wording.
+4. Between sends wait a random gap inside `linkedin_gap_minutes`.
+5. On a `stop-signal` from the sales-navigator skill, `Complete-Send -Result unknown`: LinkedIn stops in every lane until the operator resolves it. WhatsApp the operator by the existing notice path.
 
 **Chain run: build review batch.** For each prospect named at `pack-ready`, nothing is sent or queued:
 1. Write the outbox files as in "Send a prospect's pack" step 1, without the approval check, `Add-Approval` or `Add-ToSendQueue`.
 2. `Save-EmailDraft -OutboxPath <file>` for each `outbox/email*.txt`; keep the id it returns.
 3. Job portal: one posting at a time, open it, read the screening questions without answering, write `prospects/<folder>/portal-answers.md`: a first line `Attachment: <pack PDF file in the prospect folder>`, then the cover-letter response text and the proposed-answer table (as in the portal send), close it.
-4. Return one item per outbox file and portal posting: prospect, channel, file, version (`Get-ApprovalRef`'s version), draft id for an email, and the route label (`inferred` for an address that is only inferred, `role inbox` for a role inbox).
+4. Return one item per outbox file and portal posting: prospect, channel, file, version (`Get-ApprovalRef`'s version), draft id for an email, and the route label (`inferred` for an address that is only inferred, `role inbox` for a role inbox); for a LinkedIn item, its type and whether it uses an InMail credit.
 
 **Chain run: after yes.** For the approved items the caller names, in two calls:
 1. *Copy back:* for each email, `Copy-DraftToOutbox -OutboxPath <file> -Id <id>`. A missing or duplicate draft throws; hold that item back and report it. Return each item's new version (`Get-ApprovalRef`). The caller records approval after this call, so the approved version is the edited file.
-2. *Queue and submit:* `Add-ToSendQueue` for the approved email and WhatsApp items; submit each approved portal item one at a time from `portal-answers.md` (its Attachment and cover-letter text), answering the screening questions from it with no "Shall I proceed" prompt, logged as in the portal send; a guard refusal, CAPTCHA or unexpected page stops that item and is reported.
+2. *Queue and submit:* `Add-ToSendQueue` for the approved email and WhatsApp items; submit each approved portal item one at a time from `portal-answers.md` (its Attachment and cover-letter text), answering the screening questions from it with no "Shall I proceed" prompt, logged as in the portal send; send each approved LinkedIn item as in "Send LinkedIn items"; a guard refusal, CAPTCHA or unexpected page stops that item and is reported.
 
 **Show the list:** `Read-SendQueue` for every lane folder under `<WORKSPACE_DIR>/lanes/`, grouped by day (the `due` date), each item with its lane (its lane folder), company (its `folder`), channel and time, pinned items marked. Then state the date the last item is due, which is when the backlog ends.
 
@@ -74,7 +81,7 @@ Run `pwsh -NoProfile -File scripts/outreach-send/Test-SendSetup.ps1`. With no `r
 
 **Log a call:** the person says who they called and what happened. `Start-Send -LaneDir <lane> -Channel call -Key <key> -Folder <folder> -Recipient <number from contacts.md>`, then `Complete-Send -LaneDir <lane> -Channel call -Key <key> -Result sent -Message <outcome>`.
 
-**Resolve an unknown send** (also one left at `attempting` by a crash; `Get-OpenSends` lists both): read back the prospect and channel; on the owner's word run `Complete-Send -LaneDir <lane> -Channel <channel> -Key <key> -Result sent|failed -Actor owner`, adding `-File <outbox file>` for a WhatsApp message. The channel reopens and the hourly ping stops once nothing is unknown.
+**Resolve an unknown send** (also one left at `attempting` by a crash; `Get-OpenSends` lists both): read back the prospect and channel; on the owner's word run `Complete-Send -LaneDir <lane> -Channel <channel> -Key <key> -Result sent|failed -Actor owner`, adding `-File <outbox file>` for a WhatsApp message or LinkedIn item. The channel reopens and the hourly ping stops once nothing is unknown.
 
 **Stop or resume:** stop creates an empty `send-stop` file in `WORKSPACE_DIR` (the scheduled sends then send nothing); resume deletes it. Confirm which it is now.
 
@@ -86,7 +93,7 @@ Check every send went through the scripts and each outbox text equals its pack i
 
 ### 4. Return
 
-One line per prospect and pack channel: sent, queued with time, refused with reason, held for the LinkedIn day, or not possible (LinkedIn also states candidate yes/no) with reason; then calls logged, sends resolved and unknown sends.
+One line per prospect and pack channel: sent, queued with time, refused with reason, held (LinkedIn refusal), or not possible with reason; then calls logged, sends resolved and unknown sends.
 
 ### 5. Feedback handoff (every run except a chain run or portal run)
 
