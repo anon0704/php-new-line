@@ -4,6 +4,7 @@ Import-Module (Join-Path $PSScriptRoot '..\scripts\outreach-send\MorningReport.p
 Import-Module (Join-Path $PSScriptRoot '..\scripts\outreach-send\SendLog.psm1') -Force
 
 $env:OWNER_MOBILE = '91234567'
+$env:REPORT_TO = '120363000000000000@g.us'
 
 function Add-Csv([string]$Path, $Row) { $Row | Export-Csv -LiteralPath $Path -NoTypeInformation -Encoding utf8 -Append }
 function Add-SendRow([string]$Lane, [string]$Channel, [string]$Key, [string]$File, [string]$Time, [string]$Result = 'sent') {
@@ -37,34 +38,52 @@ Add-Csv (Join-Path $b 'send-queue.csv') ([pscustomobject]@{ key = 'K10'; folder 
 
 Set-LastRun -WorkspaceDir $ws -Now ([datetime]'2026-11-02T19:50:00')
 $t = Get-MorningReport -WorkspaceDir $ws -Now $now
-Assert-True ($t -match 'Companies reached: 4\b') "companies reached counts distinct first-contact keys incl. portal ($t)"
-Assert-True ($t -match 'Emails sent: 3\b') 'emails sent counts sent rows only'
-Assert-True ($t -match 'WhatsApps sent: 3\b') 'whatsapps sent'
-Assert-True ($t -match 'Follow-ups sent: 2\b') 'follow-ups are email-N and whatsapp2'
-Assert-True ($t -match 'Portal applications submitted: 1\b') 'portal applications'
-Assert-True ($t -match 'Responses: 1\b') 'only yesterday''s replies'
-Assert-True ($t -match 'Going today: 2 of 27') 'going today counts only email and WhatsApp places due today'
-Assert-True ($t -notmatch 'Waiting to send|9 Nov') 'nothing about later days'
+# 4 companies: K1, K2, K5 first contacts and K7's portal application; 3 emails and 3 WhatsApps include the two follow-ups; 2 of 27 places due today (K8, K10)
+Assert-Equal (@('*Scheduled today, 3 Nov 2026 (Tues): 2 of 27*', '', '*Outreach report for 2 Nov 2026 (Mon)*', 'Companies reached: 4', 'Total Emails + WhatsApp sent = 6', '', '* Emails sent: 3', '* WhatsApps sent: 3') -join "`n") $t 'the report is exactly the new layout'
+Assert-True ($t -notmatch 'Follow-ups|Portal|Responses|Going today') 'the dropped lines are gone'
+Assert-True ($t -notmatch '9 Nov') 'nothing about later days'
 Assert-True ($t -notmatch 'did not run') 'ran, so no warning'
+$wsDays = New-TestLane
+$days = 'Sun', 'Mon', 'Tues', 'Wed', 'Thurs', 'Fri', 'Sat'
+foreach ($i in 0..6) {   # 2 Nov 2026 is a Monday; the heading names the day before each date
+    $d = ([datetime]'2026-11-02').AddDays($i)
+    $head = ((Get-MorningReport -WorkspaceDir $wsDays -Now $d.AddHours(8.5)) -split "`n")[0]
+    $prev = $d.AddDays(-1)
+    Assert-Equal "*Outreach report for $($prev.ToString('d MMM yyyy', [Globalization.CultureInfo]::InvariantCulture)) ($($days[[int]$prev.DayOfWeek]))*" $head "heading day name for $($prev.DayOfWeek)"
+}
 
 # AE4: the sender did not run
 $ws2 = New-TestLane
 New-Item -ItemType Directory -Path (Join-Path $ws2 'lanes/a') | Out-Null
 $t2 = Get-MorningReport -WorkspaceDir $ws2 -Now $now
 Assert-True ($t2 -match 'did not run') 'missing stamp says the sender did not run'
+Assert-True ($t2 -like "*Outreach report for 2 Nov 2026 (Mon)*`n*") 'the did-not-run heading is bold'
 Assert-True ($t2 -notmatch 'Emails sent') 'no zeros shown'
 Set-LastRun -WorkspaceDir $ws2 -Now ([datetime]'2026-11-01T20:00:00')
 Assert-True ((Get-MorningReport -WorkspaceDir $ws2 -Now $now) -match 'did not run') 'stamp before the previous day says it did not run'
 
-# Sending: one WhatsApp to the owner, no send-log row, nothing counted
+# Sending: one WhatsApp to the REPORT_TO group, no send-log row, nothing counted
 $before = @(Get-ChildItem -LiteralPath $ws -Recurse -File | ForEach-Object FullName | Sort-Object)
 $script:calls = @()
 $text = Send-MorningReport -WorkspaceDir $ws -Now $now -Caller { param($p, $b) $script:calls += , @($p, $b) }
 $after = @(Get-ChildItem -LiteralPath $ws -Recurse -File | ForEach-Object FullName | Sort-Object)
 Assert-Equal 1 $script:calls.Count 'one message sent'
 Assert-Equal '/api/sendText' $script:calls[0][0] 'sent as text'
-Assert-Equal '6591234567@c.us' $script:calls[0][1].chatId 'goes to OWNER_MOBILE'
+Assert-Equal '120363000000000000@g.us' $script:calls[0][1].chatId 'goes to the REPORT_TO group'
 Assert-Equal $text $script:calls[0][1].text 'the message is the report'
+$env:REPORT_TO = '98765432'
+$null = Send-MorningReport -WorkspaceDir $ws -Now $now -Caller { param($p, $b) $script:calls += , @($p, $b) }
+Assert-Equal '6598765432@c.us' $script:calls[1][1].chatId 'a REPORT_TO mobile becomes a chat id'
+$env:REPORT_TO = 'abc@g.us'
+$null = Send-MorningReport -WorkspaceDir $ws -Now $now -Caller { param($p, $b) $script:calls += , @($p, $b) }
+Assert-Equal '6591234567@c.us' $script:calls[2][1].chatId 'a malformed REPORT_TO falls back to OWNER_MOBILE'
+Remove-Item Env:REPORT_TO
+$settings = Join-Path ([IO.Path]::GetTempPath()) "report-settings-$([guid]::NewGuid()).json"
+Set-Content $settings '{"env":{}}'
+$null = Send-MorningReport -WorkspaceDir $ws -Now $now -SettingsPath $settings -Caller { param($p, $b) $script:calls += , @($p, $b) }
+Assert-Equal '6591234567@c.us' $script:calls[3][1].chatId 'REPORT_TO unset falls back to OWNER_MOBILE'
+Remove-Item $settings
+$env:REPORT_TO = '120363000000000000@g.us'
 Assert-Equal 0 @(Compare-Object $before $after).Count 'no send-log or other file written'
 Assert-Equal 0 (Get-SentToday $ws) 'does not count toward the cap'
 
@@ -72,11 +91,11 @@ Assert-Equal 0 (Get-SentToday $ws) 'does not count toward the cap'
 Set-Content (Join-Path $a 'lane.md') "# Lane`nnotify: per-send"
 Set-Content (Join-Path $b 'lane.md') "# Lane`nnotify: both"
 $t3 = Get-MorningReport -WorkspaceDir $ws -Now $now
-Assert-True ($t3 -match 'Emails sent: 0\b') 'a per-send lane''s emails are absent'
-Assert-True ($t3 -match 'WhatsApps sent: 2\b') 'a both lane''s whatsapps are present'
-Assert-True ($t3 -match 'Portal applications submitted: 1\b') 'a both lane''s portal is present'
-Assert-True ($t3 -match 'Responses: 0\b') 'a per-send lane''s replies are absent'
-Assert-True ($t3 -match 'Going today: 1 of 27') 'a per-send lane''s queue is absent'
+Assert-True ($t3 -match '\* Emails sent: 0\b') 'a per-send lane''s emails are absent'
+Assert-True ($t3 -match '\* WhatsApps sent: 2\b') 'a both lane''s whatsapps are present'
+Assert-True ($t3 -match 'Companies reached: 2\b') 'a both lane''s portal company still counts as reached'
+Assert-True ($t3 -match 'Total Emails \+ WhatsApp sent = 2\b') 'the total is emails plus whatsapps'
+Assert-True ($t3 -match '\(Tues\): 1 of 27\*') 'a per-send lane''s queue is absent'
 Set-Content (Join-Path $a 'lane.md') "# Lane`nnotify: off"
 Set-Content (Join-Path $b 'lane.md') "# Lane`nnotify: per-send"
 Assert-Equal $null (Get-MorningReport -WorkspaceDir $ws -Now $now) 'every lane left out gives no report'

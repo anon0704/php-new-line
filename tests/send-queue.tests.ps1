@@ -30,7 +30,7 @@ $q = Read-SendQueue $a.Lane
 $today = @($q | Where-Object { $_.due.StartsWith('2026-11-02') })
 Assert-Equal 27 $today.Count 'today takes the cap of 27'
 Assert-Equal 3 @($q | Where-Object { $_.due.StartsWith('2026-11-03') }).Count 'three wait for tomorrow'
-Assert-True (-not ($today | Where-Object { ([datetime]$_.due).Hour -lt 9 -or ([datetime]$_.due).Hour -ge 20 })) 'every time is between 9:00 and 20:00'
+Assert-True (-not ($today | Where-Object { ([datetime]$_.due).Hour -lt 8 -or ([datetime]$_.due).Hour -ge 20 })) 'every time is between 8:00 and 20:00'
 Assert-Equal 0 (Add-ToSendQueue $a.Lane $a.Items -Now $morning) 'queueing again adds nothing'
 Assert-Throws { Add-ToSendQueue $a.Lane @([pscustomobject]@{ key = 'K1'; folder = 'p1'; channel = 'linkedin'; file = 'x' }) -Now $morning } 'LinkedIn is not queued'
 
@@ -45,9 +45,11 @@ Add-Content "$($nb.Lane)/prospects/p1/email.txt" 'edited after approval'
 Assert-Throws { Add-ToSendQueue $nb.Lane $nb.Items -Now $morning } 'Add-ToSendQueue refuses an item edited after approval'
 Assert-Equal 0 @(Read-SendQueue $nb.Lane).Count 'an item edited after approval is not on the send list'
 $nc = New-QueueLane $wsN 'nc' 1
+Start-ChainRun -LaneDir $nc.Lane -RunId test
 Add-Approval -LaneDir $nc.Lane -ItemPath "$($nc.Lane)/prospects/p1/email.txt" -Decision rejected
 Assert-Throws { Add-ToSendQueue $nc.Lane $nc.Items -Now $morning } 'Add-ToSendQueue refuses an item whose latest decision is rejected'
 Assert-Equal 0 @(Read-SendQueue $nc.Lane).Count 'a rejected item is not on the send list'
+Start-ChainRun -LaneDir $nc.Lane -RunId test
 Add-Approval -LaneDir $nc.Lane -ItemPath "$($nc.Lane)/prospects/p1/email.txt" -Decision approved
 Assert-Equal 1 (Add-ToSendQueue $nc.Lane $nc.Items -Now $morning) 'a later approval after a rejection is queued'
 $nd = New-QueueLane $wsN 'nd' 2
@@ -159,11 +161,20 @@ Add-ToSendQueue $h.Lane @($h.Item) -Now ([datetime]'2026-11-02T08:00:00') | Out-
 Add-ToSendQueue $hb.Lane $hb.Items -Now ([datetime]'2026-11-02T08:00:00') | Out-Null
 $script:wa = @(); $script:sent = 0
 Invoke-DueSends $ws8 -Now ([datetime]'2026-11-02T19:59:59') -WhatsAppCaller { param($p, $b) $script:wa += $p } -EmailCaller { param($m) $script:sent++ } | Out-Null
-Assert-Equal 1 ([int]($script:wa.Count -eq 2) + [int]($script:sent -eq 1)) 'one run sends either both WhatsApp messages or the email, not both'
+Assert-Equal 3 ($script:wa.Count + $script:sent) 'one run sends a WhatsApp and an email together: each channel has its own slot'
 Invoke-DueSends $ws8 -Now ([datetime]'2026-11-02T19:59:59') -WhatsAppCaller { param($p, $b) $script:wa += $p } -EmailCaller { param($m) $script:sent++ } | Out-Null
 Assert-Equal 2 $script:wa.Count 'both WhatsApp messages went'
 Assert-Equal 0 @(Read-SendQueue $h.Lane).Count 'the sent WhatsApp leaves the queue'
 Assert-Equal 0 (Add-ToSendQueue $h.Lane @($h.Item) -Now ([datetime]'2026-11-02T08:00:00')) 'a WhatsApp with both messages sent is not queued again'
+
+# A WhatsApp stopped by an unknown send does not take the run's one send from the emails
+$wsU = New-TestLane; $u = New-WaQueueLane $wsU 'u'; $ub = New-QueueLane $wsU 'ub' 1
+Add-ToSendQueue $u.Lane @($u.Item) -Now ([datetime]'2026-11-02T08:00:00') | Out-Null
+Add-ToSendQueue $ub.Lane $ub.Items -Now ([datetime]'2026-11-02T08:00:00') | Out-Null
+[pscustomobject][ordered]@{ time = '2026-11-01T10:00:00'; key = 'OTHER'; folder = ''; account = ''; recipient = '+6591234567'; file = 'whatsapp.txt'; hash = ''; result = 'unknown'; error = 'timeout' } | Export-Csv (Join-Path $u.Lane 'sends-whatsapp.csv') -NoTypeInformation -Encoding utf8
+$script:sent = 0
+Invoke-DueSends $wsU -Now ([datetime]'2026-11-02T19:59:59') -WhatsAppCaller { param($p, $b) } -EmailCaller { param($m) $script:sent++ } | Out-Null
+Assert-Equal 1 $script:sent 'the email still goes while a WhatsApp is stopped by an unknown send'
 
 $ws9 = New-TestLane; $k = New-WaQueueLane $ws9 'k'
 Add-ToSendQueue $k.Lane @($k.Item) -Now ([datetime]'2026-11-02T08:00:00') | Out-Null
@@ -379,7 +390,7 @@ Assert-Equal 10 @($todayA | Where-Object { $_.file -eq 'email.txt' }).Count 'AE1
 Assert-Equal 10 $todayB.Count 'AE1: 10 first contacts from lane b go today'
 Assert-Equal 2 @($qa | Where-Object { $_.file -eq 'email-2.txt' -and (Get-DueDay $_) -eq $d1 }).Count 'AE1: the other 2 follow-ups go tomorrow'
 Assert-Equal 20 @($qa | Where-Object { $_.file -eq 'email.txt' -and (Get-DueDay $_) -gt $d0 }).Count 'AE1: 20 first contacts wait for later'
-Assert-True (-not ($qa + $qb | Where-Object { ([datetime]$_.due).Hour -lt 9 -or ([datetime]$_.due).Hour -ge 20 })) 'planned times stay between 9:00 and 20:00'
+Assert-True (-not ($qa + $qb | Where-Object { ([datetime]$_.due).Hour -lt 8 -or ([datetime]$_.due).Hour -ge 20 })) 'planned times stay between 8:00 and 20:00'
 
 # AE2: the engine's order within a lane: batch, then rank; no rank row goes last
 $wsR = New-TestLane

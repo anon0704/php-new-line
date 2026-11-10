@@ -35,7 +35,7 @@ Work in the lane folder, `<WORKSPACE_DIR>/lanes/<lane>/`, resolving every worksp
 Import-Module ./scripts/chain/Chain.psm1, ./scripts/prospect-engine/Register.psm1
 ```
 
-5. Set the run id to the start time, `YYYY-MM-DD-HHMM`. **Read `references/telemetry.md`** for the columns.
+5. Set the run id to the start time, `YYYY-MM-DD-HHMM`, and run `Start-ChainRun -LaneDir <lane> -RunId <run id>` (`Add-Approval` refuses without it). **Read `references/telemetry.md`** for the columns.
 
 ## Workflow
 

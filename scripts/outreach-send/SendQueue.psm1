@@ -1,4 +1,4 @@
-# The lane's send-queue.csv: today's emails and WhatsApps at random times between 9:00 and 20:00
+# The lane's send-queue.csv: today's emails and WhatsApps at random times between 8:00 and 20:00
 # Singapore time, within the shared daily cap (U4). The queue only says when; the send log says what went.
 
 Import-Module (Join-Path $PSScriptRoot 'SendLog.psm1')
@@ -9,7 +9,7 @@ Import-Module (Join-Path $PSScriptRoot '..\chain\Chain.psm1') -DisableNameChecki
 
 $script:FollowUpCap = 7   # of the daily cap, at most this many are follow-ups (Email 2 / WhatsApp 2)
 $script:HeldLocks = @{}
-$script:StartHour = 9
+$script:StartHour = 8
 $script:EndHour = 20
 $script:FollowUp = @{ 'email-\d+\.txt$' = 'email.txt'; 'whatsapp2\.txt$' = 'whatsapp.txt' }   # Email 2 / WhatsApp 2: due follow_up_days after the first's logged send
 
@@ -74,6 +74,7 @@ function Get-RowFile([string]$LaneDir, $Row) { Join-Path $LaneDir "prospects/$($
 
 function Get-RowWeight([string]$LaneDir, $Row) {
     # Places in the daily cap the row will use: 1, or a WhatsApp's unsent messages not yet attempted today (a retry uses none).
+    if ($Row.channel -eq 'portal') { return 0 }   # portal items are not capped
     if ($Row.channel -ne 'whatsapp') { return 1 }
     $unsent = @(Get-UnsentWhatsApp $LaneDir $Row.key (Get-RowFile $LaneDir $Row))
     if (-not $unsent.Count) { return 1 }
@@ -383,8 +384,8 @@ function Invoke-DueSends {
         Update-SendPlan -WorkspaceDir $WorkspaceDir -Now $Now
         Set-Content -LiteralPath $marker -Value $today
     }
-    # At most one send per run (every 10 minutes) from random lanes, so overdue items still go out spread apart; now lanes send all due.
-    $script:SentThisRun = $false
+    # At most one email and one WhatsApp per run (every 10 minutes), from any lane, so overdue items still go out spread apart; now lanes send all due.
+    $script:SentThisRun = @{}
     foreach ($lane in Get-ChildItem -LiteralPath (Join-Path $WorkspaceDir 'lanes') -Directory -ErrorAction SilentlyContinue) {
         Invoke-LaneDue $WorkspaceDir $lane $Now $EmailCaller $WhatsAppCaller
     }
@@ -401,6 +402,7 @@ function Invoke-LaneDue($WorkspaceDir, $lane, [datetime]$Now, $EmailCaller, $Wha
         foreach ($q in $queue) {
             if (Test-InLog $lane.FullName $q) { continue }   # already went: drop it from the queue
             if ($q.channel -eq 'portal') { $keep += $q; continue }   # needs Chrome: the portal runner sends it (Get-DuePortalItems)
+            if ($q.channel -eq 'whatsapp' -and @(Get-OpenSends $lane.FullName whatsapp).Count) { $keep += $q; continue }   # stopped by an unknown send: it would be refused, so it must not take the run's one send
             $firstFile = Get-FirstFile $q.file
             if ($firstFile) {
                 # Email 2 (WhatsApp 2) is due follow_up_days after Email 1's (WhatsApp 1's) logged send; with no such row it is not due yet.
@@ -409,14 +411,14 @@ function Invoke-LaneDue($WorkspaceDir, $lane, [datetime]$Now, $EmailCaller, $Wha
                 $at = ([datetime]$first.time).AddDays($days)
                 if ($at -gt [datetime]$q.due) { $q.due = $at.ToString('s') }
             }
-            if ([datetime]$q.due -gt $Now -or ($script:SentThisRun -and -not $atOnce)) { $keep += $q; continue }
+            if ([datetime]$q.due -gt $Now -or ($script:SentThisRun[$q.channel] -and -not $atOnce)) { $keep += $q; continue }
             $weight = Get-RowWeight $lane.FullName $q
             if ((Get-SentToday $WorkspaceDir) + $pending + $weight -gt (Get-DailyCap $Now $WorkspaceDir) -or $Now.Hour -ge $script:EndHour) {
                 $w = Get-Window $Now.Date.AddDays(1) $Now
                 $q.due = (Get-RandomTimes 1 $w[0] $w[1])[0].ToString('s'); $keep += $q; $lines += "moved to tomorrow: $($q.key) $($q.channel)"; continue
             }
             $keep += $q; $send += $q; $pending += $weight
-            if (-not $atOnce) { $script:SentThisRun = $true }
+            if (-not $atOnce) { $script:SentThisRun[$q.channel] = $true }
         }
         Write-SendQueue $lane.FullName $keep
         @{ Lines = $lines; Send = $send }

@@ -20,6 +20,9 @@ function New-WaLane([string]$Name, [string]$Outbox) {
 
 Assert-Equal '6591234567@c.us' (ConvertTo-ChatId '9123 4567') 'a local mobile becomes a chat id'
 Assert-Throws { ConvertTo-ChatId '6123 4567' } 'a landline is refused'
+Assert-Throws { ConvertTo-ChatId '120363000000000000@g.us' } 'a group id is refused as a prospect recipient'
+Assert-Equal '120363000000000000@g.us' (ConvertTo-ChatTarget '120363000000000000@g.us') 'a group id is kept as it is'
+Assert-Throws { ConvertTo-ChatTarget 'abc@g.us' } 'a malformed group id is refused'
 
 $lane = New-WaLane 'a' "To: 91234567`n`nHi, a quick idea for your month-end."
 $script:calls = @()
@@ -123,5 +126,70 @@ $script:calls = @()
 Assert-Equal 'sent' (Send-OutreachWhatsApp $t8 K1 example "$t8/prospects/example/outbox/whatsapp.txt" -Caller { param($p, $b) $script:calls += $b.text } -PauseSeconds 0) 'the retry completes the prospect'
 Assert-Equal 'Three' ($script:calls -join ',') 'the retry sends message 3 only'
 Assert-Equal 3 (Get-SentToday (Split-Path (Split-Path $t8 -Parent) -Parent)) 'a retried message counts once toward the cap'
+
+# Check before settling or retrying: the gateway's own history decides
+$nowEpoch = [DateTimeOffset]::new((Get-SgNow), [TimeSpan]::FromHours(8)).ToUnixTimeSeconds()
+$mine = { param($text, $at = $nowEpoch) @{ fromMe = $true; body = $text; timestamp = $at; ack = 1 } }
+$vo = New-WaLane 'verify' "To: 91234567`n`nHi, a quick idea."
+$vf = "$vo/prospects/example/outbox/whatsapp.txt"
+$since = (Get-SgNow).AddMinutes(-1)
+$script:path = ''
+Assert-Equal 'sent' (Test-WahaSentMessage $vf $since { param($p, $q) $script:path = $p; @(& $mine 'Hi, a  quick idea.') }) 'our message in the history is sent, whitespace aside'
+Assert-Equal '/api/test-session/chats/6591234567@c.us/messages' $script:path 'the chat history is read for the recipient'
+Assert-Equal 'missing' (Test-WahaSentMessage $vf $since { @(@{ fromMe = $false; body = 'Hi, a quick idea.'; timestamp = $nowEpoch }) }) 'a reply is not our message, so it is missing'
+Assert-Equal 'missing' (Test-WahaSentMessage $vf $since { @(& $mine 'Hi, a quick idea.' ($nowEpoch - 3600)) }) 'an older identical message is not this send'
+Assert-Equal $null (Test-WahaSentMessage $vf $since { @() }) 'an empty history cannot tell'
+Assert-Equal $null (Test-WahaSentMessage $vf $since { throw 'gateway down' }) 'an unreadable gateway cannot tell'
+Assert-Equal $null (Test-WahaSentMessage $vf $since { @(@{ fromMe = $true; body = ""; timestamp = $nowEpoch }) }) 'a message of ours with no readable text cannot tell'
+$vi = New-WaLane 'verify-img' "To: 91234567`nAttachment: workflow.png`n`nSee the picture."
+Assert-Equal 'sent' (Test-WahaSentMessage "$vi/prospects/example/outbox/whatsapp.txt" $since { @(@{ fromMe = $true; body = ""; caption = 'See the picture.'; timestamp = $nowEpoch; ack = 1 }) }) 'an image is matched by its caption'
+
+$timeout = { throw [TimeoutException]::new('The request timed out') }
+$v1 = New-WaLane 'v-sent' "To: 91234567`n`nHi, a quick idea."
+Assert-Equal 'sent' (Send-OutreachWhatsApp $v1 K1 example "$v1/prospects/example/outbox/whatsapp.txt" -Caller $timeout -VerifyCaller { @(& $mine 'Hi, a quick idea.') }) 'a timeout the gateway shows delivered is sent'
+Assert-Equal 0 @(Get-OpenSends $v1).Count 'and nothing is left open'
+$v2 = New-WaLane 'v-missing' "To: 91234567`n`nHi, a quick idea."
+Assert-Equal 'failed' (Send-OutreachWhatsApp $v2 K1 example "$v2/prospects/example/outbox/whatsapp.txt" -Caller $timeout -VerifyCaller { @(& $mine 'Something else') }) 'a timeout with nothing at the gateway is failed'
+$v3 = New-WaLane 'v-blind' "To: 91234567`n`nHi, a quick idea."
+Assert-Equal 'unknown' (Send-OutreachWhatsApp $v3 K1 example "$v3/prospects/example/outbox/whatsapp.txt" -Caller $timeout -VerifyCaller { throw 'gateway down' }) 'a timeout the gateway cannot settle stays unknown'
+
+# A retry asks again before it sends, and never sends what is already there
+$v4 = New-WaLane 'v-retry' "To: 91234567`n`nHi, a quick idea."
+$f4 = "$v4/prospects/example/outbox/whatsapp.txt"
+Send-OutreachWhatsApp $v4 K1 example $f4 -Caller { throw 'Connection dropped' } -VerifyCaller { @(& $mine 'Something else') } | Out-Null
+$script:calls = @()
+Assert-Equal 'sent' (Send-OutreachWhatsApp $v4 K1 example $f4 -Caller $rec -VerifyCaller { @(& $mine 'Hi, a quick idea.') }) 'a retry finds the message already delivered'
+Assert-Equal 0 $script:calls.Count 'and sends nothing'
+$v5 = New-WaLane 'v-retry2' "To: 91234567`n`nHi, a quick idea."
+$f5 = "$v5/prospects/example/outbox/whatsapp.txt"
+Send-OutreachWhatsApp $v5 K1 example $f5 -Caller { throw 'Connection dropped' } -VerifyCaller { @(& $mine 'Something else') } | Out-Null
+$script:calls = @()
+Assert-Equal 'sent' (Send-OutreachWhatsApp $v5 K1 example $f5 -Caller $rec -VerifyCaller { @(& $mine 'Something else') }) 'a retry with nothing at the gateway sends'
+Assert-Equal 1 $script:calls.Count 'one message goes'
+$v6 = New-WaLane 'v-retry3' "To: 91234567`n`nHi, a quick idea."
+$f6 = "$v6/prospects/example/outbox/whatsapp.txt"
+Send-OutreachWhatsApp $v6 K1 example $f6 -Caller { throw 'Connection dropped' } -VerifyCaller { @(& $mine 'Something else') } | Out-Null
+$script:calls = @()
+Assert-Equal 'unknown' (Send-OutreachWhatsApp $v6 K1 example $f6 -Caller $rec -VerifyCaller { throw 'gateway down' }) 'a retry the gateway cannot check stops as unknown'
+Assert-Equal 0 $script:calls.Count 'and sends nothing'
+Assert-Equal 1 @(Get-OpenSends $v6).Count 'and the channel stops'
+$v7 = New-WaLane 'v-retry4' "To: 91234567`n`nHi, a quick idea."
+$f7 = "$v7/prospects/example/outbox/whatsapp.txt"
+Send-OutreachWhatsApp $v7 K1 example $f7 -Caller $timeout -VerifyCaller { @(& $mine 'Something else') } | Out-Null
+$script:calls = @()
+Assert-Equal 'unknown' (Send-OutreachWhatsApp $v7 K1 example $f7 -Caller $rec -VerifyCaller { @() }) 'a failed timeout is not retried when the retry check cannot tell'
+Assert-Equal 0 $script:calls.Count 'and nothing is sent'
+$ack = { param($n) @(@{ fromMe = $true; body = 'Hi, a quick idea.'; timestamp = $nowEpoch; ack = $n }) }
+Assert-Equal 'missing' (Test-WahaSentMessage $vf $since { & $ack -1 }) 'a message that errored did not go'
+Assert-Equal $null (Test-WahaSentMessage $vf $since { & $ack 0 }) 'a pending message cannot tell'
+Assert-Equal 'sent' (Test-WahaSentMessage $vf $since { & $ack 1 }) 'an acknowledged message went'
+Assert-Equal 'sent' (Test-WahaSentMessage $vf $since { ,@((& $ack 1), (& $mine 'Something else')) }) 'a reply that arrives as one nested array is read'
+Assert-Equal $null (Test-WahaSentMessage $vf $since { $null }) 'an empty reply cannot tell'
+Assert-Equal $null (Test-WahaSentMessage $vf $since { '' }) 'a blank reply cannot tell'
+Assert-Equal $null (Test-WahaSentMessage $vf $since { @(@{ fromMe = $true; body = 'Hi, a quick idea.'; timestamp = $nowEpoch }) }) 'a message with no ack cannot tell'
+Assert-Equal $null (Test-WahaSentMessage $vf $since { 1..20 | ForEach-Object { & $mine "other $_" ($nowEpoch + $_) } }) 'a full window newer than the attempt cannot tell'
+Assert-Equal $null (Test-WahaSentMessage $vf $since { @(@{ fromMe = $false; body = 'x' }) + (1..19 | ForEach-Object { & $mine "other $_" ($nowEpoch + $_) }) }) 'a message with no timestamp cannot tell'
+Assert-Equal 'missing' (Test-WahaSentMessage $vf $since { 1..19 | ForEach-Object { & $mine "other $_" ($nowEpoch + $_) } }) 'a window that is not full is readable'
+Assert-Equal 'missing' (Test-WahaSentMessage $vf $since { @(& $mine 'old' ($nowEpoch - 3600)) + (1..19 | ForEach-Object { & $mine "other $_" ($nowEpoch + $_) }) }) 'a full window that reaches back before the attempt is readable'
 
 Complete-Test
