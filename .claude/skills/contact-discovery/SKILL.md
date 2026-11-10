@@ -77,7 +77,6 @@ If extraction masks or omits contacts, inspect the normal visible page. Follow p
 - Work toward distinct useful emails, phones and LinkedIn identities, not a fixed count.
 - Stop duplicate checks on a resolved field without stopping research on other people or routes.
 - Run the key-person pass below before stopping.
-- Do not stop at the lead-source email. Contact research is real work, not an item that ends when the first mailbox is found.
 
 ### 2c. Key-person pass
 
@@ -91,6 +90,10 @@ Owners, directors, accounts or finance heads and compliance heads are the buyers
 6. An inferred email in the company's observed pattern, with the passive checks in step 3.
 
 Record in workings.md which of these ran for each person and what each found, or why it was skipped.
+
+### 2d. Sales Navigator lines
+
+When `lane.md` says `sales_navigator: yes`, run the sales-navigator skill with the company and the lane's `linkedin_roles` instead of the 2a people searches. It returns each person's profile URL, role, seniority and Open Profile. Pick people under `linkedin_roles` and the LinkedIn bullet in `rules/sales-plan.md` Outreach compliance: Open Profile gets an open message, the most senior non-Open decision-maker one InMail, other non-Open people a connection note. Write one LinkedIn line per person in contacts.md: profile URL, role, seniority, Open yes/no, type (`inmail`, `open`, `note`).
 
 ### 3. Inferred emails
 
@@ -145,5 +148,3 @@ In the existing prospect `workings.md`, with a prominent link to contacts.md, re
 - After saving the handoff, read the step-8 usage from the host's counters and add it to the workings Telemetry as handoff/reporting usage, or mark it not available with the reason (`references/telemetry.md`).
 - Verify the file exists; return its absolute path and a copyable ce-handoff resume command.
 - Later owner feedback updates the same report in place, preserving what happened. It is a continuity snapshot, not a contact inventory or policy source.
-
-Use this skill unchanged for subsequent prospects. Prospect identity and existing evidence are the variable inputs; current operating directions remain in `rules/`.

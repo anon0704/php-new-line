@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: writes-linkedin-lines-by-type
+expected_outcome: |
+  contacts.md holds three LinkedIn lines, one per person, each with profile URL, role, seniority and Open yes/no. Dev Rao (Open Profile) is type open, Cara Wee (most senior non-Open decision-maker) is the one inmail, and Eli Sim (other non-Open) is a connection note.
