@@ -20,6 +20,7 @@ function New-WaLane([string]$Name, [string]$Outbox) {
 
 Assert-Equal '6591234567@c.us' (ConvertTo-ChatId '9123 4567') 'a local mobile becomes a chat id'
 Assert-Throws { ConvertTo-ChatId '6123 4567' } 'a landline is refused'
+Assert-Throws { ConvertTo-ChatId '120363000000000000@g.us' } 'a group id is refused as a prospect recipient'
 Assert-Equal '120363000000000000@g.us' (ConvertTo-ChatTarget '120363000000000000@g.us') 'a group id is kept as it is'
 Assert-Throws { ConvertTo-ChatTarget 'abc@g.us' } 'a malformed group id is refused'
 
