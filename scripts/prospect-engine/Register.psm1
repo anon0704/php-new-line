@@ -136,14 +136,21 @@ function Test-HookTest([string]$LaneDir) {
     [bool](Test-Path -LiteralPath $md) -and [bool](Select-String -LiteralPath $md -Pattern '^\s*hook_test:\s*on\s*$' -Quiet)
 }
 
-function Get-HookArm {
-    # 'B' (aggressive hook) for an even last decimal digit of the UEN, 'A' (control) for an odd one. Nothing when the lane's test is off
-    # or the key carries no UEN. A UEN with no digit throws.
-    param([Parameter(Mandatory)][string]$LaneDir, [Parameter(Mandatory)][string]$Key)
-    if (-not (Test-HookTest $LaneDir) -or $Key -notmatch '^UEN:(.+)$') { return }
+function Get-KeyArm([string]$Key) {
+    # 'B' (aggressive hook) for an even last decimal digit of a UEN key, 'A' (control) for an odd one; nothing for a key with no UEN or no digit.
+    # Does not read lane.md, so loops call Test-HookTest once and this per key.
+    if ($Key -notmatch '^UEN:(.+)$') { return }
     $digits = [regex]::Matches($Matches[1], '\d')
-    if (-not $digits.Count) { throw "UEN '$($Matches[1])' has no digit to assign a hook arm." }
-    if ([int]$digits[$digits.Count - 1].Value % 2) { 'A' } else { 'B' }
+    if ($digits.Count) { if ([int]$digits[$digits.Count - 1].Value % 2) { 'A' } else { 'B' } }
+}
+
+function Get-HookArm {
+    # The arm for one company: nothing when the lane's test is off or the key carries no UEN. A UEN with no digit throws.
+    param([Parameter(Mandatory)][string]$LaneDir, [Parameter(Mandatory)][string]$Key)
+    if (-not (Test-HookTest $LaneDir) -or $Key -notmatch '^UEN:') { return }
+    $arm = Get-KeyArm $Key
+    if (-not $arm) { throw "'$Key' has no digit to assign a hook arm." }
+    $arm
 }
 
 function Add-HookIncident {
@@ -301,4 +308,4 @@ function Resolve-UnresolvedAd {
     Add-Row (Get-LaneFiles $LaneDir).Unresolved $copy
 }
 
-Export-ModuleMember -Function Get-MergedInto, Get-LaneFiles, Start-RegisterBatch, Complete-RegisterBatch, Stop-RegisterBatch, Read-Register, Get-Company, Get-MainPath, Get-ProspectSlug, Test-HookTest, Get-HookArm, Add-HookIncident, Get-HookIncident, Test-StatusMove, Set-ProspectStatus, Add-Company, Update-Company, Merge-Company, Add-Evidence, Get-Evidence, Get-StatusLog, Add-MatchAnswer, Get-MatchAnswer, Add-UnresolvedAd, Get-UnresolvedAd, Resolve-UnresolvedAd
+Export-ModuleMember -Function Get-MergedInto, Get-LaneFiles, Start-RegisterBatch, Complete-RegisterBatch, Stop-RegisterBatch, Read-Register, Get-Company, Get-MainPath, Get-ProspectSlug, Test-HookTest, Get-KeyArm, Get-HookArm, Add-HookIncident, Get-HookIncident, Test-StatusMove, Set-ProspectStatus, Add-Company, Update-Company, Merge-Company, Add-Evidence, Get-Evidence, Get-StatusLog, Add-MatchAnswer, Get-MatchAnswer, Add-UnresolvedAd, Get-UnresolvedAd, Resolve-UnresolvedAd

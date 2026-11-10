@@ -113,9 +113,8 @@ $script:HookPauseAt = 3
 
 function Test-HookPaused([string]$LaneDir, $Row) {
     # An arm-B WhatsApp row waits once the reported WhatsApp blocks and reports on arm-B companies reach HookPauseAt.
-    $armB = { param($k) $(try { Get-HookArm $LaneDir $k } catch { $null }) -eq 'B' }
-    if ($Row.channel -ne 'whatsapp' -or -not (& $armB $Row.key)) { return $false }
-    @(Get-HookIncident $LaneDir | Where-Object { $_.channel -eq 'whatsapp' -and (& $armB $_.key) }).Count -ge $script:HookPauseAt
+    if ($Row.channel -ne 'whatsapp' -or -not (Test-HookTest $LaneDir) -or (Get-KeyArm $Row.key) -ne 'B') { return $false }
+    @(Get-HookIncident $LaneDir | Where-Object { $_.channel -eq 'whatsapp' -and (Get-KeyArm $_.key) -eq 'B' }).Count -ge $script:HookPauseAt
 }
 
 function Get-UnapprovedItems {

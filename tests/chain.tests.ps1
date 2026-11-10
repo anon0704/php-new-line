@@ -80,6 +80,7 @@ $hk = New-TestLane
 Set-Content (Join-Path $hk 'lane.md') -Encoding utf8 -Value @('hook_test: on')
 Add-Company $hk @{ key = 'UEN:T00TEST4A'; uen = 'T00TEST4A'; name = 'Beta Co' }
 Add-Company $hk @{ key = 'UEN:T00TEST7A'; uen = 'T00TEST7A'; name = 'Alpha Co' }
+foreach ($k in 'UEN:T00TEST4A', 'UEN:T00TEST7A') { foreach ($st in 'qualified', 'selected') { Set-ProspectStatus $hk $k $st -Actor engine } }
 $bDir = Join-Path $hk "prospects/$(Get-ProspectSlug (Get-Company $hk 'UEN:T00TEST4A'))"
 $aDir = Join-Path $hk "prospects/$(Get-ProspectSlug (Get-Company $hk 'UEN:T00TEST7A'))"
 New-Item -ItemType Directory $bDir, $aDir | Out-Null
@@ -96,6 +97,7 @@ Assert-Equal 52 @(Import-Csv (Join-Path $hk 'approvals.csv')).Count 'a control-a
 $hk2 = New-TestLane
 Set-Content (Join-Path $hk2 'lane.md') -Encoding utf8 -Value @('hook_test: on')
 Add-Company $hk2 @{ key = 'UEN:T00TEST4A'; uen = 'T00TEST4A'; name = 'Beta Co' }
+foreach ($st in 'qualified', 'selected') { Set-ProspectStatus $hk2 'UEN:T00TEST4A' $st -Actor engine }
 $b2 = Join-Path $hk2 "prospects/$(Get-ProspectSlug (Get-Company $hk2 'UEN:T00TEST4A'))"
 New-Item -ItemType Directory $b2 | Out-Null
 Set-Content (Join-Path $b2 'email.md') -Value 'x'

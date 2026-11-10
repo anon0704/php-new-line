@@ -10,6 +10,10 @@ Assert-Equal 'B' (Get-HookArm $on 'UEN:200704764K') 'a UEN ending in a letter us
 Assert-Equal $null (Get-HookArm $on 'NAME:EXAMPLE TRADING') 'a key with no UEN has no arm'
 Assert-Throws { Get-HookArm $on 'UEN:ABCDEFG' } 'a UEN with no digit throws'
 
+Assert-Equal 'B' (Get-KeyArm 'UEN:200704764K') 'Get-KeyArm gives the arm without reading the lane'
+Assert-Equal $null (Get-KeyArm 'NAME:EXAMPLE') 'Get-KeyArm gives nothing for a key with no UEN'
+Assert-Equal $null (Get-KeyArm 'UEN:ABCDEFG') 'Get-KeyArm gives nothing for a UEN with no digit'
+
 $off = New-TestLane
 Set-Content (Join-Path $off 'lane.md') -Encoding utf8 -Value @('reply_owner: Test Owner')
 Assert-Equal $null (Get-HookArm $off 'UEN:T00TEST4') 'a lane.md without the line has the test off'
