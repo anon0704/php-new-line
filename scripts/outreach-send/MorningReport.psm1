@@ -38,7 +38,13 @@ function Get-MorningReport {
     if ($allLanes.Count -and -not $lanes.Count) { return }
 
     $reached = @{}; $emails = 0; $whatsapps = 0; $followUps = 0; $portal = 0; $replies = 0; $going = 0
+    $liRows = $false; $liSent = @{}; $credits = $null; $creditsAt = [datetime]::MinValue
     foreach ($lane in $lanes) {
+        foreach ($r in Read-SendLog $lane.FullName 'linkedin') {
+            $at = [datetime]$r.time
+            if ($at.Date -eq $day) { $liRows = $true; if ($r.result -eq 'sent') { $liSent["$($lane.Name)|$($r.key)|$($r.file)"] = $true } }
+            if ($r.result -eq 'sent' -and "$($r.error)" -match 'credits-left:\s*(\d+)' -and $at -ge $creditsAt) { $credits = $Matches[1]; $creditsAt = $at }
+        }
         foreach ($ch in $script:Channels) {
             foreach ($r in Read-SendLog $lane.FullName $ch) {
                 if ($r.result -ne 'sent' -or ([datetime]$r.time).Date -ne $day) { continue }
@@ -62,6 +68,8 @@ function Get-MorningReport {
         "WhatsApps sent: $whatsapps"
         "Follow-ups sent: $followUps (included above)"
         "Portal applications submitted: $portal"
+        if ($liRows) { "LinkedIn sent: $($liSent.Count)" }
+        if ($liRows -and $null -ne $credits) { "LinkedIn credits left: $credits" }
         "Responses: $replies"
         "Going today: $going of $(Get-DailyCap $Now $WorkspaceDir)"
     ) | Where-Object { $_ }) -join "`n"

@@ -91,4 +91,43 @@ Assert-Equal $null $none 'Send-MorningReport returns nothing'
 $ws4 = New-TestLane
 Assert-True ((Get-MorningReport -WorkspaceDir $ws4 -Now $now) -match 'did not run') 'a workspace with no lanes keeps today''s output'
 
+# LinkedIn (R9, KTD2): yesterday's sends across lanes and the latest credits-left reading
+function Add-LinkedInRow([string]$Lane, [string]$Key, [string]$File, [string]$Time, [string]$Error = '') {
+    Add-Csv (Join-Path $Lane 'sends-linkedin.csv') ([pscustomobject]@{ time = $Time; key = $Key; folder = "f-$Key"; account = 'a'; recipient = 'r'; file = $File; hash = 'h'; result = 'sent'; error = $Error })
+}
+$ws5 = New-TestLane
+$c = Join-Path $ws5 'lanes/c'; $d = Join-Path $ws5 'lanes/d'
+New-Item -ItemType Directory -Path $c, $d | Out-Null
+Add-LinkedInRow $c L1 'linkedin-inmail-1.txt' "${y}09:00:00" 'credits-left: 40'
+Add-LinkedInRow $c L2 'linkedin-note-1.txt' "${y}10:00:00"
+Add-LinkedInRow $d L3 'linkedin-open-1.txt' "${y}11:00:00" 'credits-left: 38'
+Add-LinkedInRow $d L4 'linkedin-inmail-1.txt' '2026-11-01T09:00:00' 'credits-left: 41'
+Set-LastRun -WorkspaceDir $ws5 -Now ([datetime]'2026-11-02T19:50:00')
+$t5 = Get-MorningReport -WorkspaceDir $ws5 -Now $now
+Assert-True ($t5 -match 'LinkedIn sent: 3\b') "linkedin sends yesterday across lanes ($t5)"
+Assert-True ($t5 -match 'LinkedIn credits left: 38\b') 'the latest credits reading wins over earlier ones'
+Assert-True ($t5 -notmatch 'credits left: (40|41)\b') 'older credits readings are not shown'
+Assert-True ($t.Contains('LinkedIn') -eq $false) 'no linkedin rows means no LinkedIn text'
+
+# Linkedin rows only on another day, or with no reading: no LinkedIn part, or no credits part
+$ws6 = New-TestLane
+$e = Join-Path $ws6 'lanes/e'
+New-Item -ItemType Directory -Path $e | Out-Null
+Add-LinkedInRow $e L5 'linkedin-note-1.txt' '2026-11-01T09:00:00' 'credits-left: 40'
+Add-SendRow $e email K1 email.txt "${y}10:00:00"
+Set-LastRun -WorkspaceDir $ws6 -Now ([datetime]'2026-11-02T19:50:00')
+Assert-True ((Get-MorningReport -WorkspaceDir $ws6 -Now $now) -notmatch 'LinkedIn') 'linkedin rows only on another day give no LinkedIn text'
+Add-LinkedInRow $e L6 'linkedin-note-1.txt' "${y}10:00:00"
+$t6 = Get-MorningReport -WorkspaceDir $ws6 -Now $now
+Assert-True ($t6 -match 'LinkedIn sent: 1\b') 'one linkedin send yesterday'
+Assert-True ($t6 -match 'credits left: 40\b') 'credits reading from an earlier day still shown'
+
+$ws7 = New-TestLane
+$f = Join-Path $ws7 'lanes/f'
+New-Item -ItemType Directory -Path $f | Out-Null
+Add-LinkedInRow $f L7 'linkedin-note-1.txt' "${y}10:00:00"
+Set-LastRun -WorkspaceDir $ws7 -Now ([datetime]'2026-11-02T19:50:00')
+$t7 = Get-MorningReport -WorkspaceDir $ws7 -Now $now
+Assert-True (($t7 -match 'LinkedIn sent: 1\b') -and ($t7 -notmatch 'credits')) 'no credits reading means no credits part'
+
 Complete-Test
