@@ -5,7 +5,7 @@ description: Run a lane's whole first-contact chain for one batch and stop once,
 
 # Chain run
 
-One run for a lane: pick or resume the day's prospects, bring each to a complete pack, build one review batch, stop for the owner, then approve and send. The stage skills do their own jobs; this skill joins them. The only stop is the owner's check.
+One run for a lane: pick or resume the day's prospects, bring each to a complete pack, build one review batch, stop for the owner, then approve and send.
 
 Work in the lane folder, `<WORKSPACE_DIR>/lanes/<lane>/`, resolving every workspace path from `WORKSPACE_DIR`. Lane-specific facts (daily target, rotation table, pack items, portal rule) come from the lane's `lane.md` at run time; this skill holds none.
 
@@ -65,7 +65,7 @@ Then write one summary: for each item, the prospect, channel, file, version and 
 ### 5. On the owner's answer
 
 1. Dispatch outreach-send (same settings) for "after yes", call 1, *copy back*, on the approved email items. Hold back any item it reports as failed.
-2. For each approved item not held back: `Add-Approval -LaneDir <lane> -ItemPath <file> -Decision approved` (use `rejected` for a named exception).
+2. For each approved item not held back: `Add-Approval -LaneDir <lane> -ItemPath <file> -Decision approved` (use `rejected` for a named exception; add `-Named` for items the owner named, since a bare yes skips arm-B items until 50 are approved).
 3. When every item of a prospect is approved, `Set-ProspectStatus <lane> <key> approved -Actor agent`. A prospect with a held-back or excepted item stays `pack-ready`.
 4. Dispatch outreach-send for "after yes", call 2, *queue and submit*, on the approved items. The sender's cap and order decide when each goes.
 
