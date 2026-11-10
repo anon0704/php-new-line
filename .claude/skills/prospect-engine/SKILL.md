@@ -5,14 +5,14 @@ description: Keep a lane supplied with checked prospect companies and show its p
 
 # Prospect engine
 
-One engine for every lane. Scripts in `scripts/prospect-engine/` do all collecting, matching, data entry and counting; this skill decides which script to run, handles the two leftovers a script cannot settle, and measures and hands off every run like the other components. It never sends, buys or replies; sending is the outreach-send skill's.
+One engine for every lane. Scripts in `scripts/prospect-engine/` do all collecting, matching, data entry and counting; this skill decides which script to run, handles the two leftovers a script cannot settle, and measures and hands off every run. It never sends, buys or replies; sending is the outreach-send skill's.
 
 Work in the lane folder, `<WORKSPACE_DIR>/lanes/<lane>/`, resolving every workspace path from `WORKSPACE_DIR` (see `CLAUDE.md`).
 
 ## Inputs
 
 1. Check that this session runs in the engine repository and `WORKSPACE_DIR` is set. If not, stop and say to reopen Claude Code in the repo clone. Then read `AGENTS.md` in this repository.
-2. Identify the lane from the request (a lane slug such as `bca-contractors`). Ask only if it cannot be told; there is no default lane.
+2. Identify the lane from the request. Ask only if it cannot be told; there is no default lane.
 3. Read the `prospect-collection` block in the lane's `lane.md` (keys in the engine plan's "Configuring a lane" section). If the block is missing or has no `approved:` line, the run stops at step 1: tell the user which settings the lane needs and that the owner approves them.
 4. Chain run: when the request says it is a chain run and carries the chain's context block (lane, `rules/` sections read, sender settings checked, rotation row), skip input 1, step 0, the clock stamps, the usage reading in step 3 and step 5. Note the clock time at your start and end and return to the caller the minutes between them, the tokens if the host shows them, the sub-skills that actually ran, and the result. Run alone, nothing changes.
 5. The scripts' own files in the lane folder are the record (`prospects.csv`, `prospect-log.csv`, `evidence.csv`, `match-answers.csv`, `unresolved-ads.csv`, `control-log.md`, `run-telemetry.csv`). Do not load prospect folders, old handoffs or drafts as instructions; they carry one run's assumptions into another.
@@ -63,7 +63,7 @@ Do only the job the user asked for. A request may name several (for example refr
 2. Do the presence check (leftover job below) for every key in `Picked` and `NeedsWebsite`, in one batch. Record each result with `Update-Company <lane> <key> @{ digital = '<score>/4: <what was found>' }`, adding `website = '<site>'` only when a website was actually found (never the word "none": a filled website column counts as having one). Then mark the `NeedsWebsite` companies with no website found: `Select-Prospects.ps1 -LaneDir <lane> -NoWebsiteKeys <keys>`. A `NeedsWebsite` company whose website was found becomes a candidate for the next run.
 3. Show each new pick with its reason (the `rank_reason` column in `prospects.csv`) and its digital presence score. The score shows openness to digital work: 0/4 weak, 3–4/4 strong. Set every pick with a rejection rule to `not-qualified` (`Set-ProspectStatus -LaneDir <lane> -Key <key> -To not-qualified -Actor agent -Reason 'excluded: <rule>'`); pick replacements with `-Count <rejections>` and run step 2 on them, repeating until a round rejects none or picks none. Then confirm without asking about other skips: `Select-Prospects.ps1 -LaneDir <lane> -Confirm` creates the folders. To drop a pick later, run `Select-Prospects.ps1 -LaneDir <lane> -Confirm -Skip <key>`; its folder stays, so tell the owner it is unused. `Folders` lists the new prospect folders and `Existing` those that were already there; both are where contact-discovery and collateral-prep start.
 
-**Record an outcome:** the owner says what happened; read back company and status; run `Set-ProspectStatus -LaneDir <lane> -Key <key> -To <status> -Actor agent` (add `-Positive yes|no` for a reply, and `-Reason linkedin` for a LinkedIn reply).
+**Record an outcome:** the owner says what happened; run `Set-ProspectStatus -LaneDir <lane> -Key <key> -To <status> -Actor agent` (add `-Positive yes|no` for a reply, and `-Reason linkedin` for a LinkedIn reply). A reported block or report: `Add-HookIncident <lane> <key> whatsapp|email blocked|reported`.
 
 **Mark a pack approved:** after the approvals session writes `approvals.csv`, check that the latest decision on every current item of the company's pack is an approval; if so run `Set-ProspectStatus -LaneDir <lane> -Key <key> -To approved -Actor agent`. If a current item's latest decision becomes a rejection while the company is `approved`, set it back to `pack-ready`.
 

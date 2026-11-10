@@ -50,6 +50,21 @@ $futureSent = [Math]::Min($open, $pace * $daysLeft)
 $projected = if ($null -ne $rate) { [Math]::Round($held + $booked + $rate * ($inFlight + $futureSent), 1) } else { $null }
 $poolDone = if ($pace -gt 0) { $Today.AddDays([Math]::Ceiling($open / $pace)).ToString('yyyy-MM-dd') } else { 'never at current pace' }
 
+# Hook A/B test: the same counts per arm (A control, B test hook), when the lane's hook test is on.
+$arms = $null
+if (Test-HookTest $LaneDir) {
+    $armOf = Get-HookArms $LaneDir
+    $incidents = @(Get-HookIncident $LaneDir)
+    $keysOf = { param($s) @($log | Where-Object to -EQ $s | ForEach-Object key | Select-Object -Unique) }
+    $sentK = & $keysOf 'sent'; $repK = & $keysOf 'replied'; $bookK = & $keysOf 'meeting-booked'
+    $arms = [ordered]@{}
+    foreach ($a in 'A', 'B') {
+        $in = { param($ks) @($ks | Where-Object { $_ -and $armOf[$_] -eq $a }).Count }
+        $inc = { param($ch) @($incidents | Where-Object { $_.channel -eq $ch -and $armOf[$_.key] -eq $a }).Count }
+        $arms[$a] = [pscustomobject]@{ Reached = (& $in $sentK); Replied = (& $in $repK); NotPositive = (& $in $negative); Booked = (& $in $bookK); WhatsAppIncidents = (& $inc 'whatsapp'); EmailIncidents = (& $inc 'email') }
+    }
+}
+
 $lines = @("# Control log: $(Split-Path $LaneDir -Leaf)", '', "As of $($Today.ToString('yyyy-MM-dd')).", '', '| Stage | Companies ever reached |', '|---|---|')
 foreach ($s in $stages) { $lines += "| $s | $($ever[$s]) |" }
 $lines += @('', '| Measure | Value |', '|---|---|',
@@ -62,6 +77,14 @@ $lines += @('', '| Measure | Value |', '|---|---|',
     "| Sent-to-held rate | $(if ($null -ne $rate) { [Math]::Round($rate, 3) } else { '-' }) ($rateNote) |",
     "| Projected meetings held by $($Deadline.ToString('yyyy-MM-dd')) | $(if ($null -ne $projected) { "$projected (pace $paceNote; rate $rateNote)" } else { '-' }) |",
     "| Lane meeting target | $($settings.meeting_target) |")
+if ($arms) {
+    $lines += @('', '| Hook arm | Reached | Any reply | Not-positive replies | Meetings booked | WhatsApp blocks/reports | Email blocks/reports |', '|---|---|---|---|---|---|---|')
+    foreach ($a in $arms.Keys) {
+        $r = $arms[$a]; $name = if ($a -eq 'A') { 'A (control)' } else { 'B (test)' }
+        $lines += "| $name | $($r.Reached) | $($r.Replied) | $($r.NotPositive) | $($r.Booked) | $($r.WhatsAppIncidents) | $($r.EmailIncidents) |"
+    }
+    $lines += @('', $(if ($arms.A.Reached -ge 800 -and $arms.B.Reached -ge 800) { 'Read-out point reached: both arms have reached 800 companies.' } else { "Directional: no winner until both arms reach 800 companies (A $($arms.A.Reached), B $($arms.B.Reached))." }))
+}
 
 # Renewal figures (R10): only when the lane sets an InMail allowance and its subscription window.
 $renewal = $null
@@ -80,4 +103,4 @@ if ($settings.inmail_allowance) {
     $lines += @('', "InMail credits used: $credits of $($renewal.Allowance) ($from to $until). LinkedIn replies: $replies. Meetings: $meetings.")
 }
 Set-Content (Join-Path $LaneDir 'control-log.md') -Encoding utf8 -Value $lines
-[pscustomobject]@{ Renewal = $renewal; Ever = $ever; Positive = $positive.Count; Booked = $booked; Held = $held; Open = $open; Pace = $pace; PaceNote = $paceNote; Rate = $rate; RateNote = $rateNote; Projected = $projected; PoolDone = $poolDone; Target = $settings.meeting_target }
+[pscustomobject]@{ Arms = $arms; Renewal = $renewal; Ever = $ever; Positive = $positive.Count; Booked = $booked; Held = $held; Open = $open; Pace = $pace; PaceNote = $paceNote; Rate = $rate; RateNote = $rateNote; Projected = $projected; PoolDone = $poolDone; Target = $settings.meeting_target }

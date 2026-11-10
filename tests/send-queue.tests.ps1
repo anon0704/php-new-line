@@ -434,5 +434,44 @@ $pO = New-PlanLane $wsO 'a' 60
 Set-Content (Join-Path $wsO 'cap-override.json') (@{ cap = 54; from = $d0; until = $d0 } | ConvertTo-Json)
 Add-ToSendQueue $pO.Lane $pO.Items -Now $planNow | Out-Null
 Assert-Equal 54 @(Read-SendQueue $pO.Lane | Where-Object { (Get-DueDay $_) -eq $d0 }).Count 'inside an override window a day takes 54'
+# AE3: once 3 arm-B WhatsApp blocks or reports are on record, an arm-B WhatsApp is skipped and the arm-B email still goes.
+function New-HookLane([string]$Ws, [string]$Kind, [int]$Incidents) {
+    $lane = Join-Path $Ws 'lanes/hk'
+    New-Item -ItemType Directory -Path "$lane/prospects/w4/outbox", "$lane/prospects/e8" -Force | Out-Null
+    Set-Content "$lane/lane.md" @('reply_owner: Test Owner', 'hook_test: on')
+    Set-Content "$lane/prospects/w4/contacts.md" '- Mobile: +65 9123 4567'
+    Set-Content "$lane/prospects/w4/outbox/whatsapp.txt" "To: 91234567`n`nHi"
+    Set-Content "$lane/prospects/e8/contacts.md" '- Email: e8@example.com'
+    Set-Content "$lane/prospects/e8/email.txt" "To: e8@example.com`nSubject: Hi`n`nBody"
+    foreach ($c in @(@('UEN:T00TEST4A', 'w4'), @('UEN:T00TEST8A', 'e8'))) {
+        Add-Company $lane @{ key = $c[0]; uen = $c[0].Substring(4); name = "EXAMPLE $($c[1])"; hook_arm = 'B' }
+        foreach ($s in 'qualified', 'selected', 'pack-ready') { Set-ProspectStatus $lane $c[0] $s -Actor engine }
+    }
+    $items = @([pscustomobject]@{ key = 'UEN:T00TEST4A'; folder = 'w4'; channel = 'whatsapp'; file = 'outbox/whatsapp.txt' },
+        [pscustomobject]@{ key = 'UEN:T00TEST8A'; folder = 'e8'; channel = 'email'; file = 'email.txt' })
+    Start-ChainRun -LaneDir $lane -RunId test
+    foreach ($i in $items) { Add-Approval -LaneDir $lane -ItemPath (Join-Path $lane "prospects/$($i.folder)/$($i.file)") -Decision approved -Named }
+    foreach ($n in 1..$Incidents) { Add-HookIncident $lane 'UEN:T00TEST4A' $Kind blocked }
+    Add-ToSendQueue $lane $items -Now ([datetime]'2026-11-02T08:00:00') | Out-Null
+    $lane
+}
+$wsH = New-TestLane; $hkLane = New-HookLane $wsH whatsapp 3
+$script:wa = @(); $script:sent = 0
+Invoke-DueSends $wsH -Now ([datetime]'2026-11-02T19:59:59') -WhatsAppCaller { param($p, $b) $script:wa += $p } -EmailCaller { param($m) $script:sent++ } | Out-Null
+Assert-Equal 1 $script:sent 'a paused arm-B WhatsApp does not hold up the arm-B email'
+Assert-Equal 0 $script:wa.Count 'a paused arm-B WhatsApp does not send'
+Assert-Equal 1 @(Read-SendQueue $hkLane | Where-Object channel -EQ 'whatsapp').Count 'the paused WhatsApp stays queued'
+Assert-True (-not (@(Read-SendQueue $hkLane) | Where-Object { $_.channel -eq 'whatsapp' -and $_.note })) 'the paused WhatsApp carries no error note'
+$wsH2 = New-TestLane; $hkLane2 = New-HookLane $wsH2 whatsapp 2
+$script:wa = @(); $script:sent = 0
+Invoke-DueSends $wsH2 -Now ([datetime]'2026-11-02T19:59:59') -WhatsAppCaller { param($p, $b) $script:wa += $p } -EmailCaller { param($m) $script:sent++ } | Out-Null
+Invoke-DueSends $wsH2 -Now ([datetime]'2026-11-02T19:59:59') -WhatsAppCaller { param($p, $b) $script:wa += $p } -EmailCaller { param($m) $script:sent++ } | Out-Null
+Assert-True ($script:wa.Count -ge 1 -and $script:sent -eq 1) 'below the limit the arm-B WhatsApp still sends'
+$wsH3 = New-TestLane; $hkLane3 = New-HookLane $wsH3 email 3
+$script:wa = @(); $script:sent = 0
+Invoke-DueSends $wsH3 -Now ([datetime]'2026-11-02T19:59:59') -WhatsAppCaller { param($p, $b) $script:wa += $p } -EmailCaller { param($m) $script:sent++ } | Out-Null
+Invoke-DueSends $wsH3 -Now ([datetime]'2026-11-02T19:59:59') -WhatsAppCaller { param($p, $b) $script:wa += $p } -EmailCaller { param($m) $script:sent++ } | Out-Null
+Assert-True ($script:wa.Count -ge 1) 'email incidents do not pause the WhatsApp'
+
 # Queue writes take the lock
 Complete-Test

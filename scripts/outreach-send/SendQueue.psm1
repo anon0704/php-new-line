@@ -110,6 +110,17 @@ function Test-Approved([string]$LaneDir, $Row, [hashtable]$Latest) {
     $true
 }
 
+$script:HookPauseAt = 3
+
+function Test-HookPaused([string]$LaneDir, $Row) {
+    # An arm-B WhatsApp row waits once the reported WhatsApp blocks and reports on arm-B companies reach HookPauseAt.
+    if ($Row.channel -ne 'whatsapp' -or -not (Test-HookTest $LaneDir)) { return $false }
+    $wa = @(Get-HookIncident $LaneDir | Where-Object channel -EQ 'whatsapp')
+    if ($wa.Count -lt $script:HookPauseAt) { return $false }
+    $arms = Get-HookArms $LaneDir
+    $arms[$Row.key] -eq 'B' -and @($wa | Where-Object { $arms[$_.key] -eq 'B' }).Count -ge $script:HookPauseAt
+}
+
 function Get-UnapprovedItems {
     # The items (key, folder, channel, file) not yet sent or unknown in the log that Test-Approved rejects as they now stand.
     param([Parameter(Mandatory)][string]$LaneDir, [Parameter(Mandatory)][object[]]$Items)
@@ -299,6 +310,7 @@ function Update-SendPlan {
             foreach ($r in $rows) {
                 $idx++
                 if (Test-InLog $lane.FullName $r) { continue }
+                if (Test-HookPaused $lane.FullName $r) { continue }   # waits in the queue, takes no day's room
                 if ($r.channel -eq 'portal' -and -not (Test-PortalOnly $lane.FullName $r.key $rows)) { continue }   # follows its company's first send; no day of its own
                 $w = Get-RowWeight $lane.FullName $r
                 $fu = Get-FirstFile $r.file
@@ -402,6 +414,7 @@ function Invoke-LaneDue($WorkspaceDir, $lane, [datetime]$Now, $EmailCaller, $Wha
         foreach ($q in $queue) {
             if (Test-InLog $lane.FullName $q) { continue }   # already went: drop it from the queue
             if ($q.channel -eq 'portal') { $keep += $q; continue }   # needs Chrome: the portal runner sends it (Get-DuePortalItems)
+            if (Test-HookPaused $lane.FullName $q) { $keep += $q; continue }
             if ($q.channel -eq 'whatsapp' -and @(Get-OpenSends $lane.FullName whatsapp).Count) { $keep += $q; continue }   # stopped by an unknown send: it would be refused, so it must not take the run's one send
             $firstFile = Get-FirstFile $q.file
             if ($firstFile) {

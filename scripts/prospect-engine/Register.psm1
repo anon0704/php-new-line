@@ -4,7 +4,7 @@
 
 $script:MainPath = @('found', 'qualified', 'selected', 'contacts-found', 'pack-ready', 'approved', 'sent', 'replied', 'meeting-booked', 'meeting-held')
 $script:OffPath = @('not-qualified', 'closed')
-$script:RegisterColumns = @('key', 'uen', 'name', 'status', 'reasons', 'first_seen', 'last_seen', 'phone', 'website', 'grade', 'sources', 'other_lanes', 'rank_reason', 'skipped', 'digital', 'agency', 'staff')
+$script:RegisterColumns = @('key', 'uen', 'name', 'status', 'reasons', 'first_seen', 'last_seen', 'phone', 'website', 'grade', 'sources', 'other_lanes', 'rank_reason', 'skipped', 'digital', 'agency', 'staff', 'hook_arm')
 
 function Get-LaneFiles {
     param([Parameter(Mandatory)][string]$LaneDir)
@@ -14,6 +14,7 @@ function Get-LaneFiles {
         Evidence   = Join-Path $LaneDir 'evidence.csv'
         Matches    = Join-Path $LaneDir 'match-answers.csv'
         Unresolved = Join-Path $LaneDir 'unresolved-ads.csv'
+        Incidents  = Join-Path $LaneDir 'hook-incidents.csv'
     }
 }
 
@@ -127,6 +128,49 @@ function Get-ProspectSlug($Row) {
     $namePart = ("$($Row.name)".ToLowerInvariant() -replace '\b(pte|ltd|private|limited)\b', '' -replace '[^a-z0-9]+', '-').Trim('-')
     $keyPart = ($Row.key.Substring($Row.key.IndexOf(':') + 1).ToLowerInvariant() -replace '[^a-z0-9]+', '-').Trim('-')
     if ($Row.uen) { "$namePart-$keyPart".Trim('-') } elseif ($namePart) { $namePart } else { $keyPart }
+}
+
+function Test-HookTest([string]$LaneDir) {
+    # The hook A/B test is on only when lane.md has a plain 'hook_test: on' line; a missing file or line means off.
+    $md = Join-Path $LaneDir 'lane.md'
+    [bool](Test-Path -LiteralPath $md) -and [bool](Select-String -LiteralPath $md -Pattern '^\s*hook_test:\s*on\s*$' -Quiet)
+}
+
+function Set-HookArms {
+    # Gives each key that has no arm one: a coin flip, forced to the lagging arm once the arms differ by 2, so they never drift apart.
+    # A is control, B the test hook. Nothing happens when the lane's test is off.
+    param([Parameter(Mandatory)][string]$LaneDir, [Parameter(Mandatory)][string[]]$Keys)
+    if (-not (Test-HookTest $LaneDir)) { return }
+    Invoke-InBatch $LaneDir {
+        $rows = @(Read-Register $LaneDir)
+        $n = @{ A = @($rows | Where-Object hook_arm -EQ 'A').Count; B = @($rows | Where-Object hook_arm -EQ 'B').Count }
+        foreach ($k in $Keys) {
+            $row = Get-Company $LaneDir $k
+            if (-not $row -or $row.hook_arm) { continue }
+            $arm = if ($n.A - $n.B -ge 2) { 'B' } elseif ($n.B - $n.A -ge 2) { 'A' } else { 'A', 'B' | Get-Random }
+            $n[$arm]++
+            Update-Company $LaneDir $k @{ hook_arm = $arm }
+        }
+    }
+}
+
+function Get-HookArms {
+    # Company key -> arm, for the companies that have one.
+    param([Parameter(Mandatory)][string]$LaneDir)
+    $m = @{}
+    foreach ($r in Read-Register $LaneDir) { if ($r.hook_arm) { $m[$r.key] = $r.hook_arm } }
+    $m
+}
+
+function Add-HookIncident {
+    # A reported block or report of a sent message, on the owner's word. Kept apart from the status log, which cannot hold it.
+    param([Parameter(Mandatory)][string]$LaneDir, [Parameter(Mandatory)][string]$Key, [Parameter(Mandatory)][ValidateSet('whatsapp', 'email')][string]$Channel, [Parameter(Mandatory)][ValidateSet('blocked', 'reported')][string]$Kind)
+    Add-Row (Get-LaneFiles $LaneDir).Incidents ([pscustomobject]@{ time = (Get-Date).ToString('s'); key = $Key; channel = $Channel; kind = $Kind })
+}
+
+function Get-HookIncident {
+    param([Parameter(Mandatory)][string]$LaneDir)
+    Read-Rows (Get-LaneFiles $LaneDir).Incidents
 }
 
 function Get-MainPath { $script:MainPath }
@@ -273,4 +317,4 @@ function Resolve-UnresolvedAd {
     Add-Row (Get-LaneFiles $LaneDir).Unresolved $copy
 }
 
-Export-ModuleMember -Function Get-MergedInto, Get-LaneFiles, Start-RegisterBatch, Complete-RegisterBatch, Stop-RegisterBatch, Read-Register, Get-Company, Get-MainPath, Get-ProspectSlug, Test-StatusMove, Set-ProspectStatus, Add-Company, Update-Company, Merge-Company, Add-Evidence, Get-Evidence, Get-StatusLog, Add-MatchAnswer, Get-MatchAnswer, Add-UnresolvedAd, Get-UnresolvedAd, Resolve-UnresolvedAd
+Export-ModuleMember -Function Get-MergedInto, Get-LaneFiles, Start-RegisterBatch, Complete-RegisterBatch, Stop-RegisterBatch, Read-Register, Get-Company, Get-MainPath, Get-ProspectSlug, Test-HookTest, Set-HookArms, Get-HookArms, Add-HookIncident, Get-HookIncident, Test-StatusMove, Set-ProspectStatus, Add-Company, Update-Company, Merge-Company, Add-Evidence, Get-Evidence, Get-StatusLog, Add-MatchAnswer, Get-MatchAnswer, Add-UnresolvedAd, Get-UnresolvedAd, Resolve-UnresolvedAd

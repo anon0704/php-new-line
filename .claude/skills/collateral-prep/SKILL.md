@@ -5,7 +5,7 @@ description: Start from one prospect the prospect engine picked, research it, bu
 
 # Prospect research and first-contact collateral production
 
-Start from one prospect the prospect engine picked and produce its complete, reviewed first-contact collateral pack, through the standing owner-review points.
+Start from one prospect the prospect engine picked and produce its complete, reviewed first-contact collateral pack.
 
 Never send, submit, call or otherwise contact the prospect: sending is outreach-send's job.
 
@@ -36,7 +36,6 @@ Before substantive work, identify the host's native usage telemetry. Measurement
 
 - Start from a prospect folder the prospect engine created for a kept pick (`identity.md`, `evidence.md`); the engine has already identified, deduplicated and ranked it. If none is supplied, ask for one or point the user to the prospect-engine skill; do not search for prospects here.
 - Confirm the identity against the folder's evidence and record the lead source, dates and selection reason from it.
-- Use live/source evidence; a previous summary is not current.
 
 ### 3. Research the company and work; read the contact routes
 
@@ -57,7 +56,7 @@ Present to the user the candidate angles and hooks with your recommended channel
 
 ### 5. Brief the outputs
 
-Prepare the first-contact items the lane's `lane.md` selects from those defined in `rules/messaging.md` (Immediate scope: first-contact outputs per prospect), together with the required purposeful standalone image. Brief one first email per Email contacts line, Email 1 to the most senior and Email 2 to the next, and one email image on the angle the lane gives the email, which Email 2 reuses. Brief one first WhatsApp per WhatsApp contacts line, WhatsApp 1 to the first and WhatsApp 2 to the second, worded differently, on the angle the lane gives the WhatsApp. When the lane's pack list in `lane.md` names the LinkedIn message or connection note, brief one LinkedIn item per LinkedIn contacts line, of that line's type (`inmail`, `open`, `note`), to the messaging.md limits on the body, as `outbox/linkedin-<type>-<n>.txt` in the prospect's folder, `<n>` the contacts line number: line 1 `To: <profile url>`, for `inmail` and `open` a `Subject: ...` line, a blank line, then the body.
+Prepare the first-contact items the lane's `lane.md` selects from those defined in `rules/messaging.md` (Immediate scope: first-contact outputs per prospect), together with the required purposeful standalone image. Brief one first email per Email contacts line, Email 1 to the most senior and Email 2 to the next, and one email image on the angle the lane gives the email, which Email 2 reuses. Brief one first WhatsApp per WhatsApp contacts line, WhatsApp 1 to the first and WhatsApp 2 to the second, worded differently, on the angle the lane gives the WhatsApp. When the lane's pack list in `lane.md` names the LinkedIn message or connection note, brief one LinkedIn item per LinkedIn contacts line, of that line's type (`inmail`, `open`, `note`), to the messaging.md limits on the body, as `outbox/linkedin-<type>-<n>.txt` in the prospect's folder, `<n>` the contacts line number: line 1 `To: <profile url>`, for `inmail` and `open` a `Subject: ...` line, a blank line, then the body. Arm B (`hook_arm`) follows the lane's hook rule, each fact sourced in the selling case.
 
 Give each item its own reader/buyer state, purpose, intended action, success measure, format/media and relevant inputs under messaging.md's input contract (Inputs and creative development for each collateral). Adapt the same service argument to each placement; a PDF is not a short message pasted into a page.
 
