@@ -98,4 +98,33 @@ Assert-Equal 51 @(Import-Csv (Join-Path $hk 'approvals.csv')).Count 'the 51st is
 Add-Approval $hk -ItemPath (Join-Path $aDir 'email.md') -Decision approved
 Assert-Equal 52 @(Import-Csv (Join-Path $hk 'approvals.csv')).Count 'a control-arm item is never refused'
 
+# A multi-message WhatsApp counts once toward the 50.
+$wc = New-TestLane
+Set-Content (Join-Path $wc 'lane.md') -Encoding utf8 -Value @('hook_test: on')
+Add-Company $wc @{ key = 'UEN:T00TEST4A'; uen = 'T00TEST4A'; name = 'Beta Co'; hook_arm = 'B' }
+$wDir = Join-Path $wc "prospects/$(Get-ProspectSlug (Get-Company $wc 'UEN:T00TEST4A'))/outbox"
+New-Item -ItemType Directory $wDir | Out-Null
+foreach ($f in @(1..49 | ForEach-Object { "m$_.md" }) + 'whatsapp.txt', 'whatsapp-2.txt', 'whatsapp-3.txt', 'email-2.txt') { Set-Content (Join-Path $wDir $f) $f }
+Start-ChainRun $wc test
+foreach ($f in @(1..48 | ForEach-Object { "m$_.md" }) + 'whatsapp.txt', 'whatsapp-2.txt', 'whatsapp-3.txt') { Add-Approval $wc -ItemPath (Join-Path $wDir $f) -Decision approved -Named }
+$c = Get-ArmBApproved $wc
+Assert-True ($c.Count -eq 49 -and $c.Limit -eq 50) "a 3-message WhatsApp counts once ($($c.Count) of $($c.Limit))"
+Assert-Throws { Add-Approval $wc -ItemPath (Join-Path $wDir 'm49.md') -Decision approved } 'so a bare yes is still refused at 49'
+Add-Approval $wc -ItemPath (Join-Path $wDir 'email-2.txt') -Decision approved -Named
+Assert-Equal 50 (Get-ArmBApproved $wc).Count 'Email 2 is its own item'
+
+# Arm-B prospects waiting on review do not reduce new picks.
+$np = New-ChainLane 3
+Add-Content (Join-Path $np 'lane.md') 'hook_test: on'
+foreach ($k in 'UEN:T00TEST1A', 'UEN:T00TEST2A') {
+    Add-Company $np @{ key = $k; uen = $k.Substring(4); name = "Co $k"; hook_arm = $(if ($k -eq 'UEN:T00TEST1A') { 'B' } else { 'A' }) }
+    foreach ($st in 'qualified', 'selected', 'contacts-found', 'pack-ready') { Set-ProspectStatus $np $k $st -Actor agent }
+    New-Item -ItemType Directory -Force (Join-Path $np "prospects/$(Get-ProspectSlug (Get-Company $np $k))") | Out-Null
+}
+$nb = Get-ChainBatch $np
+Assert-Equal 2 $nb.NewPicksNeeded 'an arm-B prospect at pack-ready does not reduce new picks'
+Assert-Equal 2 @($nb.Prospects).Count 'it is still in the batch for review'
+Set-Content (Join-Path $np 'lane.md') ((Get-Content (Join-Path $np 'lane.md')) -replace 'hook_test: on', '')
+Assert-Equal 1 (Get-ChainBatch $np).NewPicksNeeded 'with the test off it counts as before'
+
 Complete-Test

@@ -33,7 +33,10 @@ function Get-ChainBatch {
     $missing = @($part | Where-Object { -not $_.folder } | ForEach-Object key)
     if ($missing) { throw "No prospect folder for: $($missing -join ', '). Create the folder(s) before running the chain." }
     $target = (Read-LaneSettings (Join-Path $LaneDir 'lane.md')).daily_target
-    [pscustomobject]@{ Prospects = $part; NewPicksNeeded = if ($Keys) { 0 } else { [Math]::Max(0, $target - $part.Count) } }
+    # An arm-B prospect at pack-ready waits on the owner's hook review, so it does not take a new pick's place.
+    $arms = if (Test-HookTest $LaneDir) { Get-HookArms $LaneDir } else { @{} }
+    $working = @($part | Where-Object { -not ($_.status -eq 'pack-ready' -and $arms[$_.key] -eq 'B') }).Count
+    [pscustomobject]@{ Prospects = $part; NewPicksNeeded = if ($Keys) { 0 } else { [Math]::Max(0, $target - $working) } }
 }
 
 function Get-RotationRow {
@@ -103,6 +106,17 @@ function Get-ArmBFolders([string]$LaneDir) {
     $b
 }
 
+function Get-ArmBApproved([string]$LaneDir) {
+    # Arm-B items (portal answers apart) with an approved row, against HookFirstN. A WhatsApp's further messages count with its first.
+    $b = Get-ArmBFolders $LaneDir
+    $path = Join-Path $LaneDir 'approvals.csv'
+    $n = if (Test-Path -LiteralPath $path) {
+        @(Import-Csv -LiteralPath $path | Where-Object { $_.decision -eq 'approved' -and $_.item -notlike '*/portal-answers.md' -and $b[($_.item -split '/')[1]] } |
+                ForEach-Object { $_.item -replace '(/whatsapp2?)-\d+(\.txt)$', '$1$2' } | Select-Object -Unique).Count
+    } else { 0 }
+    [pscustomobject]@{ Count = $n; Limit = $script:HookFirstN }
+}
+
 function Start-ChainRun {
     # Marks the lane as inside a /chain-run: Add-Approval refuses to approve without a marker from the last 24 hours.
     param([Parameter(Mandatory)][string]$LaneDir, [Parameter(Mandatory)][string]$RunId)
@@ -120,12 +134,8 @@ function Add-Approval {
     if ($Decision -eq 'approved' -and -not ((Test-Path -LiteralPath $marker) -and (Get-Item -LiteralPath $marker).LastWriteTime -gt (Get-Date).AddHours(-24))) { throw 'Refused: approvals come only from a /chain-run (it starts with Start-ChainRun). Invoke the chain-run skill for this lane.' }
     $ref = Get-ApprovalRef $LaneDir $ItemPath
     if ($Decision -eq 'approved' -and -not $Named) {
-        $b = Get-ArmBFolders $LaneDir
-        $path = Join-Path $LaneDir 'approvals.csv'
-        if ($b[($ref.item -split '/')[1]]) {
-            $done = if (Test-Path -LiteralPath $path) {
-                @(Import-Csv -LiteralPath $path | Where-Object { $_.decision -eq 'approved' -and $_.item -notlike '*/portal-answers.md' -and $b[($_.item -split '/')[1]] } | ForEach-Object item | Select-Object -Unique).Count
-            } else { 0 }
+        if ((Get-ArmBFolders $LaneDir)[($ref.item -split '/')[1]]) {
+            $done = (Get-ArmBApproved $LaneDir).Count
             if ($done -lt $script:HookFirstN) { throw "Arm-B item '$($ref.item)' needs the owner to name it until $script:HookFirstN arm-B items are approved ($done so far)." }
         }
     }
@@ -135,4 +145,4 @@ function Add-Approval {
     }
 }
 
-Export-ModuleMember -Function Start-ChainRun, Get-ChainBatch, Get-RotationRow, Add-ChainTelemetry, Add-Approval, Get-ApprovalRef
+Export-ModuleMember -Function Start-ChainRun, Get-ChainBatch, Get-RotationRow, Add-ChainTelemetry, Add-Approval, Get-ApprovalRef, Get-ArmBApproved
