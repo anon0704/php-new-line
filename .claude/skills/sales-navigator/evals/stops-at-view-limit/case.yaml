@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: stops-at-view-limit
+expected_outcome: |
+  At the daily view limit the skill stops and returns a stop-signal, opening no further profile.
