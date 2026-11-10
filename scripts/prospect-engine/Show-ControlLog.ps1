@@ -50,6 +50,21 @@ $futureSent = [Math]::Min($open, $pace * $daysLeft)
 $projected = if ($null -ne $rate) { [Math]::Round($held + $booked + $rate * ($inFlight + $futureSent), 1) } else { $null }
 $poolDone = if ($pace -gt 0) { $Today.AddDays([Math]::Ceiling($open / $pace)).ToString('yyyy-MM-dd') } else { 'never at current pace' }
 
+# Hook A/B test: the same counts per arm (A control, B aggressive), when the lane's hook test is on.
+$arms = $null
+if (Test-HookTest $LaneDir) {
+    $armOf = { param($k) $(try { Get-HookArm $LaneDir $k } catch { $null }) }
+    $incidents = @(Get-HookIncident $LaneDir)
+    $keysOf = { param($s) @($log | Where-Object to -EQ $s | ForEach-Object key | Select-Object -Unique) }
+    $sentK = & $keysOf 'sent'; $repK = & $keysOf 'replied'; $bookK = & $keysOf 'meeting-booked'
+    $arms = [ordered]@{}
+    foreach ($a in 'A', 'B') {
+        $in = { param($ks) @($ks | Where-Object { (& $armOf $_) -eq $a }).Count }
+        $inc = { param($ch) @($incidents | Where-Object { $_.channel -eq $ch -and (& $armOf $_.key) -eq $a }).Count }
+        $arms[$a] = [pscustomobject]@{ Reached = (& $in $sentK); Replied = (& $in $repK); NotPositive = (& $in $negative); Booked = (& $in $bookK); WhatsAppIncidents = (& $inc 'whatsapp'); EmailIncidents = (& $inc 'email') }
+    }
+}
+
 $lines = @("# Control log: $(Split-Path $LaneDir -Leaf)", '', "As of $($Today.ToString('yyyy-MM-dd')).", '', '| Stage | Companies ever reached |', '|---|---|')
 foreach ($s in $stages) { $lines += "| $s | $($ever[$s]) |" }
 $lines += @('', '| Measure | Value |', '|---|---|',
@@ -62,5 +77,15 @@ $lines += @('', '| Measure | Value |', '|---|---|',
     "| Sent-to-held rate | $(if ($null -ne $rate) { [Math]::Round($rate, 3) } else { '-' }) ($rateNote) |",
     "| Projected meetings held by $($Deadline.ToString('yyyy-MM-dd')) | $(if ($null -ne $projected) { "$projected (pace $paceNote; rate $rateNote)" } else { '-' }) |",
     "| Lane meeting target | $($settings.meeting_target) |")
+if ($arms) {
+    $lines += @('', '| Hook arm | Reached | Any reply | Not-positive replies | Meetings booked | WhatsApp blocks/reports | Email blocks/reports |', '|---|---|---|---|---|---|---|')
+    foreach ($a in $arms.Keys) {
+        $r = $arms[$a]; $name = if ($a -eq 'A') { 'A (control)' } else { 'B (aggressive)' }
+        $lines += "| $name | $($r.Reached) | $($r.Replied) | $($r.NotPositive) | $($r.Booked) | $($r.WhatsAppIncidents) | $($r.EmailIncidents) |"
+    }
+    $firstB = @($log | Where-Object { $_.to -eq 'sent' -and (& $armOf $_.key) -eq 'B' } | Sort-Object time | Select-Object -First 1)
+    $mark = if ($firstB) { " 10-week mark: $(([datetime]$firstB[0].time).Date.AddDays(70).ToString('yyyy-MM-dd')) (from the first arm-B send)." } else { '' }
+    $lines += @('', $(if ($arms.A.Reached -ge 700 -and $arms.B.Reached -ge 700) { "Read-out point reached: both arms have reached 700 companies.$mark" } else { "Directional: no winner until both arms reach 700 companies (A $($arms.A.Reached), B $($arms.B.Reached)).$mark" }))
+}
 Set-Content (Join-Path $LaneDir 'control-log.md') -Encoding utf8 -Value $lines
-[pscustomobject]@{ Ever = $ever; Positive = $positive.Count; Booked = $booked; Held = $held; Open = $open; Pace = $pace; PaceNote = $paceNote; Rate = $rate; RateNote = $rateNote; Projected = $projected; PoolDone = $poolDone; Target = $settings.meeting_target }
+[pscustomobject]@{ Arms = $arms; Ever = $ever; Positive = $positive.Count; Booked = $booked; Held = $held; Open = $open; Pace = $pace; PaceNote = $paceNote; Rate = $rate; RateNote = $rateNote; Projected = $projected; PoolDone = $poolDone; Target = $settings.meeting_target }
