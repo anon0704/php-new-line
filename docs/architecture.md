@@ -30,7 +30,7 @@ lane's lead source ──> [3] collect & rank prospects ──> prospect folder 
 | 2 → 1 | `contacts.md`: every channel's routes and readiness, and the Email and WhatsApp contacts lists (at most two each, most senior or most direct first). Collateral prep runs no contact search of its own |
 | 2 → 4 | `contacts.md`: each route with provenance, published/inferred label, role, coverage and uncertainty, and channel readiness |
 | 1 → 4 | Approved files in final sendable form, with no bracket placeholders such as `[Name]`, plus intended recipient and channel. An item sent as several messages (such as a WhatsApp) puts each message under its own heading, "Message 1", "Message 2" and so on in send order, naming any image that message carries; component 4 sends what the item shows. The email item puts each email under its own heading, "Email 1" and "Email 2" in send order, one per Email contacts line, naming its recipient, subject and image; Email 2 waits the lane's `follow_up_days`. With two WhatsApp contacts lines, the WhatsApp item puts each WhatsApp under its own heading, "WhatsApp 1" and "WhatsApp 2", naming its number and holding its Message headings; WhatsApp 2 waits the lane's `follow_up_days` |
-| 4 → human | Send record: what went, to whom, when, result or error; and a WhatsApp report at 8:30 each morning: companies reached, emails, WhatsApps, follow-ups, portal applications, replies and backlog |
+| 4 → human | Send record: what went, to whom, when, result or error; and a WhatsApp report at 8:30 each morning to the report chat: places scheduled today, and yesterday's companies reached and emails and WhatsApps sent |
 
 Build state, order and acceptance are in [plans/engine-implementation-plan.md](plans/engine-implementation-plan.md), not here.
 
