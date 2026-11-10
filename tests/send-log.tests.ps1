@@ -68,33 +68,93 @@ Assert-Equal 27 (Get-SentToday $capWs) 'email and WhatsApp count together across
 Assert-True ((Test-Sendable $l1 email $key $folder 'boss@example.com') -match 'cap') 'the 28th is refused'
 Assert-Equal '' (Test-Sendable $l1 linkedin $key $folder 'boss@example.com') 'LinkedIn is outside the cap'
 
-# The monthly LinkedIn limit: the smallest lane setting, counted across lanes
+# LinkedIn (KTD1-KTD3, R6-R8): one account, so every lane counts together; settings from rules/sales-plan.md
 $liWs = New-TestLane
 $m1 = New-TestSendLane $liWs 'one'; $m2 = New-TestSendLane $liWs 'two'
-Assert-Equal '' (Test-Sendable $m1 linkedin $key $folder 'boss@example.com') 'no setting means no LinkedIn limit'
-Add-Content "$m1/lane.md" 'linkedin_notes_per_month: 5'
-Add-Content "$m2/lane.md" 'linkedin_notes_per_month: 2'
-$old = (Get-SgNow).AddMonths(-1).ToString('s')
-$liRows = @([pscustomobject]@{ time = $today; key = 'K1'; folder = 'f'; account = ''; recipient = ''; file = ''; hash = ''; result = 'attempting'; error = '' },
-    [pscustomobject]@{ time = $old; key = 'K2'; folder = 'f'; account = ''; recipient = ''; file = ''; hash = ''; result = 'attempting'; error = '' })
-$liRows | Export-Csv "$m2/sends-linkedin.csv" -NoTypeInformation
-Assert-Equal '' (Test-Sendable $m1 linkedin $key $folder 'boss@example.com') 'one note this month is under the smallest limit of 2'
-$liRows[0] | Export-Csv "$m1/sends-linkedin.csv" -NoTypeInformation
-Assert-True ((Test-Sendable $m1 linkedin $key $folder 'boss@example.com') -match 'LinkedIn limit of 2') 'two notes this month across lanes reach the limit'
-Assert-Equal '' (Test-Sendable $m1 email $key $folder 'boss@example.com') 'the LinkedIn limit does not block email'
-$r = { param($k, $res) [pscustomobject]@{ time = $today; key = $k; folder = 'f'; account = ''; recipient = ''; file = ''; hash = ''; result = $res; error = '' } }
-@((& $r 'K1' 'attempting'), (& $r 'K1' 'failed')) | Export-Csv "$m1/sends-linkedin.csv" -NoTypeInformation
-@((& $r 'K3' 'attempting'), (& $r 'K3' 'failed'), (& $r 'K3' 'attempting'), (& $r 'K3' 'sent')) | Export-Csv "$m2/sends-linkedin.csv" -NoTypeInformation
-Assert-Equal 1 (Get-LinkedInMonthly $liWs).Used 'a failed note does not count and a retried then sent note counts once'
+$now = [datetime]'2026-11-11T10:00:00'   # a Wednesday; the week began Monday 2026-11-09
+$plan = Join-Path $liWs 'rules/sales-plan.md'
+New-Item -ItemType Directory -Path (Split-Path $plan) -Force | Out-Null
+$f = { param($n) $p = Join-Path $m1 "prospects/$folder/$n"; Set-Content $p "To: boss@example.com`nHi"; $p }
+$note1 = & $f 'linkedin-note-1.txt'; $open1 = & $f 'linkedin-open-1.txt'
+$ok = { param($l, $file = '') Test-Sendable $l linkedin $key $folder 'boss@example.com' $file -Now $now }
+# Writes an attempt and its result for each (time, key, file, result, error) into a lane's linkedin log.
+$put = { param($l, $items) @(foreach ($i in $items) { foreach ($res in 'attempting', $i[3]) { [pscustomobject]@{ time = $i[0]; key = $i[1]; folder = 'f'; account = ''; recipient = 'x'; file = $i[2]; hash = ''; result = $res; error = $(if ($res -ne 'attempting') { $i[4] }) } } }) | Export-Csv "$l/sends-linkedin.csv" -NoTypeInformation }
+Assert-Equal '' (& $ok $m1 $note1) 'no sales-plan.md means no LinkedIn limit'
+Assert-Equal $null (Get-LinkedInSettings $liWs).MessagesDay 'a missing setting is null'
+Set-Content $plan "- Limits: ``linkedin_messages_day: 2`` ``linkedin_requests_day: 1`` ``linkedin_messages_week: 3`` ``linkedin_requests_week: 2`` ``linkedin_window: 09:00-18:00`` ``linkedin_gap_minutes: 4-9``"
+$s = Get-LinkedInSettings $liWs
+Assert-Equal 2 $s.MessagesDay 'messages a day is read from a backticked line holding several settings'
+Assert-Equal 3 $s.MessagesWeek 'messages a week'
+Assert-Equal 1 $s.RequestsDay 'requests a day'
+Assert-Equal 2 $s.RequestsWeek 'requests a week'
+Assert-Equal '09:00' $s.WindowStart 'window start'
+Assert-Equal '18:00' $s.WindowEnd 'window end'
+Assert-Equal 4 $s.GapMinutes 'the gap minimum is the lower number'
+Set-Content $plan "linkedin_messages_day: 2`nlinkedin_requests_day: 1`nlinkedin_messages_week: 3`nlinkedin_requests_week: 2`nlinkedin_window: 09:00-18:00`nlinkedin_gap_minutes: 4-9"
+Assert-Equal 2 (Get-LinkedInSettings $liWs).MessagesDay 'plain key: value lines are read too'
+# Gap and window are tested below; keep them out of the count tests by using a long-ago last attempt and a time inside the window.
 
-# The monthly LinkedIn day: the lane's own linkedin_notes_day, Singapore time
-$dayWs = New-TestLane; $d1 = New-TestSendLane $dayWs 'day'
-$sgDay = (Get-SgNow).Day
-Add-Content "$d1/lane.md" "linkedin_notes_day: $(($sgDay % 28) + 1)"
-Assert-True ((Test-Sendable $d1 linkedin $key $folder 'boss@example.com') -match 'only on day') 'a LinkedIn note on another day is refused'
-Assert-Equal '' (Test-Sendable $d1 email $key $folder 'boss@example.com') 'the LinkedIn day does not block email'
-Set-Content "$d1/lane.md" "# Lane`nreply_owner: Test Owner`nlinkedin_notes_day: $sgDay"
-Assert-Equal '' (Test-Sendable $d1 linkedin $key $folder 'boss@example.com') 'a LinkedIn note on the set day may go'
+# Messages a day, across two lanes: two attempts today (one per lane) reach the limit of 2
+& $put $m1 @(, @('2026-11-11T08:00:00', 'K1', 'linkedin-open-1.txt', 'sent', ''))
+Assert-Equal '' (& $ok $m1 $open1) 'one message today is under the limit of 2'
+& $put $m2 @(, @('2026-11-11T08:10:00', 'K2', 'linkedin-open-1.txt', 'sent', ''))
+Assert-True ((& $ok $m1 $open1) -match 'messages limit of 2 a day') 'two messages today across lanes reach the day limit'
+Assert-Equal '' (& $ok $m1 $note1) 'a request is not counted against the message limit'
+Assert-Equal '' (Test-Sendable $m1 email $key $folder 'boss@example.com' -Now $now) 'the LinkedIn limit does not block email'
+& $put $m2 @(, @('2026-11-10T08:10:00', 'K2', 'linkedin-open-1.txt', 'sent', ''))
+Assert-Equal '' (& $ok $m1 $open1) 'yesterday does not count against the day limit'
+
+# Messages a week: this Mon-Sun week, not last
+& $put $m1 @()
+& $put $m2 @(@('2026-11-09T08:00:00', 'A', 'linkedin-open-1.txt', 'sent', ''), @('2026-11-10T08:00:00', 'B', 'linkedin-open-1.txt', 'sent', ''), @('2026-11-08T08:00:00', 'C', 'linkedin-open-1.txt', 'sent', ''))
+Assert-Equal '' (& $ok $m1 $open1) 'two messages this week, one from last Sunday ignored, is under the week limit of 3'
+& $put $m2 @(@('2026-11-09T08:00:00', 'A', 'linkedin-open-1.txt', 'sent', ''), @('2026-11-10T08:00:00', 'B', 'linkedin-open-1.txt', 'sent', ''), @('2026-11-10T09:00:00', 'C', 'linkedin-open-1.txt', 'sent', ''))
+Assert-True ((& $ok $m1 $open1) -match 'messages limit of 3 a week') 'three messages this week reach the week limit'
+
+# Requests: a note is a request
+& $put $m2 @(, @('2026-11-11T07:00:00', 'K9', 'linkedin-note-1.txt', 'sent', ''))
+Assert-True ((& $ok $m1 $note1) -match 'requests limit of 1 a day') 'one request today reaches the day limit of 1'
+& $put $m2 @(@('2026-11-09T07:00:00', 'K9', 'linkedin-note-1.txt', 'sent', ''), @('2026-11-10T07:00:00', 'K8', 'linkedin-note-1.txt', 'sent', ''))
+Assert-True ((& $ok $m1 $note1) -match 'requests limit of 2 a week') 'two requests this week reach the week limit of 2'
+
+# The window and the gap
+Remove-Item "$m2/sends-linkedin.csv"
+$day = $now.Date
+Assert-True ((Test-Sendable $m1 linkedin $key $folder 'boss@example.com' $note1 -Now $day.AddHours(8)) -match 'only between 09:00 and 18:00') 'before the window is refused'
+Assert-True ((Test-Sendable $m1 linkedin $key $folder 'boss@example.com' $note1 -Now $day.AddHours(18)) -match 'only between') 'the window end is refused'
+Assert-Equal '' (Test-Sendable $m1 linkedin $key $folder 'boss@example.com' $note1 -Now $day.AddHours(17)) 'inside the window goes'
+& $put $m2 @(, @('2026-11-11T09:58:00', 'K7', 'linkedin-open-1.txt', 'sent', ''))
+Assert-True ((& $ok $m1 $note1) -match '4 minutes') 'two minutes after the last send in another lane is inside the gap minimum'
+& $put $m2 @(, @('2026-11-11T09:55:00', 'K7', 'linkedin-open-1.txt', 'sent', ''))
+Assert-Equal '' (& $ok $m1 $note1) 'five minutes after the last send is past the gap minimum of 4'
+
+# Per recipient: two files for one prospect are two sends; the same file twice is one
+Remove-Item "$m2/sends-linkedin.csv"
+Set-Content $plan 'nothing here'
+Assert-Equal 'sent' (Invoke-Send $m1 linkedin $key $folder 'boss@example.com' $open1 -Sender { 'credits-left: 7' }) 'a LinkedIn item is sent'
+Assert-Equal '' (& $ok $m1 $note1) 'a second item for the same prospect may go'
+Assert-True ((& $ok $m1 $open1) -match 'already sent') 'the same item twice is refused'
+
+# InMail: once per prospect, and none at 0 credits
+$inWs = New-TestLane; $i1 = New-TestSendLane $inWs 'one'; $i2 = New-TestSendLane $inWs 'two'
+$mk = { param($n) $p = Join-Path $i1 "prospects/$folder/$n"; Set-Content $p "To: boss@example.com`nHi"; $p }
+$im1 = & $mk 'linkedin-inmail-1.txt'; $im2 = & $mk 'linkedin-inmail-2.txt'; $op = & $mk 'linkedin-open-1.txt'
+& $put $i2 @(, @('2026-11-10T08:00:00', 'KX', 'linkedin-inmail-1.txt', 'sent', 'credits-left: 0'))
+Assert-True ((Test-Sendable $i1 linkedin $key $folder 'boss@example.com' $im1 -Now $now) -match 'credits') 'an InMail at 0 credits (read from another lane) is refused'
+Assert-Equal '' (Test-Sendable $i1 linkedin $key $folder 'boss@example.com' $op -Now $now) 'an Open Profile message at 0 credits may go'
+& $put $i2 @(@('2026-11-10T08:00:00', 'KX', 'linkedin-inmail-1.txt', 'sent', 'credits-left: 0'), @('2026-11-10T09:00:00', 'KX', 'linkedin-inmail-2.txt', 'sent', 'credits-left: 3'))
+Assert-Equal '' (Test-Sendable $i1 linkedin $key $folder 'boss@example.com' $im1 -Now $now) 'the latest credits-left reading counts'
+& $put $i2 @(, @('2026-11-10T09:00:00', $key, 'linkedin-inmail-1.txt', 'sent', 'credits-left: 3'))
+Assert-True ((Test-Sendable $i1 linkedin $key $folder 'boss@example.com' $im2 -Now $now) -match 'already has an InMail') 'a second InMail to the same prospect is refused'
+& $put $i2 @(, @('2026-11-10T09:00:00', $key, 'linkedin-inmail-1.txt', 'failed', 'x'))
+Assert-Equal '' (Test-Sendable $i1 linkedin $key $folder 'boss@example.com' $im2 -Now $now) 'a failed InMail does not block another'
+
+# An unknown LinkedIn send in one lane stops LinkedIn in every lane (R8)
+& $put $i2 @(, @('2026-11-10T09:00:00', 'KX', 'linkedin-open-1.txt', 'unknown', 'timed out'))
+Assert-True ((Test-Sendable $i1 linkedin $key $folder 'boss@example.com' $op -Now $now) -match 'unknown send in lane two') 'unknown in lane two blocks lane one'
+Assert-Equal '' (Test-Sendable $i1 email $key $folder 'boss@example.com' -Now $now) 'the unknown LinkedIn send does not block email'
+& $put $i2 @(, @('2026-11-10T09:00:00', 'KX', 'linkedin-open-1.txt', 'sent', ''))
+Assert-Equal '' (Test-Sendable $i1 linkedin $key $folder 'boss@example.com' $op -Now $now) 'resolving frees LinkedIn in every lane'
 
 # Settings for scheduled runs come from the settings file when the environment lacks them
 $sf = Join-Path (New-TestLane) 'settings.json'
@@ -118,7 +178,7 @@ Set-Content "$nl/lane.md" "# Lane`nnotify: per-send please"
 Assert-Equal 'per-send' (Get-NotifyMode $nl) 'only the first word counts'
 Set-Content "$nl/lane.md" "# Lane`nnotify: both # note"
 Assert-Equal 'both' (Get-NotifyMode $nl) 'a trailing comment is ignored'
-Set-Content "$nl/lane.md" "# Lane`nreply_owner: Test Owner`nlinkedin_notes_day: 3`nnotify: per-send"
+Set-Content "$nl/lane.md" "# Lane`nreply_owner: Test Owner`nnotify: per-send"
 Assert-Equal 'per-send' (Get-NotifyMode $nl) 'the line works anywhere in the file'
 
 # Retry of a temporary WhatsApp fault (R1-R4)

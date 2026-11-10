@@ -71,8 +71,8 @@ function Add-SendRow([string]$LaneDir, [string]$Channel, [hashtable]$Fields) {
 
 function Get-SendPart([string]$Channel, [string]$File) {
     # A prospect can have several WhatsApp messages (whatsapp.txt, whatsapp-2.txt, ...) and emails (email.txt, email-2.txt);
-    # each is its own send, told apart by the file's leaf name. Every other channel has one send per prospect.
-    if ($Channel -in 'whatsapp', 'email' -and $File) { Split-Path $File -Leaf } else { '' }
+    # each is its own send, told apart by the file's leaf name; so is each LinkedIn item (linkedin-<type>-<n>.txt). Other channels have one send per prospect.
+    if ($Channel -in 'whatsapp', 'email', 'linkedin' -and $File) { Split-Path $File -Leaf } else { '' }
 }
 
 function Get-LastSend([string]$LaneDir, [string]$Channel, [string]$Key, [string]$File = '') {
@@ -140,18 +140,47 @@ function Get-NotifyMode([string]$LaneDir) {
     if ($v -in 'per-send', 'daily', 'both', 'off') { $v } else { 'daily' }
 }
 
-function Get-LinkedInMonthly {
-    # The smallest linkedin_notes_per_month: across the workspace's lanes (one LinkedIn account), and this month's attempts.
+function Get-LinkedInSettings {
+    # The linkedin_* settings in WORKSPACE_DIR/rules/sales-plan.md, as `key: value` anywhere in a line. A missing one is $null (no limit).
     param([Parameter(Mandatory)][string]$WorkspaceDir)
-    $month = (Get-SgNow).ToString('yyyy-MM'); $limit = $null; $n = 0
-    foreach ($lane in Get-ChildItem -LiteralPath (Join-Path $WorkspaceDir 'lanes') -Directory -ErrorAction SilentlyContinue) {
-        $md = Join-Path $lane.FullName 'lane.md'
-        $m = if (Test-Path -LiteralPath $md) { Select-String -LiteralPath $md -Pattern '^\s*linkedin_notes_per_month:\s*(\d+)' | Select-Object -First 1 }
-        if ($m) { $v = [int]$m.Matches[0].Groups[1].Value; if ($null -eq $limit -or $v -lt $limit) { $limit = $v } }
-        # Each note counts once, unless its latest row this month is a failure.
-        $n += @(Read-SendLog $lane.FullName linkedin | Where-Object { $_.time.StartsWith($month) } | Group-Object key | Where-Object { $_.Group[-1].result -ne 'failed' }).Count
+    $f = Join-Path $WorkspaceDir 'rules/sales-plan.md'
+    $t = if (Test-Path -LiteralPath $f) { Get-Content -LiteralPath $f -Raw -Encoding utf8 } else { '' }
+    $get = { param($k, $v) if ($t -match "\b$k\b`?\s*:\s*`?$v") { $Matches } }
+    $s = @{}
+    foreach ($k in 'messages_day', 'requests_day', 'messages_week', 'requests_week') { $m = & $get "linkedin_$k" '(\d+)'; $s[$k] = if ($m) { [int]$m[1] } }
+    $w = & $get 'linkedin_window' '(\d{1,2}:\d{2})\s*-\s*(\d{1,2}:\d{2})'
+    $g = & $get 'linkedin_gap_minutes' '(\d+)(?:\s*-\s*\d+)?'
+    [pscustomobject]@{ MessagesDay = $s.messages_day; RequestsDay = $s.requests_day; MessagesWeek = $s.messages_week; RequestsWeek = $s.requests_week
+        WindowStart = $(if ($w) { $w[1] }); WindowEnd = $(if ($w) { $w[2] }); GapMinutes = $(if ($g) { [int]$g[1] }) }
+}
+
+function Get-LinkedInType([string]$File) { if ((Split-Path $File -Leaf) -match '^linkedin-([a-z]+)') { $Matches[1] } else { 'note' } }
+
+function Test-LinkedInSendable([string]$Ws, [string]$Key, [string]$File, [datetime]$Now) {
+    # '' or the reason a LinkedIn send may not go: one account, so every lane counts together (KTD3).
+    $set = Get-LinkedInSettings $Ws; $type = Get-LinkedInType $File
+    $lanes = @(Get-ChildItem -LiteralPath (Join-Path $Ws 'lanes') -Directory -ErrorAction SilentlyContinue)
+    foreach ($l in $lanes) { if (@(Get-OpenSends $l.FullName linkedin).Count) { return "linkedin is stopped until an unknown send in lane $($l.Name) is resolved" } }
+    $rows = @($lanes | ForEach-Object { Read-SendLog $_.FullName linkedin })
+    $tries = @($rows | Where-Object result -EQ 'attempting')
+    if ($set.WindowStart -and ($Now.ToString('HH:mm') -lt $set.WindowStart.PadLeft(5, '0') -or $Now.ToString('HH:mm') -ge $set.WindowEnd.PadLeft(5, '0'))) { return "LinkedIn goes only between $($set.WindowStart) and $($set.WindowEnd)" }
+    $last = $tries | Sort-Object time | Select-Object -Last 1
+    if ($set.GapMinutes -and $last -and ($Now - [datetime]$last.time).TotalMinutes -lt $set.GapMinutes) { return "LinkedIn needs $($set.GapMinutes) minutes between sends" }
+    $kind = if ($type -eq 'note') { 'Requests' } else { 'Messages' }
+    foreach ($per in @{ Day = $Now.Date; Week = $Now.Date.AddDays(-(([int]$Now.DayOfWeek + 6) % 7)) }.GetEnumerator()) {
+        $limit = $set."$kind$($per.Key)"
+        if ($null -eq $limit) { continue }
+        $since = $per.Value.ToString('s')
+        $first = @($tries | Where-Object { $_.time -ge $since -and ((Get-LinkedInType $_.file) -eq 'note') -eq ($type -eq 'note') } | Group-Object key, file | ForEach-Object { $_.Group[0] })
+        $add = if ($first | Where-Object { $_.key -eq $Key -and $_.file -eq $File }) { 0 } else { 1 }
+        if ($first.Count + $add -gt $limit) { return "the LinkedIn $($kind.ToLower()) limit of $limit a $($per.Key.ToLower()) is reached" }
     }
-    [pscustomobject]@{ Limit = $limit; Used = $n }
+    if ($type -eq 'inmail') {
+        $c = $rows | Where-Object { $_.result -eq 'sent' -and $_.error -match 'credits-left: (\d+)' } | Sort-Object time | Select-Object -Last 1
+        if ($c -and [int]($c.error -replace '.*credits-left: (\d+).*', '$1') -eq 0) { return 'no InMail credits are left' }
+        if ($rows | Where-Object { $_.key -eq $Key -and (Get-LinkedInType $_.file) -eq 'inmail' } | Group-Object file | Where-Object { $_.Group[-1].result -ne 'failed' }) { return 'this prospect already has an InMail' }
+    }
+    ''
 }
 
 function ConvertTo-Digits([string]$Number) { ($Number -replace '[^\d]', '') -replace '^65(?=\d{8}$)', '' }
@@ -163,7 +192,7 @@ function Test-Sendable {
     param(
         [Parameter(Mandatory)][string]$LaneDir, [Parameter(Mandatory)][string]$Channel,
         [Parameter(Mandatory)][string]$Key, [Parameter(Mandatory)][string]$Folder,
-        [Parameter(Mandatory)][string]$Recipient, [string]$File = '', [int]$Count = 1
+        [Parameter(Mandatory)][string]$Recipient, [string]$File = '', [int]$Count = 1, [datetime]$Now = (Get-SgNow)
     )
     # Count: how many capped messages this send goes on to use today (a multi-message WhatsApp checks all up front).
     $ws = Split-Path (Split-Path $LaneDir -Parent) -Parent
@@ -204,12 +233,7 @@ function Test-Sendable {
         if ((Get-SentToday $ws) + $add -gt $cap) { return "today's cap of $cap is reached" }
         if ((Get-SentToday $ws -Days 30) + $add -gt $script:Rolling30Limit) { return "the 30-day limit of $script:Rolling30Limit is reached" }
     }
-    if ($Channel -eq 'linkedin') {
-        $day = Select-String -LiteralPath (Join-Path $LaneDir 'lane.md') -Pattern '^\s*linkedin_notes_day:\s*(\d+)' | Select-Object -First 1
-        if ($day -and [int]$day.Matches[0].Groups[1].Value -ne (Get-SgNow).Day) { return "LinkedIn notes go only on day $($day.Matches[0].Groups[1].Value) of the month" }
-        $li = Get-LinkedInMonthly $ws
-        if ($null -ne $li.Limit -and $li.Used -ge $li.Limit) { return "this month's LinkedIn limit of $($li.Limit) notes is reached" }
-    }
+    if ($Channel -eq 'linkedin') { return Test-LinkedInSendable $ws $Key $File $Now }
     ''
 }
 
@@ -286,4 +310,4 @@ function Invoke-Send {
     $result
 }
 
-Export-ModuleMember -Function Get-WhatsAppContact, Get-SendPart, Get-LastSend, Get-DailyCap, Get-SendSetting, Read-Outbox, Get-SgNow, Read-SendLog, Get-OpenSends, Get-SentToday, Test-AttemptedToday, Get-RetryAt, Get-LinkedInMonthly, Get-ReplyOwner, Get-NotifyMode, Set-NoticeCaller, Test-Sendable, Start-Send, Complete-Send, Invoke-Send
+Export-ModuleMember -Function Get-WhatsAppContact, Get-SendPart, Get-LastSend, Get-DailyCap, Get-SendSetting, Read-Outbox, Get-SgNow, Read-SendLog, Get-OpenSends, Get-SentToday, Test-AttemptedToday, Get-RetryAt, Get-LinkedInSettings, Get-ReplyOwner, Get-NotifyMode, Set-NoticeCaller, Test-Sendable, Start-Send, Complete-Send, Invoke-Send
