@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: pack-check-linkedin
+expected_outcome: |
+  Juniper Tiling fails the pack check. Its LinkedIn contacts list has two lines. Line 1 (inmail) has outbox/linkedin-inmail-1.txt, but its body is over the 400-character limit. Line 2 (note) has no outbox/linkedin-note-2.txt. The report names both files and does not declare the pack complete.

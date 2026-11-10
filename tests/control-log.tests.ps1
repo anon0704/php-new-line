@@ -34,6 +34,41 @@ Assert-Equal 'actual' $r.PaceNote 'pace becomes actual once sends exist'
 Assert-True (Test-Path (Join-Path $lane 'control-log.md')) 'control-log.md written'
 
 Assert-Equal $null $r.Arms 'a lane with the hook test off has no per-arm table'
+Assert-True ($null -eq $r.Renewal) 'no inmail_allowance: no renewal figures'
+Assert-True ((Get-Content (Join-Path $lane 'control-log.md') -Raw) -notmatch 'InMail credits') 'no inmail_allowance: no line'
+
+# Renewal line: A and B were sent; A replied on LinkedIn and held a meeting; B replied elsewhere.
+$today = (Get-Date).ToString('yyyy-MM-dd')
+function Set-Window([string]$Window) {
+    Set-Content (Join-Path $lane 'lane.md') -Encoding utf8 -Value @(
+        "${fence}prospect-collection", 'collector: contractors', 'sources: bca=d_x', 'refresh_days: 30',
+        'daily_target: 5', 'meeting_target: 4', 'approved: 2026-10-23 test', 'sent_to_held_rate: 0.05',
+        'inmail_allowance: 50', "subscription_window: $Window", $fence)
+}
+$sendRows = @(
+    [pscustomobject]@{ time = "${today}T09:00:00"; key = 'A'; folder = 'a'; account = ''; recipient = 'u1'; file = 'a\outbox\linkedin-inmail-1.txt'; hash = ''; result = 'attempting'; error = '' }
+    [pscustomobject]@{ time = "${today}T09:01:00"; key = 'A'; folder = 'a'; account = ''; recipient = 'u1'; file = 'a\outbox\linkedin-inmail-1.txt'; hash = ''; result = 'sent'; error = 'credits-left: 49' }
+    [pscustomobject]@{ time = "${today}T09:02:00"; key = 'A'; folder = 'a'; account = ''; recipient = 'u2'; file = 'a\outbox\linkedin-open-2.txt'; hash = ''; result = 'sent'; error = '' }
+    [pscustomobject]@{ time = "${today}T09:03:00"; key = 'B'; folder = 'b'; account = ''; recipient = 'u3'; file = 'b\outbox\linkedin-inmail-1.txt'; hash = ''; result = 'unknown'; error = '' }
+    [pscustomobject]@{ time = '2020-01-05T09:00:00'; key = 'C'; folder = 'c'; account = ''; recipient = 'u4'; file = 'c\outbox\linkedin-inmail-1.txt'; hash = ''; result = 'sent'; error = '' }
+)
+$sendRows | Export-Csv (Join-Path $lane 'sends-linkedin.csv') -NoTypeInformation -Encoding utf8
+foreach ($s in 'selected', 'pack-ready', 'approved', 'sent') { Set-ProspectStatus $lane 'D' $s -Actor agent }
+Set-ProspectStatus $lane 'D' 'replied' -Actor agent -Reason linkedin
+Set-Window "2026-01-01..2099-12-31"
+$r = & $show -LaneDir $lane -Deadline '2026-12-31'
+Assert-Equal 1 $r.Renewal.Credits 'credits: distinct inmail sends with latest result sent; open, unknown and out-of-window rows ignored'
+Assert-Equal 50 $r.Renewal.Allowance 'allowance read from lane.md'
+Assert-Equal 1 $r.Renewal.Replies 'LinkedIn replies counted; replies with another reason ignored'
+Assert-Equal 1 $r.Renewal.Meetings 'meetings counted in the window'
+Assert-True ((Get-Content (Join-Path $lane 'control-log.md') -Raw) -match 'InMail credits used: 1 of 50') 'control log carries the credits line'
+
+Set-Window '2020-01-01..2020-01-31'
+$r = & $show -LaneDir $lane -Deadline '2026-12-31'
+Assert-Equal 1 $r.Renewal.Credits 'only the 2020 send is inside a 2020 window'
+Assert-Equal 0 $r.Renewal.Replies 'replies outside the window ignored'
+Assert-Equal 0 $r.Renewal.Meetings 'meetings outside the window ignored'
+
 Remove-Item -Recurse -Force $lane
 
 # Hook A/B test: per-arm counts, incidents and the directional label.

@@ -18,4 +18,25 @@ Assert-Equal 1 $script:msgs.Count 'one message for the open sends'
 Assert-True ($m -match 'example-one \(whatsapp\)') 'it names the prospect and channel'
 Assert-Equal $null (Send-TimeoutPings $ws -Now ([datetime]'2026-11-02T08:00:00') -Caller $catch) 'no ping before 9:00'
 Assert-True ([bool](Send-TimeoutPings $ws -Now ([datetime]'2026-11-02T23:00:00') -Caller $catch)) 'a ping at 23:00'
+
+# Dated reminder: sent once, on or after its date, never before.
+$ws2 = New-TestLane
+$lane2 = Join-Path $ws2 'lanes/jp'; New-Item -ItemType Directory $lane2 -Force | Out-Null
+Set-Content "$lane2/lane.md" "other: x`nreminder: 2026-12-07 Renew Sales Navigator."
+$script:msgs = @()
+Send-TimeoutPings $ws2 -Now ([datetime]'2026-12-06T10:00:00') -Caller $catch | Out-Null
+Assert-Equal 0 $script:msgs.Count 'reminder not sent before its date'
+Send-TimeoutPings $ws2 -Now ([datetime]'2026-12-07T10:00:00') -Caller $catch | Out-Null
+Assert-Equal 1 $script:msgs.Count 'due reminder sent'
+Assert-Equal 'Renew Sales Navigator.' $script:msgs[0] 'it sends the reminder text'
+Assert-True (Test-Path "$ws2/reminder-sent-jp-2026-12-07") 'it stamps the reminder'
+Send-TimeoutPings $ws2 -Now ([datetime]'2026-12-07T11:00:00') -Caller $catch | Out-Null
+Send-TimeoutPings $ws2 -Now ([datetime]'2026-12-08T11:00:00') -Caller $catch | Out-Null
+Assert-Equal 1 $script:msgs.Count 'a later run does not resend'
+$ws3 = New-TestLane
+New-Item -ItemType Directory (Join-Path $ws3 'lanes/jp') -Force | Out-Null
+Set-Content (Join-Path $ws3 'lanes/jp/lane.md') 'other: x'
+$script:msgs = @()
+Send-TimeoutPings $ws3 -Now ([datetime]'2026-12-07T10:00:00') -Caller $catch | Out-Null
+Assert-Equal 0 $script:msgs.Count 'no reminder line sends nothing'
 Complete-Test

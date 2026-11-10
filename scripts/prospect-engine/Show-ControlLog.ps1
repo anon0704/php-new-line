@@ -85,5 +85,22 @@ if ($arms) {
     }
     $lines += @('', $(if ($arms.A.Reached -ge 800 -and $arms.B.Reached -ge 800) { 'Read-out point reached: both arms have reached 800 companies.' } else { "Directional: no winner until both arms reach 800 companies (A $($arms.A.Reached), B $($arms.B.Reached))." }))
 }
+
+# Renewal figures (R10): only when the lane sets an InMail allowance and its subscription window.
+$renewal = $null
+if ($settings.inmail_allowance) {
+    if ($settings.subscription_window -notmatch '^(\d{4}-\d{2}-\d{2})\.\.(\d{4}-\d{2}-\d{2})$') { throw "Setting 'subscription_window' must be 'YYYY-MM-DD..YYYY-MM-DD'." }
+    $from = $Matches[1]; $until = $Matches[2]
+    $inWindow = { param($t) $d = "$t".Substring(0, [Math]::Min(10, "$t".Length)); $d -ge $from -and $d -le $until }
+    $sendsCsv = Join-Path $LaneDir 'sends-linkedin.csv'
+    $sends = if (Test-Path -LiteralPath $sendsCsv) { @(Import-Csv -LiteralPath $sendsCsv) } else { @() }
+    $credits = @($sends | Where-Object { (Split-Path $_.file -Leaf) -like 'linkedin-inmail-*' } |
+        Group-Object { "$($_.key)|$(Split-Path $_.file -Leaf)" } |
+        Where-Object { $_.Group[-1].result -eq 'sent' -and (& $inWindow $_.Group[-1].time) }).Count
+    $replies = @($log | Where-Object { $_.to -eq 'replied' -and $_.reason -eq 'linkedin' -and (& $inWindow $_.time) } | ForEach-Object key | Select-Object -Unique).Count
+    $meetings = @($log | Where-Object { $_.to -in 'meeting-booked', 'meeting-held' -and (& $inWindow $_.time) } | ForEach-Object key | Select-Object -Unique).Count
+    $renewal = [pscustomobject]@{ Credits = $credits; Allowance = [int]$settings.inmail_allowance; Replies = $replies; Meetings = $meetings }
+    $lines += @('', "InMail credits used: $credits of $($renewal.Allowance) ($from to $until). LinkedIn replies: $replies. Meetings: $meetings.")
+}
 Set-Content (Join-Path $LaneDir 'control-log.md') -Encoding utf8 -Value $lines
-[pscustomobject]@{ Arms = $arms; Ever = $ever; Positive = $positive.Count; Booked = $booked; Held = $held; Open = $open; Pace = $pace; PaceNote = $paceNote; Rate = $rate; RateNote = $rateNote; Projected = $projected; PoolDone = $poolDone; Target = $settings.meeting_target }
+[pscustomobject]@{ Arms = $arms; Renewal = $renewal; Ever = $ever; Positive = $positive.Count; Booked = $booked; Held = $held; Open = $open; Pace = $pace; PaceNote = $paceNote; Rate = $rate; RateNote = $rateNote; Projected = $projected; PoolDone = $poolDone; Target = $settings.meeting_target }
