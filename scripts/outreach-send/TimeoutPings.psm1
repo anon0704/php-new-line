@@ -14,6 +14,18 @@ function Send-TimeoutPings {
         [scriptblock]$Caller = { param($t) Send-TelegramText $t }
     )
     if ($Now.Hour -lt 9) { return }
+    # A lane.md line `reminder: YYYY-MM-DD <text>` is sent once, on or after its date; a stamp file marks it sent.
+    foreach ($lane in Get-ChildItem -LiteralPath (Join-Path $WorkspaceDir 'lanes') -Directory -ErrorAction SilentlyContinue) {
+        $md = Join-Path $lane.FullName 'lane.md'
+        if (-not (Test-Path -LiteralPath $md)) { continue }
+        foreach ($line in Get-Content -LiteralPath $md) {
+            if ($line -notmatch '^\s*reminder:\s*(\d{4}-\d{2}-\d{2})\s+(.+?)\s*$') { continue }
+            $stamp = Join-Path $WorkspaceDir "reminder-sent-$($lane.Name)-$($Matches[1])"
+            if ($Now.ToString('yyyy-MM-dd') -lt $Matches[1] -or (Test-Path -LiteralPath $stamp)) { continue }
+            & $Caller $Matches[2]
+            Set-Content -LiteralPath $stamp -Value $Now.ToString('s') -Encoding utf8
+        }
+    }
     $open = foreach ($lane in Get-ChildItem -LiteralPath (Join-Path $WorkspaceDir 'lanes') -Directory -ErrorAction SilentlyContinue) {
         Get-OpenSends $lane.FullName | ForEach-Object { "- $($lane.Name): $($_.Folder) ($($_.Channel)), since $($_.Time)" }
     }
