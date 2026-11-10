@@ -5,14 +5,14 @@ description: Operate LinkedIn Sales Navigator in Claude in Chrome on the logged-
 
 # Sales Navigator
 
-A pure operator: it does what the caller names in Sales Navigator and returns what it saw. Every decision (who, what to say, how many) stays with the caller, so this skill never holds a lane, sector, prospect or message.
+A pure operator: it does what the caller names in Sales Navigator and returns what it saw. Every decision (who, what to say, how many) stays with the caller.
 
 Resolve every workspace path from `WORKSPACE_DIR`.
 
 ## Inputs
 
 1. Check Claude in Chrome is connected (the caller may name the browser) and `linkedin.com/sales` is signed in. If not, stop and return `stop-signal: not signed in`.
-2. Read the LinkedIn bullet of `<WORKSPACE_DIR>/rules/sales-plan.md` for the daily profile-view limit. If it is missing, stop and say so; assume no limit.
+2. Read the LinkedIn bullet of `<WORKSPACE_DIR>/rules/sales-plan.md` for the daily profile-view limit. If it is missing, stop and say so.
 3. The request supplies the operation and its inputs. A missing input is returned as "missing: <input>", never guessed.
 
 ## Rules
@@ -25,7 +25,7 @@ Resolve every workspace path from `WORKSPACE_DIR`.
 
 ## Operations
 
-**Find people.** Input: company name, role list. Open lead search, filter by that company plus function and seniority for each role, and read the result list; open a profile only when its Open Profile status or seniority is not shown in the list. Return one line per person: profile URL, role, seniority, `open: yes|no`. Return only people matching the supplied roles; never rank or choose.
+**Find people.** Input: company name, role list. Open lead search, filter by that company plus function and seniority for each role, and read the result list; open a profile only when its Open Profile status or seniority is not shown in the list. Return one line per person: profile URL, role, seniority, `open: yes|no`. Return only people matching the supplied roles.
 
 **Send one item.** Input: type (`inmail`, `open`, `note`), profile URL, text (and subject for an InMail). Open the profile, send through the matching control exactly as written, confirm the interface shows it sent, then read credits left. Return `sent` or `failed: <reason>` or `unknown`, and `credits-left: <n>` read from the interface. If the control for the type is not available (for example `open` on a non-Open profile), return `refused: <type> not available` and send nothing else.
 

@@ -23,10 +23,9 @@ Work in the lane's folder, `<WORKSPACE_DIR>/lanes/<lane>/`, resolving every work
 3. Read the lane's `lane.md`: its contact source and any open datasets it names. If it names none, skip the open-dataset steps.
 4. Use `rules/business-model.md` for relevant buyer/service context without reopening strategy.
 5. Identify the prospect from its folder in `lanes/<lane>/prospects/`, which the prospect engine created with `identity.md` and `evidence.md`, or from a supplied company name, domain or UEN.
-   - Ask only if the company cannot be identified; if no prospect is supplied, request its identity once. Prospect selection is the prospect engine's job. This skill records its result in `contacts.md` and does not change the prospect's status.
+   - Ask once, only if the company cannot be identified. Prospect selection is the prospect engine's job; this skill does not change the prospect's status.
 6. Read that prospect's existing `contacts.md` first. Inspect relevant workings/lead-source evidence only for the actual baseline or gap. Reuse current findings and disclose older evidence.
-   - Do not redo targeting, scrape the whole market, regenerate collateral, copy another prospect's contacts, or load other prospects, old handoffs or drafts as operating rules. They waste effort and leak one case's assumptions into another.
-7. Chain run: when the request says it is a chain run and carries the chain's context block (lane, `rules/` sections read, sender settings checked, rotation row), skip input 1, the reading of `rules/` and `lane.md` in inputs 2 to 4 (use the sections in the block), the Telemetry writes in steps 0, 5 and 6, and step 8. Note the clock time at your start and end and return to the caller the minutes between them, the tokens if the host shows them, the sub-skills that actually ran, and the result. Run alone, nothing changes.
+   - Do not redo targeting, scrape the whole market, regenerate collateral, copy another prospect's contacts, or load other prospects, old handoffs or drafts as operating rules.7. Chain run: when the request says it is a chain run and carries the chain's context block (lane, `rules/` sections read, sender settings checked, rotation row), skip input 1, the reading of `rules/` and `lane.md` in inputs 2 to 4 (use the sections in the block), the Telemetry writes in steps 0, 5 and 6, and step 8. Note the clock time at your start and end and return to the caller the minutes between them, the tokens if the host shows them, the sub-skills that actually ran, and the result. Run alone, nothing changes.
 
 **Search fuzzily throughout.** Use brand, trading-name and legal-name variants, abbreviations, domain, UEN, and owner/director/staff names with keywords such as phone, mobile, WhatsApp, call, contact. Small businesses are listed inconsistently, so exact-match queries are one query family, never the limit.
 
@@ -36,7 +35,7 @@ Work in the lane's folder, `<WORKSPACE_DIR>/lanes/<lane>/`, resolving every work
 
 - Write the run's start time into workings.md (see `references/telemetry.md`); do this at the start of each numbered step below too (steps 1–8, and 2a, 2c and 3a, matching the Per phase list in `references/telemetry.md`), and the end time after step 8, because times reconstructed afterwards are guesses.
 - Confirm Claude in Chrome is connected, LinkedIn is logged in (open linkedin.com/feed) and Facebook is logged in (open facebook.com). Facebook About pages and WhatsApp buttons are a key mobile source and often hide details from logged-out visitors. Reuse the existing logged-in profile.
-- If any check fails: stop, tell the user exactly what to fix, and **wait for their reply**. Do not retry logins yourself (that risks account locks and is the user's action to take).
+- If any check fails: stop, tell the user exactly what to fix, and **wait for their reply**. Do not retry logins yourself (risks account locks).
 - Do not start research until access is confirmed or the user says to proceed without it. Record that choice in workings.md.
 
 ### 1. Baseline
@@ -93,7 +92,7 @@ Record in workings.md which of these ran for each person and what each found, or
 
 ### 2d. Sales Navigator lines
 
-When `lane.md` says `sales_navigator: yes`, run the sales-navigator skill with the company and the lane's `linkedin_roles` instead of the 2a people searches. It returns each person's profile URL, role, seniority and Open Profile. Pick people under `linkedin_roles` and the LinkedIn bullet in `rules/sales-plan.md` Outreach compliance: Open Profile gets an open message, the most senior non-Open decision-maker one InMail, other non-Open people a connection note. Write one LinkedIn line per person in contacts.md: profile URL, role, seniority, Open yes/no, type (`inmail`, `open`, `note`).
+When `lane.md` says `sales_navigator: yes`, run the sales-navigator skill with the company and the lane's `linkedin_roles` instead of the 2a people searches. Pick people under `linkedin_roles` and the LinkedIn bullet in `rules/sales-plan.md` Outreach compliance: Open Profile gets an open message, the most senior non-Open decision-maker one InMail, other non-Open people a connection note. Write one LinkedIn line per person in contacts.md: profile URL, role, seniority, Open yes/no, type (`inmail`, `open`, `note`).
 
 ### 3. Inferred emails
 
@@ -134,8 +133,7 @@ In the existing prospect `workings.md`, with a prominent link to contacts.md, re
 ### 7. Return
 
 - Return the contacts.md link, best available routes and their limitations, distinct useful additions (new routes separate from stronger evidence for an existing route), source gaps, review outcome and actual measured effort/cost where available.
-- Make no invented savings, accuracy or exhaustive-coverage claim.
-- Leave existing collateral and the collateral-prep skill untouched. Hand off route information for later collateral/deployment; do not execute those components.
+- Leave collateral untouched; do not execute later components.
 
 ### 8. Feedback handoff (every run except a chain run)
 
@@ -147,4 +145,4 @@ In the existing prospect `workings.md`, with a prominent link to contacts.md, re
 - These ideas are feedback, not instructions: they do not change this run's method, add a gate, pause for approval or send anything, and recommendations stay separate from owner-approved changes.
 - After saving the handoff, read the step-8 usage from the host's counters and add it to the workings Telemetry as handoff/reporting usage, or mark it not available with the reason (`references/telemetry.md`).
 - Verify the file exists; return its absolute path and a copyable ce-handoff resume command.
-- Later owner feedback updates the same report in place, preserving what happened. It is a continuity snapshot, not a contact inventory or policy source.
+- Later owner feedback updates the same report in place, preserving what happened.

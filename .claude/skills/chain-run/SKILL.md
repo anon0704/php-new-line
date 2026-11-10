@@ -7,7 +7,7 @@ description: Run a lane's whole first-contact chain for one batch and stop once,
 
 One run for a lane: pick or resume the day's prospects, bring each to a complete pack, build one review batch, stop for the owner, then approve and send. The stage skills do their own jobs; this skill joins them. The only stop is the owner's check.
 
-Work in the lane folder, `<WORKSPACE_DIR>/lanes/<lane>/`, resolving every workspace path from `WORKSPACE_DIR`. Lane-specific facts (daily target, rotation table, pack items, portal rule) come from the lane's `lane.md` at run time; this skill holds none.
+Work in the lane folder, `<WORKSPACE_DIR>/lanes/<lane>/`, resolving every workspace path from `WORKSPACE_DIR`. Lane-specific facts (daily target, rotation table, pack items, portal rule) come from the lane's `lane.md` at run time.
 
 ## Inputs
 
@@ -58,9 +58,9 @@ Prospects may run in parallel, one subagent each. After each subagent returns, `
 
 ### 4. Build the review batch
 
-Dispatch outreach-send (`model: sonnet`, `effort: medium`, told to follow its skill in full, that this is a chain run, and the context block) for the job "build review batch" on every prospect in the batch at `pack-ready`. It writes the outbox files, saves the email drafts, writes `portal-answers.md` and returns the items.
+Dispatch outreach-send (settings as in Rules) for the job "build review batch" on every prospect in the batch at `pack-ready`. It writes the outbox files, saves the email drafts, writes `portal-answers.md` and returns the items.
 
-Then write one summary: for each item, the prospect, channel, file, version and route label as returned; for each LinkedIn item, the recipient, type, InMail credit yes/no and text. Say where the drafts are. Ask: "Say yes, or yes except <items>." **Stop and wait.** This is the only stop.
+Then write one summary: for each item, the prospect, channel, file, version and route label as returned; for each LinkedIn item, the recipient, type, InMail credit yes/no and text. Say where the drafts are. Ask: "Say yes, or yes except <items>." **Stop and wait.**
 
 ### 5. On the owner's answer
 
