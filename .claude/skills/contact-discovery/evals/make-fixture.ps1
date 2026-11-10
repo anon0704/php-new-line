@@ -45,3 +45,12 @@ New-Prospect 'wren-doors-t91test05e' 'Wren Doors Pte Ltd' @(
     '- Mobile +65 9123 0021 tied to Joy Pang, director, published on wrendoors.test/about.',
     '- WhatsApp button linking to +65 9123 0021 on wrendoors.test.',
     '- Sales mobile +65 9123 0022, published on wrendoors.test/contact.')
+
+$lane = Join-Path $Out 'lanes\cd-sn-test'; New-Item -ItemType Directory -Force $lane | Out-Null
+Set-Content (Join-Path $lane 'lane.md') -Encoding utf8 -Value @('# cd-sn-test (invented test lane)', '', 'Contact source: company websites. No open datasets.', 'sales_navigator: yes', 'linkedin_roles: managing director, finance manager, HR manager')
+New-Prospect 'fern-logistics-t91test06f' 'Fern Logistics Pte Ltd' @(
+    '- Website fernlogistics.test, MX present, site live.',
+    '- Sales Navigator results for roles managing director, finance manager, HR manager (all profiles read 2026-11-10):',
+    '- Cara Wee, managing director, owner level: linkedin.com/in/cara-wee-test, not Open Profile.',
+    '- Dev Rao, finance manager, manager level: linkedin.com/in/dev-rao-test, Open Profile.',
+    '- Eli Sim, HR manager, manager level: linkedin.com/in/eli-sim-test, not Open Profile.')
