@@ -122,12 +122,12 @@ Eric asked on 28 Oct for openings that make a prospect react, such as company hi
 - **Goal:** Arm-B items cannot be bare-approved while fewer than 50 are approved, and an arm-B WhatsApp does not send once the incident limit is reached.
 - **Requirements:** R7, R8; KTD2, KTD3; AE2, AE3.
 - **Dependencies:** U1.
-- **Files:** `scripts/chain/Chain.psm1`, `scripts/outreach-send/SendQueue.psm1`, `scripts/prospect-engine/Register.psm1`, `tests/chain.tests.ps1`, `tests/send-queue.tests.ps1`, `tests/register.tests.ps1`.
+- **Files:** `scripts/chain/Chain.psm1`, `scripts/outreach-send/SendQueue.psm1`, `scripts/prospect-engine/Register.psm1`, `tests/chain.tests.ps1`, `tests/send-queue.tests.ps1`, `tests/hook-arm.tests.ps1`.
 - **Approach:**
   - Add `Add-HookIncident` (lane, key, channel, kind) to `Register.psm1`, appending to `hook-incidents.csv` under the lane lock.
   - In `Add-Approval`, when the decision is `approved`, the item's company is arm B and fewer than 50 arm-B items are approved, throw unless `-Named` is set.
   - In `Invoke-DueSends`, while planning, skip an arm-B WhatsApp row once `hook-incidents.csv` holds 3 or more `whatsapp` rows for arm-B companies, so it takes no send slot or cap weight and stays queued without an error note.
-  - Recover the company from a register lookup of the item's prospect folder, not by reading digits from the folder name; refuse, never guess, when no UEN is found.
+  - Recover the company from a register lookup of the item's prospect folder, not by reading digits from the folder name; a folder that matches no company, or whose key has no UEN, has no arm and is never gated.
 - **Patterns to follow:** `Add-Approval`, `Get-ApprovalRef` and `Get-LatestApprovals` in the same modules; the lane lock in `Add-Approval`.
 - **Test scenarios:**
   - Covers AE2. With 49 arm-B approvals, a bare approval of the 50th throws and a `-Named` approval succeeds; with 50 present, a bare approval of the 51st succeeds.
@@ -135,7 +135,7 @@ Eric asked on 28 Oct for openings that make a prospect react, such as company hi
   - Covers AE3. With 3 `whatsapp` incidents for arm-B companies, an approved arm-B WhatsApp is skipped while an approved arm-B email queued behind it still sends in the same run.
   - With 2 such incidents, or 3 `email` incidents, the arm-B WhatsApp still sends.
   - A lane with the hook test off behaves exactly as before, including `Add-ToSendQueue` queueing an approved batch.
-  - An item whose prospect has no UEN is refused.
+  - An item whose prospect key has no UEN is not gated.
 - **Verification:** the three test files pass and the existing approval and send-queue tests are unchanged.
 
 ### U3. Per-arm read-out
