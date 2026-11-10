@@ -444,7 +444,7 @@ function New-HookLane([string]$Ws, [string]$Kind, [int]$Incidents) {
     Set-Content "$lane/prospects/e8/contacts.md" '- Email: e8@example.com'
     Set-Content "$lane/prospects/e8/email.txt" "To: e8@example.com`nSubject: Hi`n`nBody"
     foreach ($c in @(@('UEN:T00TEST4A', 'w4'), @('UEN:T00TEST8A', 'e8'))) {
-        Add-Company $lane @{ key = $c[0]; uen = $c[0].Substring(4); name = "EXAMPLE $($c[1])" }
+        Add-Company $lane @{ key = $c[0]; uen = $c[0].Substring(4); name = "EXAMPLE $($c[1])"; hook_arm = 'B' }
         foreach ($s in 'qualified', 'selected', 'pack-ready') { Set-ProspectStatus $lane $c[0] $s -Actor engine }
     }
     $items = @([pscustomobject]@{ key = 'UEN:T00TEST4A'; folder = 'w4'; channel = 'whatsapp'; file = 'outbox/whatsapp.txt' },

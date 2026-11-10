@@ -98,8 +98,7 @@ function Get-ArmBFolders([string]$LaneDir) {
     # Prospect folders of the lane's arm-B companies; none when the hook test is off.
     $b = @{}
     if (Test-HookTest $LaneDir) {
-        # Folders exist from 'selected' on, so earlier rows are skipped (the register holds thousands).
-        foreach ($r in Read-Register $LaneDir) { if ($r.status -notin 'found', 'qualified', 'not-qualified' -and (Get-KeyArm $r.key) -eq 'B') { $b[(Get-ProspectSlug $r)] = $true } }
+        foreach ($r in Read-Register $LaneDir) { if ($r.hook_arm -eq 'B') { $b[(Get-ProspectSlug $r)] = $true } }
     }
     $b
 }

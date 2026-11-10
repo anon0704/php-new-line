@@ -1,33 +1,45 @@
-# Tests for Get-HookArm and the hook incident log in scripts/prospect-engine/Register.psm1, on invented data only.
+# Tests for the hook arm assignment and the hook incident log in scripts/prospect-engine/Register.psm1, on invented data only.
 . (Join-Path $PSScriptRoot 'TestHelpers.ps1')
 Import-Module (Join-Path $PSScriptRoot '..\scripts\prospect-engine\Register.psm1') -Force
 
-$on = New-TestLane
-Set-Content (Join-Path $on 'lane.md') -Encoding utf8 -Value @('reply_owner: Test Owner', 'hook_test: on')
-Assert-Equal 'B' (Get-HookArm $on 'UEN:T00TEST4') 'a UEN ending in an even digit gets arm B'
-Assert-Equal 'A' (Get-HookArm $on 'UEN:T00TEST7') 'a UEN ending in an odd digit gets arm A'
-Assert-Equal 'B' (Get-HookArm $on 'UEN:200704764K') 'a UEN ending in a letter uses its last digit'
-Assert-Equal $null (Get-HookArm $on 'NAME:EXAMPLE TRADING') 'a key with no UEN has no arm'
-Assert-Throws { Get-HookArm $on 'UEN:ABCDEFG' } 'a UEN with no digit throws'
+function New-ArmLane([string[]]$LaneMd, [int]$Companies) {
+    $lane = New-TestLane
+    Set-Content (Join-Path $lane 'lane.md') -Encoding utf8 -Value $LaneMd
+    foreach ($n in 1..$Companies) { Add-Company $lane @{ key = "UEN:T00TEST$n"; uen = "T00TEST$n"; name = "Co $n" } }
+    $lane
+}
+$keys = { param($from, $to) @($from..$to | ForEach-Object { "UEN:T00TEST$_" }) }
 
-Assert-Equal 'B' (Get-KeyArm 'UEN:200704764K') 'Get-KeyArm gives the arm without reading the lane'
-Assert-Equal $null (Get-KeyArm 'NAME:EXAMPLE') 'Get-KeyArm gives nothing for a key with no UEN'
-Assert-Equal $null (Get-KeyArm 'UEN:ABCDEFG') 'Get-KeyArm gives nothing for a UEN with no digit'
+$off = New-ArmLane @('reply_owner: Test Owner') 5
+Set-HookArms $off (& $keys 1 5)
+Assert-Equal 0 (Get-HookArms $off).Count 'a lane without hook_test: on assigns no arms'
+Assert-True (-not (Test-HookTest (New-TestLane))) 'a lane with no lane.md has the test off'
 
-$off = New-TestLane
-Set-Content (Join-Path $off 'lane.md') -Encoding utf8 -Value @('reply_owner: Test Owner')
-Assert-Equal $null (Get-HookArm $off 'UEN:T00TEST4') 'a lane.md without the line has the test off'
-Assert-Equal $null (Get-HookArm (New-TestLane) 'UEN:T00TEST4') 'a lane with no lane.md has the test off'
-Set-Content (Join-Path $off 'lane.md') -Encoding utf8 -Value @('hook_test: off')
-Assert-Equal $null (Get-HookArm $off 'UEN:T00TEST4') 'hook_test: off is off'
+$on = New-ArmLane @('reply_owner: Test Owner', 'hook_test: on') 60
+$worst = 0
+foreach ($from in 1, 7, 13, 19, 25, 31, 37, 43, 49, 55) {
+    Set-HookArms $on (& $keys $from ($from + 5))
+    $arms = Get-HookArms $on
+    $a = @($arms.Values | Where-Object { $_ -eq 'A' }).Count; $b = @($arms.Values | Where-Object { $_ -eq 'B' }).Count
+    $worst = [Math]::Max($worst, [Math]::Abs($a - $b))
+}
+$arms = Get-HookArms $on
+Assert-Equal 60 $arms.Count 'every company gets an arm'
+Assert-True ($worst -le 2) "the arms never differ by more than 2 (worst $worst)"
+Assert-True (@($arms.Values | Where-Object { $_ -notin 'A', 'B' }).Count -eq 0) 'an arm is A or B'
+$before = ($arms.GetEnumerator() | Sort-Object Name | ForEach-Object { "$($_.Name)=$($_.Value)" }) -join ';'
+Set-HookArms $on (& $keys 1 60)
+Assert-Equal $before (((Get-HookArms $on).GetEnumerator() | Sort-Object Name | ForEach-Object { "$($_.Name)=$($_.Value)" }) -join ';') 'a company keeps its arm when assigned again'
+Set-HookArms $on @('UEN:NOSUCH')
+Assert-Equal 60 (Get-HookArms $on).Count 'an unknown key is skipped'
 
-Add-HookIncident $on 'UEN:T00TEST4' whatsapp blocked
-Add-HookIncident $on 'UEN:T00TEST4' email reported
+Add-HookIncident $on 'UEN:T00TEST1' whatsapp blocked
+Add-HookIncident $on 'UEN:T00TEST1' email reported
 $inc = @(Get-HookIncident $on)
 Assert-Equal 2 $inc.Count 'each incident is one row'
 Assert-Equal 'time,key,channel,kind' ((Get-Content (Join-Path $on 'hook-incidents.csv') -TotalCount 1) -replace '"', '') 'incident columns'
 Assert-Equal 'whatsapp' $inc[0].channel 'the channel is stored'
-Assert-Throws { Add-HookIncident $on 'UEN:T00TEST4' sms blocked } 'an unknown channel is refused'
+Assert-Throws { Add-HookIncident $on 'UEN:T00TEST1' sms blocked } 'an unknown channel is refused'
 Assert-Equal 0 @(Get-HookIncident (New-TestLane)).Count 'a lane with no incidents has none'
 
 Complete-Test

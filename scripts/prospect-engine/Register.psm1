@@ -4,7 +4,7 @@
 
 $script:MainPath = @('found', 'qualified', 'selected', 'contacts-found', 'pack-ready', 'approved', 'sent', 'replied', 'meeting-booked', 'meeting-held')
 $script:OffPath = @('not-qualified', 'closed')
-$script:RegisterColumns = @('key', 'uen', 'name', 'status', 'reasons', 'first_seen', 'last_seen', 'phone', 'website', 'grade', 'sources', 'other_lanes', 'rank_reason', 'skipped', 'digital', 'agency', 'staff')
+$script:RegisterColumns = @('key', 'uen', 'name', 'status', 'reasons', 'first_seen', 'last_seen', 'phone', 'website', 'grade', 'sources', 'other_lanes', 'rank_reason', 'skipped', 'digital', 'agency', 'staff', 'hook_arm')
 
 function Get-LaneFiles {
     param([Parameter(Mandatory)][string]$LaneDir)
@@ -136,21 +136,30 @@ function Test-HookTest([string]$LaneDir) {
     [bool](Test-Path -LiteralPath $md) -and [bool](Select-String -LiteralPath $md -Pattern '^\s*hook_test:\s*on\s*$' -Quiet)
 }
 
-function Get-KeyArm([string]$Key) {
-    # 'B' (aggressive hook) for an even last decimal digit of a UEN key, 'A' (control) for an odd one; nothing for a key with no UEN or no digit.
-    # Does not read lane.md, so loops call Test-HookTest once and this per key.
-    if ($Key -notmatch '^UEN:(.+)$') { return }
-    $digits = [regex]::Matches($Matches[1], '\d')
-    if ($digits.Count) { if ([int]$digits[$digits.Count - 1].Value % 2) { 'A' } else { 'B' } }
+function Set-HookArms {
+    # Gives each key that has no arm one: a coin flip, forced to the lagging arm once the arms differ by 2, so they never drift apart.
+    # A is control, B the test hook. Nothing happens when the lane's test is off.
+    param([Parameter(Mandatory)][string]$LaneDir, [Parameter(Mandatory)][string[]]$Keys)
+    if (-not (Test-HookTest $LaneDir)) { return }
+    Invoke-InBatch $LaneDir {
+        $rows = @(Read-Register $LaneDir)
+        $n = @{ A = @($rows | Where-Object hook_arm -EQ 'A').Count; B = @($rows | Where-Object hook_arm -EQ 'B').Count }
+        foreach ($k in $Keys) {
+            $row = Get-Company $LaneDir $k
+            if (-not $row -or $row.hook_arm) { continue }
+            $arm = if ($n.A - $n.B -ge 2) { 'B' } elseif ($n.B - $n.A -ge 2) { 'A' } else { 'A', 'B' | Get-Random }
+            $n[$arm]++
+            Update-Company $LaneDir $k @{ hook_arm = $arm }
+        }
+    }
 }
 
-function Get-HookArm {
-    # The arm for one company: nothing when the lane's test is off or the key carries no UEN. A UEN with no digit throws.
-    param([Parameter(Mandatory)][string]$LaneDir, [Parameter(Mandatory)][string]$Key)
-    if (-not (Test-HookTest $LaneDir) -or $Key -notmatch '^UEN:') { return }
-    $arm = Get-KeyArm $Key
-    if (-not $arm) { throw "'$Key' has no digit to assign a hook arm." }
-    $arm
+function Get-HookArms {
+    # Company key -> arm, for the companies that have one.
+    param([Parameter(Mandatory)][string]$LaneDir)
+    $m = @{}
+    foreach ($r in Read-Register $LaneDir) { if ($r.hook_arm) { $m[$r.key] = $r.hook_arm } }
+    $m
 }
 
 function Add-HookIncident {
@@ -308,4 +317,4 @@ function Resolve-UnresolvedAd {
     Add-Row (Get-LaneFiles $LaneDir).Unresolved $copy
 }
 
-Export-ModuleMember -Function Get-MergedInto, Get-LaneFiles, Start-RegisterBatch, Complete-RegisterBatch, Stop-RegisterBatch, Read-Register, Get-Company, Get-MainPath, Get-ProspectSlug, Test-HookTest, Get-KeyArm, Get-HookArm, Add-HookIncident, Get-HookIncident, Test-StatusMove, Set-ProspectStatus, Add-Company, Update-Company, Merge-Company, Add-Evidence, Get-Evidence, Get-StatusLog, Add-MatchAnswer, Get-MatchAnswer, Add-UnresolvedAd, Get-UnresolvedAd, Resolve-UnresolvedAd
+Export-ModuleMember -Function Get-MergedInto, Get-LaneFiles, Start-RegisterBatch, Complete-RegisterBatch, Stop-RegisterBatch, Read-Register, Get-Company, Get-MainPath, Get-ProspectSlug, Test-HookTest, Set-HookArms, Get-HookArms, Add-HookIncident, Get-HookIncident, Test-StatusMove, Set-ProspectStatus, Add-Company, Update-Company, Merge-Company, Add-Evidence, Get-Evidence, Get-StatusLog, Add-MatchAnswer, Get-MatchAnswer, Add-UnresolvedAd, Get-UnresolvedAd, Resolve-UnresolvedAd
