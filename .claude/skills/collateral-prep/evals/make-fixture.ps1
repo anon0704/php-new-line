@@ -116,4 +116,13 @@ Set-Content (Join-Path $fd 'contacts.md') -Encoding utf8 -Value @('# Fern Tiling
 Set-Content (Join-Path $fd 'text-pack.md') -Encoding utf8 -Value (@('# Fern Tiling: first-contact text pack', '', '## First outreach email', '', '### Email 1 (to info@ferntiling.test, with email-image.png)', '', 'Subject: Fern Tiling: job-by-job margins', '', 'Hi there,', '', 'I noticed Fern Tiling quotes tiling jobs for several contractors at once.', '', 'We set up AI that shows the margin on every job as supplier bills arrive.', '', 'Would a no-charge 30-minute review of your accounting processes, with suggestions on which AI automations would help, be worth a look?') + $sig)
 [IO.File]::WriteAllBytes((Join-Path $fd 'email-image.png'), $png)
 
+# LinkedIn case: lane li-test, one prospect with two LinkedIn contacts lines; line 1's item has a body over 400 characters, line 2's item is missing.
+$li = Join-Path $Out 'lanes\li-test'; New-Item -ItemType Directory -Force $li | Out-Null
+Set-Content (Join-Path $li 'lane.md') -Encoding utf8 -Value @('# li-test (invented test lane)', '', 'sales_navigator: yes', 'linkedin_roles: owner, finance head', '', 'First-contact pack: the LinkedIn message and the LinkedIn connection note (items as defined in rules/messaging.md) and the standalone image.', '', 'reply_owner: Test Owner')
+$ld = Join-Path $li 'prospects\juniper-tiling-t94test01a'; New-Item -ItemType Directory -Force (Join-Path $ld 'outbox') | Out-Null
+Set-Content (Join-Path $ld 'identity.md') -Encoding utf8 -Value @('# Juniper Tiling', '', 'Invented test company.')
+Set-Content (Join-Path $ld 'contacts.md') -Encoding utf8 -Value @('# Juniper Tiling contacts', '', '## LinkedIn contacts', '', '1. https://www.linkedin.com/in/ada-test, Ada Test, owner, senior, not Open, inmail', '2. https://www.linkedin.com/in/ben-test, Ben Test, finance head, mid, not Open, note')
+Set-Content (Join-Path $ld 'outbox\linkedin-inmail-1.txt') -Encoding utf8 -Value (@('To: https://www.linkedin.com/in/ada-test', 'Subject: Juniper Tiling: seeing what clients owe', '', 'Hi Ada,', '') + @(1..12 | ForEach-Object { 'Juniper quotes tiling jobs for several contractors at once, so we set up AI that reads each progress claim and payment and shows what every client owes.' }))
+[IO.File]::WriteAllBytes((Join-Path $ld 'workflow-image.png'), $png)
+
 "fixture at $Out"
