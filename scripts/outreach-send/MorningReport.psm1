@@ -1,5 +1,5 @@
-# The owner's 8:30 morning WhatsApp: what the sender did yesterday and what is waiting (send list U5, R13-R15).
-# It reads the send logs and prospect-log.csv, and writes no send-log row, so it never counts toward the daily cap.
+# The 8:30 morning WhatsApp to the report chat: what the sender did yesterday and how many go today (send list U5, R13-R15).
+# It reads the send logs and the send queue, and writes no send-log row, so it never counts toward the daily cap.
 
 Import-Module (Join-Path $PSScriptRoot 'SendLog.psm1')
 Import-Module (Join-Path $PSScriptRoot 'Send-WhatsApp.psm1')
@@ -21,15 +21,20 @@ function Get-RunStamp([string]$WorkspaceDir, [string]$Name) {
     if (Test-Path -LiteralPath $p) { ([string](Get-Content -LiteralPath $p -Raw)).Trim() -as [datetime] }
 }
 
+function Get-DayLabel([datetime]$Day) {
+    # '3 Nov 2026 (Tues)': the owner's day names, so Tues and Thurs rather than Tue and Thu.
+    "$($Day.ToString('d MMM yyyy', $script:Culture)) ($(('Sun', 'Mon', 'Tues', 'Wed', 'Thurs', 'Fri', 'Sat')[[int]$Day.DayOfWeek]))"
+}
+
 function Get-MorningReport {
     # Returns the report text for the day before $Now, across every lane.
     param([Parameter(Mandatory)][string]$WorkspaceDir, [datetime]$Now = (Get-SgNow))
     $day = $Now.Date.AddDays(-1)
-    $dayName = $day.ToString('d MMM yyyy', $script:Culture)
+    $heading = "*Outreach report for $(Get-DayLabel $day)*"
 
     $stamp = Get-RunStamp $WorkspaceDir 'last-run'
     if (-not $stamp -or $stamp -lt $day) {
-        return "Outreach report for ${dayName}: the sender did not run. Nothing went out. Check that the PC was on and the scheduled tasks are registered."
+        return "$heading`nThe sender did not run. Nothing went out. Check that the PC was on and the scheduled tasks are registered."
     }
 
     # A lane whose notify switch is per-send or off is left out; with every lane left out there is no report.
@@ -37,45 +42,42 @@ function Get-MorningReport {
     $lanes = @($allLanes | Where-Object { (Get-NotifyMode $_.FullName) -in 'daily', 'both' })
     if ($allLanes.Count -and -not $lanes.Count) { return }
 
-    $reached = @{}; $emails = 0; $whatsapps = 0; $followUps = 0; $portal = 0; $replies = 0; $going = 0
+    $reached = @{}; $emails = 0; $whatsapps = 0; $going = 0
     foreach ($lane in $lanes) {
         foreach ($ch in $script:Channels) {
             foreach ($r in Read-SendLog $lane.FullName $ch) {
                 if ($r.result -ne 'sent' -or ([datetime]$r.time).Date -ne $day) { continue }
                 $leaf = Split-Path "$($r.file)" -Leaf
-                $isFollowUp = $leaf -match '^email-\d+\.txt$' -or $leaf -eq 'whatsapp2.txt'
-                if ($isFollowUp) { $followUps++ } else { $reached["$($lane.Name)|$($r.key)"] = $true }
-                switch ($ch) { 'email' { $emails++ } 'whatsapp' { $whatsapps++ } 'portal' { $portal++ } }
+                if ($leaf -notmatch '^email-\d+\.txt$' -and $leaf -ne 'whatsapp2.txt') { $reached["$($lane.Name)|$($r.key)"] = $true }
+                switch ($ch) { 'email' { $emails++ } 'whatsapp' { $whatsapps++ } }
             }
-        }
-        $log = Join-Path $lane.FullName 'prospect-log.csv'
-        if (Test-Path -LiteralPath $log) {
-            $replies += @(Import-Csv -LiteralPath $log | Where-Object { $_.to -eq 'replied' -and ([datetime]$_.time).Date -eq $day }).Count
         }
         foreach ($q in Read-SendQueue $lane.FullName | Where-Object { $_.channel -in 'email', 'whatsapp' -and ($_.due -as [datetime]).Date -eq $Now.Date }) { $going += Get-RowWeight $lane.FullName $q }
     }
 
-    (@(
-        "Outreach report for ${dayName}"
+    @(
+        "*Scheduled today, $(Get-DayLabel $Now.Date): $going of $(Get-DailyCap $Now $WorkspaceDir)*"
+        ''
+        $heading
         "Companies reached: $($reached.Count)"
-        "Emails sent: $emails"
-        "WhatsApps sent: $whatsapps"
-        "Follow-ups sent: $followUps (included above)"
-        "Portal applications submitted: $portal"
-        "Responses: $replies"
-        "Going today: $going of $(Get-DailyCap $Now $WorkspaceDir)"
-    ) | Where-Object { $_ }) -join "`n"
+        "Total Emails + WhatsApp sent = $($emails + $whatsapps)"
+        ''
+        "* Emails sent: $emails"
+        "* WhatsApps sent: $whatsapps"
+    ) -join "`n"
 }
 
 function Send-MorningReport {
-    # Sends the report to OWNER_MOBILE through WAHA; returns the text. Not logged, not counted toward the cap.
+    # Sends the report to REPORT_TO (a group id or a mobile), else OWNER_MOBILE when it is unset or not a valid chat, through WAHA; returns the text. Not logged, not counted toward the cap.
     param(
         [Parameter(Mandatory)][string]$WorkspaceDir, [datetime]$Now = (Get-SgNow),
+        [string]$SettingsPath = (Join-Path $HOME '.claude/settings.json'),
         [scriptblock]$Caller = { param($path, $body) Invoke-Waha $path $body }
     )
     $text = Get-MorningReport -WorkspaceDir $WorkspaceDir -Now $Now
     if (-not $text) { return }
-    & $Caller '/api/sendText' @{ chatId = (ConvertTo-ChatId (Get-SendSetting OWNER_MOBILE)); text = $text } | Out-Null
+    $chat = try { ConvertTo-ChatTarget (Get-SendSetting REPORT_TO -SettingsPath $SettingsPath) } catch { ConvertTo-ChatTarget (Get-SendSetting OWNER_MOBILE -SettingsPath $SettingsPath) }
+    & $Caller '/api/sendText' @{ chatId = $chat; text = $text } | Out-Null
     $text
 }
 

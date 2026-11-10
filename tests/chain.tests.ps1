@@ -63,6 +63,8 @@ $ap = New-TestLane
 New-Item -ItemType Directory (Join-Path $ap 'prospects\x') | Out-Null
 $item = Join-Path $ap 'prospects\x\email.md'
 Set-Content $item -Value 'first draft'
+Assert-Throws { Add-Approval $ap -ItemPath $item -Decision approved } 'an approval outside a chain run is refused'
+Start-ChainRun $ap test
 Add-Approval $ap -ItemPath $item -Decision approved
 Set-Content $item -Value 'edited draft'
 Add-Approval $ap -ItemPath $item -Decision rejected -Note 'wrong tone'
@@ -86,6 +88,7 @@ $aDir = Join-Path $hk "prospects/$(Get-ProspectSlug (Get-Company $hk 'UEN:T00TES
 New-Item -ItemType Directory $bDir, $aDir | Out-Null
 foreach ($n in 1..51) { Set-Content (Join-Path $bDir "m$n.md") "b$n" }
 Set-Content (Join-Path $aDir 'email.md') 'a'
+Start-ChainRun $hk test
 Assert-Throws { Add-Approval $hk -ItemPath (Join-Path $bDir 'm1.md') -Decision approved } 'a bare yes cannot approve the first arm-B item'
 foreach ($n in 1..49) { Add-Approval $hk -ItemPath (Join-Path $bDir "m$n.md") -Decision approved -Named }
 Assert-Throws { Add-Approval $hk -ItemPath (Join-Path $bDir 'm50.md') -Decision approved } 'a bare yes cannot approve the 50th with 49 approved'

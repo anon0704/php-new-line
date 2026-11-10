@@ -31,6 +31,7 @@ function Approve-TestItems([string]$Lane, $Items) {
     # Writes an approved approvals.csv row for each queue item's file (every message of a WhatsApp), as the chain's yes does.
     Import-Module (Join-Path $PSScriptRoot '..\scripts\chain\Chain.psm1') -DisableNameChecking
     Import-Module (Join-Path $PSScriptRoot '..\scripts\outreach-send\Send-WhatsApp.psm1') -DisableNameChecking
+    Start-ChainRun -LaneDir $Lane -RunId test
     foreach ($i in @($Items)) {
         $file = Join-Path $Lane "prospects/$($i.folder)/$($i.file)"
         $files = if ($i.channel -eq 'whatsapp') { Get-WhatsAppMessages $file } else { @($file) }

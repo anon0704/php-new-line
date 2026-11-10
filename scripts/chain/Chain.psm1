@@ -104,6 +104,12 @@ function Get-ArmBFolders([string]$LaneDir) {
     $b
 }
 
+function Start-ChainRun {
+    # Marks the lane as inside a /chain-run: Add-Approval refuses to approve without a marker from the last 24 hours.
+    param([Parameter(Mandatory)][string]$LaneDir, [Parameter(Mandatory)][string]$RunId)
+    Set-Content -LiteralPath (Join-Path $LaneDir 'chain-run.active') -Value $RunId
+}
+
 function Add-Approval {
     # -Named says the owner named this item. A bare yes never sets it, so it cannot approve an arm-B item
     # until HookFirstN arm-B items (portal answers apart) already have an approved row.
@@ -111,6 +117,8 @@ function Add-Approval {
         [Parameter(Mandatory)][string]$LaneDir, [Parameter(Mandatory)][string]$ItemPath,
         [Parameter(Mandatory)][ValidateSet('approved', 'rejected')][string]$Decision, [string]$Note = '', [switch]$Named
     )
+    $marker = Join-Path $LaneDir 'chain-run.active'
+    if ($Decision -eq 'approved' -and -not ((Test-Path -LiteralPath $marker) -and (Get-Item -LiteralPath $marker).LastWriteTime -gt (Get-Date).AddHours(-24))) { throw 'Refused: approvals come only from a /chain-run (it starts with Start-ChainRun). Invoke the chain-run skill for this lane.' }
     $ref = Get-ApprovalRef $LaneDir $ItemPath
     if ($Decision -eq 'approved' -and -not $Named) {
         $b = Get-ArmBFolders $LaneDir
@@ -128,4 +136,4 @@ function Add-Approval {
     }
 }
 
-Export-ModuleMember -Function Get-ChainBatch, Get-RotationRow, Add-ChainTelemetry, Add-Approval, Get-ApprovalRef
+Export-ModuleMember -Function Start-ChainRun, Get-ChainBatch, Get-RotationRow, Add-ChainTelemetry, Add-Approval, Get-ApprovalRef
