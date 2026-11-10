@@ -56,3 +56,5 @@ Before you start, you have this repository cloned, a copy of the business's proj
 Start every engine session by opening Claude Code in the repository clone; it reads the project folder through the settings above. Anyone may also open Claude Code on the project folder to read files, correct facts and record approvals; the folder's `CLAUDE.md` says how.
 
 The prospect engine (component 3) keeps a small cache of live ACRA companies on each machine, in `%LOCALAPPDATA%/prospect-engine/`, outside git and the project folder. The prospect-engine skill builds and refreshes it; nothing needs setting up by hand.
+
+The call list is `call-tracker.csv` in the project folder. Record each call there (an outcome code: no-answer, voicemail, gatekeeper, spoke, callback, meeting, not-interested, wrong-number or dnc; a note; a call-back date), close it, then run `pwsh -File scripts/calls/Update-CallTracker.ps1`. Each chain run also runs it.
