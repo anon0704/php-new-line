@@ -68,7 +68,7 @@ function Get-MorningReport {
 }
 
 function Send-MorningReport {
-    # Sends the report to REPORT_TO (a group id or a mobile), else OWNER_MOBILE, through WAHA; returns the text. Not logged, not counted toward the cap.
+    # Sends the report to REPORT_TO (a group id or a mobile), else OWNER_MOBILE when it is unset or not a valid chat, through WAHA; returns the text. Not logged, not counted toward the cap.
     param(
         [Parameter(Mandatory)][string]$WorkspaceDir, [datetime]$Now = (Get-SgNow),
         [string]$SettingsPath = (Join-Path $HOME '.claude/settings.json'),
@@ -76,8 +76,8 @@ function Send-MorningReport {
     )
     $text = Get-MorningReport -WorkspaceDir $WorkspaceDir -Now $Now
     if (-not $text) { return }
-    $to = try { Get-SendSetting REPORT_TO -SettingsPath $SettingsPath } catch { Get-SendSetting OWNER_MOBILE -SettingsPath $SettingsPath }
-    & $Caller '/api/sendText' @{ chatId = (ConvertTo-ChatTarget $to); text = $text } | Out-Null
+    $chat = try { ConvertTo-ChatTarget (Get-SendSetting REPORT_TO -SettingsPath $SettingsPath) } catch { ConvertTo-ChatTarget (Get-SendSetting OWNER_MOBILE -SettingsPath $SettingsPath) }
+    & $Caller '/api/sendText' @{ chatId = $chat; text = $text } | Out-Null
     $text
 }
 

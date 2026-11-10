@@ -74,11 +74,14 @@ Assert-Equal $text $script:calls[0][1].text 'the message is the report'
 $env:REPORT_TO = '98765432'
 $null = Send-MorningReport -WorkspaceDir $ws -Now $now -Caller { param($p, $b) $script:calls += , @($p, $b) }
 Assert-Equal '6598765432@c.us' $script:calls[1][1].chatId 'a REPORT_TO mobile becomes a chat id'
+$env:REPORT_TO = 'abc@g.us'
+$null = Send-MorningReport -WorkspaceDir $ws -Now $now -Caller { param($p, $b) $script:calls += , @($p, $b) }
+Assert-Equal '6591234567@c.us' $script:calls[2][1].chatId 'a malformed REPORT_TO falls back to OWNER_MOBILE'
 Remove-Item Env:REPORT_TO
 $settings = Join-Path ([IO.Path]::GetTempPath()) "report-settings-$([guid]::NewGuid()).json"
 Set-Content $settings '{"env":{}}'
 $null = Send-MorningReport -WorkspaceDir $ws -Now $now -SettingsPath $settings -Caller { param($p, $b) $script:calls += , @($p, $b) }
-Assert-Equal '6591234567@c.us' $script:calls[2][1].chatId 'REPORT_TO unset falls back to OWNER_MOBILE'
+Assert-Equal '6591234567@c.us' $script:calls[3][1].chatId 'REPORT_TO unset falls back to OWNER_MOBILE'
 Remove-Item $settings
 $env:REPORT_TO = '120363000000000000@g.us'
 Assert-Equal 0 @(Compare-Object $before $after).Count 'no send-log or other file written'
