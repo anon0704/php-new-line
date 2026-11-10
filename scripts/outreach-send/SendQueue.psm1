@@ -74,6 +74,7 @@ function Get-RowFile([string]$LaneDir, $Row) { Join-Path $LaneDir "prospects/$($
 
 function Get-RowWeight([string]$LaneDir, $Row) {
     # Places in the daily cap the row will use: 1, or a WhatsApp's unsent messages not yet attempted today (a retry uses none).
+    if ($Row.channel -eq 'portal') { return 0 }   # portal items are not capped
     if ($Row.channel -ne 'whatsapp') { return 1 }
     $unsent = @(Get-UnsentWhatsApp $LaneDir $Row.key (Get-RowFile $LaneDir $Row))
     if (-not $unsent.Count) { return 1 }

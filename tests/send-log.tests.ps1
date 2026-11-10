@@ -188,8 +188,8 @@ Assert-Equal 54 (Get-DailyCap $today $capWs) 'inside the window the override app
 Assert-Equal 27 (Get-DailyCap $today.AddDays(5) $capWs) 'the day after the window is 27'
 Set-CapOverride 61 $today $today.AddDays(4)
 Assert-Equal 27 (Get-DailyCap $today $capWs) 'a cap above 60 is ignored'
-Set-CapOverride 54 $today $today.AddDays(7)
-Assert-Equal 27 (Get-DailyCap $today $capWs) 'a window longer than 7 days is ignored'
+Set-CapOverride 54 $today $today.AddDays(31)
+Assert-Equal 27 (Get-DailyCap $today $capWs) 'a window longer than 31 days is ignored'
 Set-Content (Join-Path $capWs 'cap-override.json') '{ not json'
 Assert-Equal 27 (Get-DailyCap $today $capWs) 'a malformed file means 27'
 

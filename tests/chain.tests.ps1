@@ -63,6 +63,8 @@ $ap = New-TestLane
 New-Item -ItemType Directory (Join-Path $ap 'prospects\x') | Out-Null
 $item = Join-Path $ap 'prospects\x\email.md'
 Set-Content $item -Value 'first draft'
+Assert-Throws { Add-Approval $ap -ItemPath $item -Decision approved } 'an approval outside a chain run is refused'
+Start-ChainRun $ap test
 Add-Approval $ap -ItemPath $item -Decision approved
 Set-Content $item -Value 'edited draft'
 Add-Approval $ap -ItemPath $item -Decision rejected -Note 'wrong tone'
