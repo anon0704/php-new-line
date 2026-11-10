@@ -18,7 +18,7 @@ function Get-DailyCap {
     try {
         $o = Get-Content -LiteralPath (Join-Path $WorkspaceDir 'cap-override.json') -Raw -ErrorAction Stop | ConvertFrom-Json
         $from = ([datetime]$o.from).Date; $until = ([datetime]$o.until).Date
-        if ([int]$o.cap -gt $script:DailyCap -and [int]$o.cap -le 60 -and ($until - $from).TotalDays + 1 -le 7 -and $Day.Date -ge $from -and $Day.Date -le $until) { return [int]$o.cap }
+        if ([int]$o.cap -gt $script:DailyCap -and [int]$o.cap -le 60 -and ($until - $from).TotalDays + 1 -le 31-and $Day.Date -ge $from -and $Day.Date -le $until) { return [int]$o.cap }
     } catch { }
     $script:DailyCap
 }
