@@ -25,7 +25,7 @@ function Get-NoticeChat([string]$LaneDir) {
     # The lane's notify_to: line (a WhatsApp group id or a mobile), else OWNER_MOBILE.
     $m = Select-String -LiteralPath (Join-Path $LaneDir 'lane.md') -Pattern '^\s*notify_to:\s*(\S+)' -ErrorAction SilentlyContinue | Select-Object -First 1
     $to = if ($m) { $m.Matches[0].Groups[1].Value } else { Get-SendSetting OWNER_MOBILE }
-    if ($to -match '^[\d-]+@g\.us$') { $to } else { ConvertTo-ChatId $to }
+    ConvertTo-ChatTarget $to
 }
 
 function Get-FailReason([string]$Result, [string]$Message) {
