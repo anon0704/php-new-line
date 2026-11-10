@@ -14,6 +14,7 @@ function Get-LaneFiles {
         Evidence   = Join-Path $LaneDir 'evidence.csv'
         Matches    = Join-Path $LaneDir 'match-answers.csv'
         Unresolved = Join-Path $LaneDir 'unresolved-ads.csv'
+        Incidents  = Join-Path $LaneDir 'hook-incidents.csv'
     }
 }
 
@@ -127,6 +128,33 @@ function Get-ProspectSlug($Row) {
     $namePart = ("$($Row.name)".ToLowerInvariant() -replace '\b(pte|ltd|private|limited)\b', '' -replace '[^a-z0-9]+', '-').Trim('-')
     $keyPart = ($Row.key.Substring($Row.key.IndexOf(':') + 1).ToLowerInvariant() -replace '[^a-z0-9]+', '-').Trim('-')
     if ($Row.uen) { "$namePart-$keyPart".Trim('-') } elseif ($namePart) { $namePart } else { $keyPart }
+}
+
+function Test-HookTest([string]$LaneDir) {
+    # The hook A/B test is on only when lane.md has a plain 'hook_test: on' line; a missing file or line means off.
+    $md = Join-Path $LaneDir 'lane.md'
+    [bool](Test-Path -LiteralPath $md) -and [bool](Select-String -LiteralPath $md -Pattern '^\s*hook_test:\s*on\s*$' -Quiet)
+}
+
+function Get-HookArm {
+    # 'B' (aggressive hook) for an even last decimal digit of the UEN, 'A' (control) for an odd one. Nothing when the lane's test is off
+    # or the key carries no UEN. A UEN with no digit throws.
+    param([Parameter(Mandatory)][string]$LaneDir, [Parameter(Mandatory)][string]$Key)
+    if (-not (Test-HookTest $LaneDir) -or $Key -notmatch '^UEN:(.+)$') { return }
+    $digits = [regex]::Matches($Matches[1], '\d')
+    if (-not $digits.Count) { throw "UEN '$($Matches[1])' has no digit to assign a hook arm." }
+    if ([int]$digits[$digits.Count - 1].Value % 2) { 'A' } else { 'B' }
+}
+
+function Add-HookIncident {
+    # A reported block or report of a sent message, on the owner's word. Kept apart from the status log, which cannot hold it.
+    param([Parameter(Mandatory)][string]$LaneDir, [Parameter(Mandatory)][string]$Key, [Parameter(Mandatory)][ValidateSet('whatsapp', 'email')][string]$Channel, [Parameter(Mandatory)][ValidateSet('blocked', 'reported')][string]$Kind)
+    Add-Row (Get-LaneFiles $LaneDir).Incidents ([pscustomobject]@{ time = (Get-Date).ToString('s'); key = $Key; channel = $Channel; kind = $Kind })
+}
+
+function Get-HookIncident {
+    param([Parameter(Mandatory)][string]$LaneDir)
+    Read-Rows (Get-LaneFiles $LaneDir).Incidents
 }
 
 function Get-MainPath { $script:MainPath }
@@ -273,4 +301,4 @@ function Resolve-UnresolvedAd {
     Add-Row (Get-LaneFiles $LaneDir).Unresolved $copy
 }
 
-Export-ModuleMember -Function Get-MergedInto, Get-LaneFiles, Start-RegisterBatch, Complete-RegisterBatch, Stop-RegisterBatch, Read-Register, Get-Company, Get-MainPath, Get-ProspectSlug, Test-StatusMove, Set-ProspectStatus, Add-Company, Update-Company, Merge-Company, Add-Evidence, Get-Evidence, Get-StatusLog, Add-MatchAnswer, Get-MatchAnswer, Add-UnresolvedAd, Get-UnresolvedAd, Resolve-UnresolvedAd
+Export-ModuleMember -Function Get-MergedInto, Get-LaneFiles, Start-RegisterBatch, Complete-RegisterBatch, Stop-RegisterBatch, Read-Register, Get-Company, Get-MainPath, Get-ProspectSlug, Test-HookTest, Get-HookArm, Add-HookIncident, Get-HookIncident, Test-StatusMove, Set-ProspectStatus, Add-Company, Update-Company, Merge-Company, Add-Evidence, Get-Evidence, Get-StatusLog, Add-MatchAnswer, Get-MatchAnswer, Add-UnresolvedAd, Get-UnresolvedAd, Resolve-UnresolvedAd
