@@ -160,7 +160,7 @@ function Get-LinkedInSettings {
         WindowStart = $(if ($w) { $w[1] }); WindowEnd = $(if ($w) { $w[2] }); GapMinutes = $(if ($g) { [int]$g[1] }) }
 }
 
-function Get-LinkedInType([string]$File) { if ((Split-Path $File -Leaf) -match '^linkedin-([a-z]+)') { $Matches[1] } else { 'note' } }
+function Get-LinkedInType([string]$File) { if ([IO.Path]::GetFileName($File) -match '^linkedin-([a-z]+)') { $Matches[1] } else { 'note' } }
 
 function Test-LinkedInSendable([string]$Ws, [string]$Key, [string]$File, [datetime]$Now) {
     # '' or the reason a LinkedIn send may not go: one account, so every lane counts together (KTD3).
