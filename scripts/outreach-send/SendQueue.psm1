@@ -109,6 +109,15 @@ function Test-Approved([string]$LaneDir, $Row, [hashtable]$Latest) {
     $true
 }
 
+$script:HookPauseAt = 3
+
+function Test-HookPaused([string]$LaneDir, $Row) {
+    # An arm-B WhatsApp row waits once the reported WhatsApp blocks and reports on arm-B companies reach HookPauseAt.
+    $armB = { param($k) $(try { Get-HookArm $LaneDir $k } catch { $null }) -eq 'B' }
+    if ($Row.channel -ne 'whatsapp' -or -not (& $armB $Row.key)) { return $false }
+    @(Get-HookIncident $LaneDir | Where-Object { $_.channel -eq 'whatsapp' -and (& $armB $_.key) }).Count -ge $script:HookPauseAt
+}
+
 function Get-UnapprovedItems {
     # The items (key, folder, channel, file) not yet sent or unknown in the log that Test-Approved rejects as they now stand.
     param([Parameter(Mandatory)][string]$LaneDir, [Parameter(Mandatory)][object[]]$Items)
@@ -298,6 +307,7 @@ function Update-SendPlan {
             foreach ($r in $rows) {
                 $idx++
                 if (Test-InLog $lane.FullName $r) { continue }
+                if (Test-HookPaused $lane.FullName $r) { continue }   # waits in the queue, takes no day's room
                 if ($r.channel -eq 'portal' -and -not (Test-PortalOnly $lane.FullName $r.key $rows)) { continue }   # follows its company's first send; no day of its own
                 $w = Get-RowWeight $lane.FullName $r
                 $fu = Get-FirstFile $r.file
@@ -401,6 +411,7 @@ function Invoke-LaneDue($WorkspaceDir, $lane, [datetime]$Now, $EmailCaller, $Wha
         foreach ($q in $queue) {
             if (Test-InLog $lane.FullName $q) { continue }   # already went: drop it from the queue
             if ($q.channel -eq 'portal') { $keep += $q; continue }   # needs Chrome: the portal runner sends it (Get-DuePortalItems)
+            if (Test-HookPaused $lane.FullName $q) { $keep += $q; continue }
             $firstFile = Get-FirstFile $q.file
             if ($firstFile) {
                 # Email 2 (WhatsApp 2) is due follow_up_days after Email 1's (WhatsApp 1's) logged send; with no such row it is not due yet.

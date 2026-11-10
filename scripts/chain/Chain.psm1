@@ -92,12 +92,35 @@ function Get-ApprovalRef([string]$LaneDir, [string]$ItemPath) {
        version = "$($file.Name)@$($hash.Substring(0, 12))" }
 }
 
+$script:HookFirstN = 50
+
+function Get-ArmBFolders([string]$LaneDir) {
+    # Prospect folders of the lane's arm-B companies; none when the hook test is off.
+    $b = @{}
+    if (Test-HookTest $LaneDir) {
+        foreach ($r in Read-Register $LaneDir) { if ($(try { Get-HookArm $LaneDir $r.key } catch { $null }) -eq 'B') { $b[(Get-ProspectSlug $r)] = $true } }
+    }
+    $b
+}
+
 function Add-Approval {
+    # -Named says the owner named this item. A bare yes never sets it, so it cannot approve an arm-B item
+    # until HookFirstN arm-B items (portal answers apart) already have an approved row.
     param(
         [Parameter(Mandatory)][string]$LaneDir, [Parameter(Mandatory)][string]$ItemPath,
-        [Parameter(Mandatory)][ValidateSet('approved', 'rejected')][string]$Decision, [string]$Note = ''
+        [Parameter(Mandatory)][ValidateSet('approved', 'rejected')][string]$Decision, [string]$Note = '', [switch]$Named
     )
     $ref = Get-ApprovalRef $LaneDir $ItemPath
+    if ($Decision -eq 'approved' -and -not $Named) {
+        $b = Get-ArmBFolders $LaneDir
+        $path = Join-Path $LaneDir 'approvals.csv'
+        if ($b[($ref.item -split '/')[1]]) {
+            $done = if (Test-Path -LiteralPath $path) {
+                @(Import-Csv -LiteralPath $path | Where-Object { $_.decision -eq 'approved' -and $_.item -notlike '*/portal-answers.md' -and $b[($_.item -split '/')[1]] } | ForEach-Object item | Select-Object -Unique).Count
+            } else { 0 }
+            if ($done -lt $script:HookFirstN) { throw "Arm-B item '$($ref.item)' needs the owner to name it until $script:HookFirstN arm-B items are approved ($done so far)." }
+        }
+    }
     Invoke-WithLaneLock $LaneDir {
         [pscustomobject][ordered]@{ time = (Get-Date).ToString('s'); item = $ref.item; version = $ref.version; decision = $Decision; note = $Note } |
             Export-Csv -LiteralPath (Join-Path $LaneDir 'approvals.csv') -Append -NoTypeInformation -Encoding utf8

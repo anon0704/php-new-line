@@ -75,4 +75,31 @@ Assert-True ($a[0].version -ne $a[1].version) 'version changes when content chan
 Assert-Equal 'wrong tone' $a[1].note 'note stored'
 Assert-Throws { Add-Approval $ap -ItemPath $item -Decision maybe } 'unknown decision refused'
 
+# AE2: the first 50 arm-B items need the owner to name them; a bare yes covers the 51st.
+$hk = New-TestLane
+Set-Content (Join-Path $hk 'lane.md') -Encoding utf8 -Value @('hook_test: on')
+Add-Company $hk @{ key = 'UEN:T00TEST4A'; uen = 'T00TEST4A'; name = 'Beta Co' }
+Add-Company $hk @{ key = 'UEN:T00TEST7A'; uen = 'T00TEST7A'; name = 'Alpha Co' }
+$bDir = Join-Path $hk "prospects/$(Get-ProspectSlug (Get-Company $hk 'UEN:T00TEST4A'))"
+$aDir = Join-Path $hk "prospects/$(Get-ProspectSlug (Get-Company $hk 'UEN:T00TEST7A'))"
+New-Item -ItemType Directory $bDir, $aDir | Out-Null
+foreach ($n in 1..51) { Set-Content (Join-Path $bDir "m$n.md") "b$n" }
+Set-Content (Join-Path $aDir 'email.md') 'a'
+Assert-Throws { Add-Approval $hk -ItemPath (Join-Path $bDir 'm1.md') -Decision approved } 'a bare yes cannot approve the first arm-B item'
+foreach ($n in 1..49) { Add-Approval $hk -ItemPath (Join-Path $bDir "m$n.md") -Decision approved -Named }
+Assert-Throws { Add-Approval $hk -ItemPath (Join-Path $bDir 'm50.md') -Decision approved } 'a bare yes cannot approve the 50th with 49 approved'
+Add-Approval $hk -ItemPath (Join-Path $bDir 'm50.md') -Decision approved -Named
+Add-Approval $hk -ItemPath (Join-Path $bDir 'm51.md') -Decision approved
+Assert-Equal 51 @(Import-Csv (Join-Path $hk 'approvals.csv')).Count 'the 51st is covered by a bare yes'
+Add-Approval $hk -ItemPath (Join-Path $aDir 'email.md') -Decision approved
+Assert-Equal 52 @(Import-Csv (Join-Path $hk 'approvals.csv')).Count 'a control-arm item is never refused'
+$hk2 = New-TestLane
+Set-Content (Join-Path $hk2 'lane.md') -Encoding utf8 -Value @('hook_test: on')
+Add-Company $hk2 @{ key = 'UEN:T00TEST4A'; uen = 'T00TEST4A'; name = 'Beta Co' }
+$b2 = Join-Path $hk2 "prospects/$(Get-ProspectSlug (Get-Company $hk2 'UEN:T00TEST4A'))"
+New-Item -ItemType Directory $b2 | Out-Null
+Set-Content (Join-Path $b2 'email.md') -Value 'x'
+Add-Approval $hk2 -ItemPath (Join-Path $b2 'email.md') -Decision rejected
+Assert-Equal 1 @(Import-Csv (Join-Path $hk2 'approvals.csv')).Count 'a rejection is never refused'
+
 Complete-Test
