@@ -3,6 +3,7 @@
 # the workspace, never in git. Writes come from the chain's own session, one at a time.
 Import-Module (Join-Path $PSScriptRoot '..\prospect-engine\Register.psm1') -DisableNameChecking
 Import-Module (Join-Path $PSScriptRoot '..\prospect-engine\LaneSettings.psm1') -DisableNameChecking
+Import-Module (Join-Path $PSScriptRoot '..\outreach-send\SendLog.psm1') -DisableNameChecking
 
 # Part-way statuses and the stage each continues at.
 $script:NextStage = [ordered]@{ 'selected' = 'contact-discovery'; 'contacts-found' = 'collateral-prep'; 'pack-ready' = 'review' }
@@ -95,6 +96,16 @@ function Get-ApprovalRef([string]$LaneDir, [string]$ItemPath) {
        version = "$($file.Name)@$($hash.Substring(0, 12))" }
 }
 
+function Get-ApprovalPrint([string]$ItemPath) {
+    # An outbox file's content as it would send (To, Subject, body as Read-Outbox reads it, attachment bytes), so a
+    # copied-back draft with unchanged text matches though its bytes differ.
+    $o = Read-Outbox $ItemPath
+    $bytes = [Collections.Generic.List[byte]]::new()
+    $bytes.AddRange([Text.Encoding]::UTF8.GetBytes("$($o.To)`n$($o.Subject)`n$($o.Body)"))
+    foreach ($a in Get-ApprovalAttachments $ItemPath) { if (Test-Path -LiteralPath $a -PathType Leaf) { $bytes.AddRange([IO.File]::ReadAllBytes($a)) } }
+    [BitConverter]::ToString([Security.Cryptography.SHA256]::HashData($bytes.ToArray())).Replace('-', '').Substring(0, 12)
+}
+
 $script:HookFirstN = 50
 
 function Get-ArmBFolders([string]$LaneDir) {
@@ -145,4 +156,4 @@ function Add-Approval {
     }
 }
 
-Export-ModuleMember -Function Start-ChainRun, Get-ChainBatch, Get-RotationRow, Add-ChainTelemetry, Add-Approval, Get-ApprovalRef, Get-ArmBApproved
+Export-ModuleMember -Function Start-ChainRun, Get-ChainBatch, Get-RotationRow, Add-ChainTelemetry, Add-Approval, Get-ApprovalRef, Get-ApprovalPrint, Get-ArmBApproved

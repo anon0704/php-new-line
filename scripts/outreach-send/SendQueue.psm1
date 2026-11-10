@@ -480,4 +480,4 @@ function Invoke-LaneDue($WorkspaceDir, $lane, [datetime]$Now, $EmailCaller, $Wha
     }
 }
 
-Export-ModuleMember -Function Get-HookPause, Get-UnapprovedItems, Read-SendQueue, Add-ToSendQueue, Invoke-DueSends, Update-SendPlan, Move-SendItem, Switch-SendItems, Get-DuePortalItems, Get-RowWeight
+Export-ModuleMember -Function Get-HookPause, Get-LatestApprovals, Get-UnapprovedItems, Read-SendQueue, Add-ToSendQueue, Invoke-DueSends, Update-SendPlan, Move-SendItem, Switch-SendItems, Get-DuePortalItems, Get-RowWeight
