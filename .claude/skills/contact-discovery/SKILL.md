@@ -92,7 +92,7 @@ Record in workings.md which of these ran for each person and what each found, or
 
 ### 2d. Sales Navigator lines
 
-When `lane.md` says `sales_navigator: yes`, run the sales-navigator skill with the company and the lane's `linkedin_roles` instead of the 2a people searches. Pick people under `linkedin_roles` and the LinkedIn bullet in `rules/sales-plan.md` Outreach compliance: Open Profile gets an open message, the most senior non-Open decision-maker one InMail, other non-Open people a connection note. Write one LinkedIn line per person in contacts.md: profile URL, role, seniority, Open yes/no, type (`inmail`, `open`, `note`).
+When `lane.md` says `sales_navigator: yes`, run the sales-navigator skill with the 2a keywords and the lane's `linkedin_roles` instead of the 2a people searches. Pick people and each one's type under `linkedin_roles` and the LinkedIn bullet in `rules/sales-plan.md` Outreach compliance. Write one LinkedIn line per person in contacts.md: profile URL, role, seniority, Open yes/no, type (`inmail`, `open`, `note`).
 
 ### 3. Inferred emails
 

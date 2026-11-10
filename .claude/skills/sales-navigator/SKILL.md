@@ -1,6 +1,6 @@
 ---
 name: sales-navigator
-description: Operate LinkedIn Sales Navigator in Claude in Chrome on the logged-in account (version 1). Finds people at a named company by a caller-supplied role list and checks Open Profile, sends one supplied approved item (InMail, Open Profile message or connection note) to one supplied profile URL exactly as written, reads InMail credits left, counts its own daily profile views against the sales-plan limit, and stops on any LinkedIn warning. Use whenever contact-discovery needs LinkedIn people or an Open Profile check, or outreach-send needs a LinkedIn item sent or the credits read, even if the request only says "Sales Navigator" or "LinkedIn". Do not use for picking prospects or recipients, choosing an angle, writing or editing message text, or counting the send cap; the caller does those.
+description: Operate LinkedIn Sales Navigator in Claude in Chrome on the logged-in account (version 1, 2026-11-10 12:44). Finds people at a named company by a caller-supplied role list and checks Open Profile, sends one supplied approved item (InMail, Open Profile message or connection note) to one supplied profile URL exactly as written, reads InMail credits left, counts its own daily profile views against the sales-plan limit, and stops on any LinkedIn warning. Use whenever contact-discovery needs LinkedIn people or an Open Profile check, or outreach-send needs a LinkedIn item sent or the credits read, even if the request only says "Sales Navigator" or "LinkedIn". Do not use for picking prospects or recipients, choosing an angle, writing or editing message text, or counting the send cap; the caller does those.
 ---
 
 # Sales Navigator
@@ -20,12 +20,12 @@ Resolve every workspace path from `WORKSPACE_DIR`.
 - Never pick a prospect or recipient, choose an angle, or write, shorten or edit message text. Text arrives approved; paste it exactly. A request with no text for a send returns `missing: text`.
 - Never count or enforce the send cap or window; the sender does. This skill counts only its own profile views.
 - Stop at any LinkedIn warning, CAPTCHA, unusual-activity notice, forced logout or unexpected page and return `stop-signal: <what was seen>`. Never try to solve or work around one; a person must clear it.
-- Check an item fits the interface limit before pasting (InMail subject 200 characters, body 1,900; connection note 200). Too long returns `refused: over limit`; never trim it.
+- Check an item fits its LinkedIn row in `rules/messaging.md` (Immediate scope: first-contact outputs per prospect) before pasting. Too long returns `refused: over limit`; never trim it.
 - If you cannot tell whether a send went through, return `unknown`; never resend.
 
 ## Operations
 
-**Find people.** Input: company name, role list. Open lead search, filter by that company plus function and seniority for each role, and read the result list; open a profile only when its Open Profile status or seniority is not shown in the list. Return one line per person: profile URL, role, seniority, `open: yes|no`. Return only people matching the supplied roles.
+**Find people.** Input: company keywords, role list. Search accounts with each keyword the way people name the firm (`ABC Reno` or `ABC` for ABC Renovation & Construction Pte. Ltd., a trading name, an abbreviation), never the full legal name or UEN; pick the account whose website or address matches. Then open lead search on that account, filter by function and seniority for each role, and read the result list; open a profile only when its Open Profile status or seniority is not shown in the list. Return one line per person: profile URL, role, seniority, `open: yes|no`. Return only people matching the supplied roles.
 
 **Send one item.** Input: type (`inmail`, `open`, `note`), profile URL, text (and subject for an InMail). Open the profile, send through the matching control exactly as written, confirm the interface shows it sent, then read credits left. Return `sent` or `failed: <reason>` or `unknown`, and `credits-left: <n>` read from the interface. If the control for the type is not available (for example `open` on a non-Open profile), return `refused: <type> not available` and send nothing else.
 
