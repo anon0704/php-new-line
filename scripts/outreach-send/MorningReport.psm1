@@ -1,5 +1,5 @@
 # The 8:30 morning WhatsApp to the report chat: what the sender did yesterday and how many go today (send list U5, R13-R15).
-# It reads the send logs and prospect-log.csv, and writes no send-log row, so it never counts toward the daily cap.
+# It reads the send logs and the send queue, and writes no send-log row, so it never counts toward the daily cap.
 
 Import-Module (Join-Path $PSScriptRoot 'SendLog.psm1')
 Import-Module (Join-Path $PSScriptRoot 'Send-WhatsApp.psm1')
@@ -27,7 +27,7 @@ function Get-DayLabel([datetime]$Day) {
 }
 
 function Get-MorningReport {
-    # Returns the report text for the day before $Now, across every lane. WhatsApp bold is *text*, a bullet is '* '.
+    # Returns the report text for the day before $Now, across every lane.
     param([Parameter(Mandatory)][string]$WorkspaceDir, [datetime]$Now = (Get-SgNow))
     $day = $Now.Date.AddDays(-1)
     $heading = "*Outreach report for $(Get-DayLabel $day)*"
