@@ -34,9 +34,9 @@ function Get-ChainBatch {
     $missing = @($part | Where-Object { -not $_.folder } | ForEach-Object key)
     if ($missing) { throw "No prospect folder for: $($missing -join ', '). Create the folder(s) before running the chain." }
     $target = (Read-LaneSettings (Join-Path $LaneDir 'lane.md')).daily_target
-    # An arm-B prospect at pack-ready waits on the owner's hook review, so it does not take a new pick's place.
-    $arms = if (Test-HookTest $LaneDir) { Get-HookArms $LaneDir } else { @{} }
-    $working = @($part | Where-Object { -not ($_.status -eq 'pack-ready' -and $arms[$_.key] -eq 'B') }).Count
+    # A gated (negative) arm-B prospect at pack-ready waits on the owner's hook review, so it does not take a new pick's place.
+    $gated = Get-ArmBFolders $LaneDir
+    $working = @($part | Where-Object { -not ($_.status -eq 'pack-ready' -and $gated[(Split-Path $_.folder -Leaf)]) }).Count
     [pscustomobject]@{ Prospects = $part; NewPicksNeeded = if ($Keys) { 0 } else { [Math]::Max(0, $target - $working) } }
 }
 
@@ -109,10 +109,17 @@ function Get-ApprovalPrint([string]$ItemPath) {
 $script:HookFirstN = 50
 
 function Get-ArmBFolders([string]$LaneDir) {
-    # Prospect folders of the lane's arm-B companies; none when the hook test is off.
+    # Prospect folders of the lane's gated arm-B companies: those whose selling-case Hook fact line is not Kind positive
+    # (negative or missing Kind gates). None when the hook test is off. Positive hooks are treated like arm A.
     $b = @{}
     if (Test-HookTest $LaneDir) {
-        foreach ($r in Read-Register $LaneDir) { if ($r.hook_arm -eq 'B') { $b[(Get-ProspectSlug $r)] = $true } }
+        foreach ($r in Read-Register $LaneDir) {
+            if ($r.hook_arm -ne 'B') { continue }
+            $slug = Get-ProspectSlug $r
+            $case = Join-Path $LaneDir "prospects/$slug/selling-case.md"
+            $fact = if (Test-Path -LiteralPath $case) { Select-String -LiteralPath $case -Pattern '^\s*Hook fact:\s*.+?\s+Source:\s*\S+(?:\s+Kind:\s*(positive|negative))?' | Select-Object -First 1 }
+            if (-not $fact -or $fact.Matches[0].Groups[1].Value -ne 'positive') { $b[$slug] = $true }
+        }
     }
     $b
 }
@@ -203,4 +210,4 @@ function Add-HookReviewAnswer {
     [pscustomobject]$out
 }
 
-Export-ModuleMember -Function Start-ChainRun, Get-ChainBatch, Get-RotationRow, Add-ChainTelemetry, Add-Approval, Add-HookReviewAnswer,Get-ApprovalRef, Get-ApprovalPrint, Get-ArmBApproved
+Export-ModuleMember -Function Start-ChainRun, Get-ChainBatch, Get-RotationRow, Add-ChainTelemetry, Add-Approval, Add-HookReviewAnswer,Get-ApprovalRef, Get-ApprovalPrint, Get-ArmBApproved, Get-ArmBFolders

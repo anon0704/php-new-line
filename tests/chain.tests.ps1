@@ -98,6 +98,27 @@ Assert-Equal 51 @(Import-Csv (Join-Path $hk 'approvals.csv')).Count 'the 51st is
 Add-Approval $hk -ItemPath (Join-Path $aDir 'email.md') -Decision approved
 Assert-Equal 52 @(Import-Csv (Join-Path $hk 'approvals.csv')).Count 'a control-arm item is never refused'
 
+# Kind: a positive arm-B hook is treated like arm A; negative, missing and unknown Kind stay gated.
+$kd = New-TestLane
+Set-Content (Join-Path $kd 'lane.md') -Encoding utf8 -Value @('hook_test: on')
+$kinds = @{ 'UEN:T00TEST4A' = 'Kind: positive'; 'UEN:T00TEST5A' = 'Kind: negative'; 'UEN:T00TEST6A' = ''; 'UEN:T00TEST8A' = 'Kind: maybe' }
+$kdirs = @{}
+foreach ($k in $kinds.Keys) {
+    Add-Company $kd @{ key = $k; uen = $k.Substring(4); name = "Co $k"; hook_arm = 'B' }
+    $kdirs[$k] = Join-Path $kd "prospects/$(Get-ProspectSlug (Get-Company $kd $k))"
+    New-Item -ItemType Directory $kdirs[$k] | Out-Null
+    Set-Content (Join-Path $kdirs[$k] 'email.md') 'x'
+    Set-Content (Join-Path $kdirs[$k] 'selling-case.md') "## Hook (arm B)`nHook fact: Won an award. Source: https://example.com/x $($kinds[$k])"
+}
+Start-ChainRun $kd test
+Add-Approval $kd -ItemPath (Join-Path $kdirs['UEN:T00TEST4A'] 'email.md') -Decision approved
+Assert-Equal 1 @(Import-Csv (Join-Path $kd 'approvals.csv')).Count 'a bare yes approves a positive-kind arm-B item'
+foreach ($k in 'UEN:T00TEST5A', 'UEN:T00TEST6A', 'UEN:T00TEST8A') {
+    Assert-Throws { Add-Approval $kd -ItemPath (Join-Path $kdirs[$k] 'email.md') -Decision approved } "a bare yes cannot approve a $($kinds[$k] -replace '^$', 'missing-Kind') arm-B item"
+}
+Assert-Equal 0 (Get-ArmBApproved $kd).Count 'a positive-kind item does not count toward the 50'
+Assert-True ((Get-ArmBFolders $kd).Count -eq 3) 'positive-kind folders are not gated'
+
 # A multi-message WhatsApp counts once toward the 50.
 $wc = New-TestLane
 Set-Content (Join-Path $wc 'lane.md') -Encoding utf8 -Value @('hook_test: on')

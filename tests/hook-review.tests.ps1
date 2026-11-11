@@ -158,6 +158,28 @@ Assert-True (-not (Test-Path (Join-Path $t.Lane 'approvals.csv'))) 'nothing writ
 Start-ChainRun $t.Lane test
 Assert-Throws { Add-Approval $t.Lane -ItemPath (Join-Path $t.A 'email.txt') -Decision approved } 'a bare yes cannot approve an arm-B item'
 
+# Kind: a positive arm-B item is not listed and a bare yes approves it; negative and unknown Kind are listed.
+$t = New-ReviewLane
+$case = Join-Path (Split-Path $t.A -Parent) 'selling-case.md'
+Set-Content $case "## Hook (arm B)`nHook fact: Alpha won a 2026 tender. Source: https://example.com/alpha Kind: positive"
+$r = & $write -LaneDir $t.Lane
+Assert-Equal 2 $r.Listed 'a positive-kind arm-B item is not listed'
+Assert-True (-not (@(Import-Csv $t.Map).item -match 'alpha')) 'and has no map row'
+Add-Approval $t.Lane -ItemPath (Join-Path $t.A 'email.txt') -Decision approved
+Assert-Equal 1 @(Import-Csv (Join-Path $t.Lane 'approvals.csv')).Count 'a bare yes approves it without naming'
+foreach ($kind in 'Kind: negative', 'Kind: maybe') {
+    Set-Content $case "## Hook (arm B)`nHook fact: Alpha won a 2026 tender. Source: https://example.com/alpha $kind"
+    Assert-Equal 3 (& $write -LaneDir $t.Lane).Listed "'$kind' stays gated and listed"
+}
+Assert-True ((Get-Content $t.Md -Raw) -match 'https://example.com/alpha') 'the source is read when a Kind follows it'
+
+# The WhatsApp incident pause still applies to a positive-kind arm-B company.
+$t = New-ReviewLane
+Set-Content (Join-Path (Split-Path $t.A -Parent) 'selling-case.md') "## Hook (arm B)`nHook fact: Alpha won a 2026 tender. Source: https://example.com/alpha Kind: positive"
+foreach ($n in 1..3) { Add-HookIncident $t.Lane 'UEN:T00TEST1A' whatsapp blocked }
+$r = & $write -LaneDir $t.Lane
+Assert-True ($r.Paused -and $r.Incidents -eq 3) 'positive-kind incidents still count toward the pause'
+
 # Test off: only the empty map is written.
 $t = New-ReviewLane
 Set-Content (Join-Path $t.Lane 'lane.md') 'daily_target: 3'
