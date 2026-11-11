@@ -39,6 +39,19 @@ function Approve-TestItems([string]$Lane, $Items) {
     }
 }
 
+function Set-TestHookArm([string]$Lane, [hashtable]$Arms) {
+    # Fixtures only: writes arms straight into the register file; in the engine, Set-HookArm.ps1 is the only writer.
+    $csv = Join-Path $Lane 'prospects.csv'; $rows = @(Import-Csv $csv)
+    foreach ($r in $rows) { if ($Arms.ContainsKey($r.key)) { $r.hook_arm = $Arms[$r.key] } }
+    $rows | Export-Csv $csv -NoTypeInformation -Encoding utf8
+}
+
+function Add-TestCompany([string]$Lane, [hashtable]$Company) {
+    # Add-Company, then the fixture's hook_arm (if any) through Set-TestHookArm.
+    $c = $Company.Clone(); $arm = $c.hook_arm; $c.Remove('hook_arm'); Add-Company $Lane $c
+    if ($arm) { Set-TestHookArm $Lane @{ $c.key = $arm } }
+}
+
 function Complete-Test {
     if ($script:Failures) { Write-Host "$script:Failures check(s) failed."; exit 1 }
     Write-Host 'All checks passed.'

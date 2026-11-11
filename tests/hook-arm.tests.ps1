@@ -8,9 +8,9 @@ Set-Content (Join-Path $lane 'lane.md') -Encoding utf8 -Value 'reply_owner: Test
 foreach ($n in 1..12) { Add-Company $lane @{ key = "UEN:T00TEST$n"; uen = "T00TEST$n"; name = "Co $n" } }
 
 Assert-Equal 'A,B+,B-' ((Get-HookArmList) -join ',') 'the arm list is A, B+, B-'
-foreach ($bad in 'B', 'a', 'b+', 'C', '', 'B+ ') {
-    Assert-Throws { Update-Company $lane 'UEN:T00TEST1' @{ hook_arm = $bad } } "hook_arm '$bad' is rejected on write"
-    Assert-Throws { Add-Company $lane @{ key = "UEN:BAD$bad"; name = 'Bad'; hook_arm = $bad } } "a new company with hook_arm '$bad' is rejected"
+foreach ($any in 'A', 'B+', 'B-', 'B', 'a', '') {
+    Assert-Throws { Update-Company $lane 'UEN:T00TEST1' @{ hook_arm = $any } } "Update-Company refuses hook_arm '$any'"
+    Assert-Throws { Add-Company $lane @{ key = "UEN:BAD$any"; name = 'Bad'; hook_arm = $any } } "Add-Company refuses hook_arm '$any'"
 }
 Assert-Equal '' (Get-Company $lane 'UEN:T00TEST1').hook_arm 'a rejected write changes nothing'
 Assert-True (-not ($cmd = Get-Command $script).Parameters.ContainsKey('Arm')) 'Set-HookArm.ps1 takes no arm from its caller'
@@ -32,6 +32,34 @@ $rows = @(Import-Csv $csv); ($rows | Where-Object key -EQ 'UEN:T00TEST10').hook_
 Assert-True (-not (Get-HookArms $lane).ContainsKey('UEN:T00TEST10')) 'an invalid stored arm is not reported as an arm'
 Assert-Equal 'A' (& $script -LaneDir $lane -Key 'UEN:T00TEST10') 'an invalid stored arm is replaced by turn-taking'
 Assert-Equal 10 (Get-HookArms $lane).Count 'every assigned company has one valid arm'
+
+# B- is refused once a prospect has an approval or is past pack-ready, so an old approval never covers a B- send.
+$g = New-TestLane
+foreach ($k in 'G1', 'G2', 'G3', 'G4') { Add-Company $g @{ key = "UEN:T00$k"; uen = "T00$k"; name = "Co $k" } }
+foreach ($s in 'qualified', 'selected', 'contacts-found', 'pack-ready', 'approved') { Set-ProspectStatus $g 'UEN:T00G1' $s -Actor agent }
+$slug2 = Get-ProspectSlug (Get-Company $g 'UEN:T00G2')
+[pscustomobject]@{ time = '2026-11-01T09:00:00'; item = "prospects/$slug2/outbox/email.txt"; version = 'email.txt@x'; decision = 'approved'; note = '' } | Export-Csv (Join-Path $g 'approvals.csv') -NoTypeInformation -Encoding utf8
+$slug3 = Get-ProspectSlug (Get-Company $g 'UEN:T00G3')
+[pscustomobject]@{ time = '2026-11-01T09:00:00'; item = "prospects/$slug3/outbox/email.txt"; version = 'email.txt@x'; decision = 'rejected'; note = '' } | Export-Csv (Join-Path $g 'approvals.csv') -Append -NoTypeInformation -Encoding utf8
+Assert-Throws { & $script -LaneDir $g -Key 'UEN:T00G1' -NegativeSourceFound } 'B- is refused past pack-ready'
+Assert-Throws { & $script -LaneDir $g -Key 'UEN:T00G2' -NegativeSourceFound } 'B- is refused with an approved row in approvals.csv'
+Assert-Equal '' (Get-Company $g 'UEN:T00G2').hook_arm 'a refused B- writes nothing'
+Assert-Equal 'B-' (& $script -LaneDir $g -Key 'UEN:T00G3' -NegativeSourceFound) 'a rejected row alone does not block B-'
+Assert-Equal 'A' (& $script -LaneDir $g -Key 'UEN:T00G1') 'an approved prospect can still take a turn-taking arm'
+
+# -Migrate: legacy B -> B+; no arm and approved, queued or logged -> A; the rest stay blank; never B-.
+$m = New-TestLane
+foreach ($k in 'M1', 'M2', 'M3', 'M4', 'M5', 'M6') { Add-Company $m @{ key = "UEN:T00$k"; uen = "T00$k"; name = "Co $k" } }
+foreach ($s in 'qualified', 'selected', 'contacts-found', 'pack-ready', 'approved', 'sent') { Set-ProspectStatus $m 'UEN:T00M2' $s -Actor agent }
+foreach ($s in 'qualified', 'selected', 'contacts-found', 'pack-ready') { Set-ProspectStatus $m 'UEN:T00M3' $s -Actor agent; Set-ProspectStatus $m 'UEN:T00M4' $s -Actor agent }
+Set-TestHookArm $m @{ 'UEN:T00M1' = 'B'; 'UEN:T00M6' = 'B-' }
+[pscustomobject]@{ key = 'UEN:T00M3'; folder = 'x'; channel = 'email'; file = 'outbox/email.txt'; due = ''; note = '' } | Export-Csv (Join-Path $m 'send-queue.csv') -NoTypeInformation -Encoding utf8
+[pscustomobject]@{ time = '2026-11-01T09:00:00'; key = 'UEN:T00M5'; result = 'sent' } | Export-Csv (Join-Path $m 'sends-whatsapp.csv') -NoTypeInformation -Encoding utf8
+$res = & $script -LaneDir $m -Migrate
+Assert-Equal '1,3,1' "$($res.BToBPlus),$($res.BlankToA),$($res.LeftBlank)" 'the migration returns its counts'
+$arms = Get-HookArms $m
+Assert-Equal 'B+|A|A||A|B-' (('M1', 'M2', 'M3', 'M4', 'M5', 'M6' | ForEach-Object { $arms["UEN:T00$_"] }) -join '|') 'B to B+, sent/queued/logged to A, pack-ready with nothing queued stays blank, B- kept'
+Assert-True (-not (Get-Command $script).Parameters['Migrate'].ParameterSets.ContainsKey('One')) '-Migrate takes no key and no arm'
 
 Add-HookIncident $lane 'UEN:T00TEST1' whatsapp blocked
 Add-HookIncident $lane 'UEN:T00TEST1' email reported

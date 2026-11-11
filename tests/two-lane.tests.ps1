@@ -24,7 +24,7 @@ function New-Lane([string]$Name, [string]$Tag, [string[]]$Extra, [string[]]$Bloc
     New-Item -ItemType Directory -Path "$lane/prospects/$folder/outbox" -Force | Out-Null
     Set-Content "$lane/lane.md" -Encoding utf8 -Value (@("# $Name", '', 'reply_owner: Test Owner') + $Extra + @('', "${fence}prospect-collection", 'collector: test', 'sources: s=x', 'refresh_days: 30', 'daily_target: 5', 'meeting_target: 4', 'approved: 2026-11-10 test') + $Block + $fence)
     Set-Content "$lane/prospects/$folder/contacts.md" -Encoding utf8 -Value @("# Contacts: $Name", '', "- LinkedIn: https://www.linkedin.com/in/$Name-one", "- LinkedIn: https://www.linkedin.com/in/$Name-two", "- LinkedIn: https://www.linkedin.com/in/$Name-three")
-    Add-Company $lane @{ key = $key; name = "$Name PTE. LTD."; hook_arm = 'A' }
+    Add-TestCompany $lane @{ key = $key; name = "$Name PTE. LTD."; hook_arm = 'A' }
     foreach ($s in 'qualified', 'selected', 'pack-ready') { Set-ProspectStatus $lane $key $s -Actor engine }
     [pscustomobject]@{ Lane = $lane; Folder = $folder; Key = $key; Name = $Name }
 }

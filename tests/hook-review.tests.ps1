@@ -11,7 +11,7 @@ function New-ReviewLane {
     New-Item -ItemType Directory $lane | Out-Null
     $d = @{}
     foreach ($c in @(@('UEN:T00TEST1A', 'Alpha Build', 'B-'), @('UEN:T00TEST2A', 'Beta Works', 'B-'), @('UEN:T00TEST3A', 'Gamma Co', 'A'), @('UEN:T00TEST4A', 'Delta Co', 'B+'))) {
-        Add-Company $lane @{ key = $c[0]; uen = $c[0].Substring(4); name = $c[1]; hook_arm = $c[2] }
+        Add-TestCompany $lane @{ key = $c[0]; uen = $c[0].Substring(4); name = $c[1]; hook_arm = $c[2] }
         foreach ($s in 'qualified', 'selected', 'contacts-found', 'pack-ready') { Set-ProspectStatus $lane $c[0] $s -Actor agent }
         $d[$c[1]] = Join-Path $lane "prospects/$(Get-ProspectSlug (Get-Company $lane $c[0]))"
         New-Item -ItemType Directory (Join-Path $d[$c[1]] 'outbox') -Force | Out-Null

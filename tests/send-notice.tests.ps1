@@ -15,7 +15,7 @@ function New-NoticeLane([string]$Ws, [string]$Name, [string]$Notify, [string]$Ar
     Set-Content "$lane/lane.md" -Value $md
     Set-Content "$lane/prospects/$folder/contacts.md" -Value "- Mobile: 91234567`n- Email: boss@example.com"
     $co = @{ key = $key; uen = 'T00TEST1A'; name = 'EXAMPLE PTE. LTD.' }; if ($Arm) { $co.hook_arm = $Arm }
-    Add-Company $lane $co
+    Add-TestCompany $lane $co
     foreach ($s in 'qualified', 'selected', 'pack-ready') { Set-ProspectStatus $lane $key $s -Actor engine }
     $lane
 }
@@ -165,7 +165,7 @@ foreach ($arm in 'A', 'B+', 'B-') {
     $r = Send-ArmNotice "lane-a$($arm.Length)$([int][char]$arm[-1])" $arm
     Assert-True ($r.Text -match "^Sent: .* · email 1 to boss@example\.com · \d\d:\d\d · 1 of \d+ today · arm $([regex]::Escape($arm))$") "arm $arm ends the line ($($r.Text))"
 }
-Update-Company $r.Lane $key @{ hook_arm = 'A' }
+Set-TestHookArm $r.Lane @{ $key = 'A' }
 $script:notices = @()
 Send-SendNotice -LaneDir $r.Lane -Channel email -Key $key -Result sent -Last @{ file = 'email.txt'; recipient = 'boss@example.com' } -Caller $capture
 Assert-True ($script:notices[0][1].text -match 'arm A$' -and $script:notices[0][1].text -notmatch 'arm B') 'change the register arm and the line changes'

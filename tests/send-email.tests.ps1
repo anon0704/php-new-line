@@ -11,7 +11,7 @@ function New-EmailLane([string]$Name) {
     New-Item -ItemType Directory -Path "$lane/prospects/example" -Force | Out-Null
     Set-Content "$lane/lane.md" "reply_owner: Test Owner"
     Set-Content "$lane/prospects/example/contacts.md" "- Email: boss@example.com"
-    Add-Company $lane @{ key = 'K1'; name = 'EXAMPLE'; hook_arm = 'A' }
+    Add-TestCompany $lane @{ key = 'K1'; name = 'EXAMPLE'; hook_arm = 'A' }
     foreach ($s in 'qualified', 'selected', 'pack-ready') { Set-ProspectStatus $lane 'K1' $s -Actor engine }
     Set-Content "$lane/prospects/example/email.txt" "To: boss@example.com`nSubject: A quicker month-end`n`nHello,`nBody text."
     $lane

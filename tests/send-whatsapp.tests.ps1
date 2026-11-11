@@ -11,7 +11,7 @@ function New-WaLane([string]$Name, [string]$Outbox) {
     New-Item -ItemType Directory -Path "$lane/prospects/example" -Force | Out-Null
     Set-Content "$lane/lane.md" "reply_owner: Test Owner"
     Set-Content "$lane/prospects/example/contacts.md" "- Mobile: +65 9123 4567"
-    Add-Company $lane @{ key = 'K1'; name = 'EXAMPLE'; hook_arm = 'A' }
+    Add-TestCompany $lane @{ key = 'K1'; name = 'EXAMPLE'; hook_arm = 'A' }
     foreach ($s in 'qualified', 'selected', 'pack-ready') { Set-ProspectStatus $lane 'K1' $s -Actor engine }
     New-Item -ItemType Directory "$lane/prospects/example/outbox" -Force | Out-Null
     Set-Content "$lane/prospects/example/outbox/whatsapp.txt" $Outbox
@@ -104,7 +104,7 @@ Assert-Equal 0 @(Read-SendLog $t6 whatsapp).Count 'and nothing is logged'
 $capWs = New-TestLane
 $t7 = Join-Path $capWs 'lanes/cap'; New-Item -ItemType Directory "$t7/prospects/example/outbox" -Force | Out-Null
 Set-Content "$t7/lane.md" "reply_owner: Test Owner"; Set-Content "$t7/prospects/example/contacts.md" "- Mobile: +65 9123 4567"
-Add-Company $t7 @{ key = 'K1'; name = 'EXAMPLE'; hook_arm = 'A' }
+Add-TestCompany $t7 @{ key = 'K1'; name = 'EXAMPLE'; hook_arm = 'A' }
 Set-Content "$t7/prospects/example/outbox/whatsapp.txt" "To: 91234567`n`nHi"; Set-Content "$t7/prospects/example/outbox/whatsapp-2.txt" "To: 91234567`n`nMore?"
 $other = Join-Path $capWs 'lanes/other'; New-Item -ItemType Directory $other | Out-Null
 $now = (Get-SgNow).ToString('s')

@@ -138,23 +138,58 @@ function Get-HookArmList { $script:HookArms }
 function Test-HookArm([string]$Arm) { $Arm -cin $script:HookArms }
 
 function Assert-HookArmField([hashtable]$Fields) {
-    if ($Fields.ContainsKey('hook_arm') -and -not (Test-HookArm $Fields.hook_arm)) { throw "hook_arm must be one of $($script:HookArms -join ', '); got '$($Fields.hook_arm)'." }
+    if ($Fields.ContainsKey('hook_arm')) { throw 'hook_arm is written only by scripts/prospect-engine/Set-HookArm.ps1.' }
+}
+
+function Write-HookArm($Row, [string]$Arm) {
+    if ($Row.PSObject.Properties.Name -notcontains 'hook_arm') { $Row | Add-Member -NotePropertyName hook_arm -NotePropertyValue '' }
+    $Row.hook_arm = $Arm; $script:Batch.Dirty = $true
+}
+
+function Test-ApprovedCompany([string]$LaneDir, $Row) {
+    # Past pack-ready, or any approved approvals.csv row for its folder: an old approval must never cover a B- send.
+    if ($script:MainPath.IndexOf($Row.status) -gt $script:MainPath.IndexOf('pack-ready') -or $Row.status -eq 'closed') { return $true }
+    $slug = Get-ProspectSlug $Row
+    [bool]@(Read-Rows (Join-Path $LaneDir 'approvals.csv') | Where-Object { $_.decision -eq 'approved' -and ($_.item -split '/')[1] -eq $slug }).Count
 }
 
 function Set-HookArm {
-    # A company keeps a valid arm. Otherwise B- when a negative public source was found, else the turn-taking arm with fewest
-    # companies in the register (ties go to the earlier arm). Returns the arm. Callers never supply the arm itself.
+    # A company keeps a valid arm. Otherwise B- when a negative public source was found (refused once the company has an approval
+    # or is past pack-ready), else the turn-taking arm with fewest companies in the register (ties go to the earlier arm). Returns the arm.
     param([Parameter(Mandatory)][string]$LaneDir, [Parameter(Mandatory)][string]$Key, [switch]$NegativeSourceFound)
     Invoke-InBatch $LaneDir {
         $row = Get-Company $LaneDir $Key
         if (-not $row) { throw "No company with key '$Key'." }
         if (Test-HookArm $row.hook_arm) { return $row.hook_arm }
-        $arm = if ($NegativeSourceFound) { $script:SourceArm } else {
+        $arm = if ($NegativeSourceFound) {
+            if (Test-ApprovedCompany $LaneDir $row) { throw "Refused: $Key already has an approval or is past pack-ready, so it cannot take $($script:SourceArm)." }
+            $script:SourceArm
+        } else {
             $rows = @(Read-Register $LaneDir)
             $script:HookArms | Where-Object { $_ -ne $script:SourceArm } | Sort-Object -Stable { $a = $_; @($rows | Where-Object { $_.hook_arm -ceq $a }).Count } | Select-Object -First 1
         }
-        Update-Company $LaneDir $Key @{ hook_arm = $arm }
+        Write-HookArm $row $arm
         $arm
+    }
+}
+
+function Update-LegacyHookArms {
+    # One-off migration: a legacy 'B' becomes 'B+'; a company with no valid arm that is approved or further, or has a send-queue or
+    # send-log row, gets 'A' (never B-). Everything else stays blank. Returns the counts.
+    param([Parameter(Mandatory)][string]$LaneDir)
+    $touched = @{}
+    foreach ($f in @('send-queue.csv') + @(Get-ChildItem -LiteralPath $LaneDir -Filter 'sends-*.csv' -Name -ErrorAction SilentlyContinue)) {
+        foreach ($r in Read-Rows (Join-Path $LaneDir $f)) { $touched[$r.key] = $true }
+    }
+    Invoke-InBatch $LaneDir {
+        $n = [ordered]@{ BToBPlus = 0; BlankToA = 0; LeftBlank = 0 }
+        foreach ($row in @(Read-Register $LaneDir)) {
+            if ($row.hook_arm -ceq 'B') { Write-HookArm $row 'B+'; $n.BToBPlus++ }
+            elseif (Test-HookArm $row.hook_arm) { continue }
+            elseif ($script:MainPath.IndexOf($row.status) -ge $script:MainPath.IndexOf('approved') -or $touched[$row.key]) { Write-HookArm $row 'A'; $n.BlankToA++ }
+            else { $n.LeftBlank++ }
+        }
+        [pscustomobject]$n
     }
 }
 
@@ -323,4 +358,4 @@ function Resolve-UnresolvedAd {
     Add-Row (Get-LaneFiles $LaneDir).Unresolved $copy
 }
 
-Export-ModuleMember -Function Get-MergedInto, Get-LaneFiles, Start-RegisterBatch, Complete-RegisterBatch, Stop-RegisterBatch, Read-Register, Get-Company, Get-MainPath, Get-ProspectSlug, Get-HookArmList, Test-HookArm, Set-HookArm, Get-HookArms, Add-HookIncident, Get-HookIncident, Test-StatusMove, Set-ProspectStatus, Add-Company, Update-Company, Merge-Company, Add-Evidence, Get-Evidence, Get-StatusLog, Add-MatchAnswer, Get-MatchAnswer, Add-UnresolvedAd, Get-UnresolvedAd, Resolve-UnresolvedAd
+Export-ModuleMember -Function Get-MergedInto, Get-LaneFiles, Start-RegisterBatch, Complete-RegisterBatch, Stop-RegisterBatch, Read-Register, Get-Company, Get-MainPath, Get-ProspectSlug, Get-HookArmList, Test-HookArm, Set-HookArm, Update-LegacyHookArms, Get-HookArms, Add-HookIncident, Get-HookIncident, Test-StatusMove, Set-ProspectStatus, Add-Company, Update-Company, Merge-Company, Add-Evidence, Get-Evidence, Get-StatusLog, Add-MatchAnswer, Get-MatchAnswer, Add-UnresolvedAd, Get-UnresolvedAd, Resolve-UnresolvedAd

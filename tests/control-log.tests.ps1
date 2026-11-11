@@ -80,10 +80,11 @@ Set-Content (Join-Path $hk 'lane.md') -Encoding utf8 -Value @(
 function Add-SentCompanies([string]$Lane, [hashtable]$UenArms) {
     Start-RegisterBatch $Lane
     foreach ($u in $UenArms.Keys) {
-        Add-Company $Lane @{ key = "UEN:$u"; uen = $u; name = "Co $u"; hook_arm = $UenArms[$u] }
+        Add-Company $Lane @{ key = "UEN:$u"; uen = $u; name = "Co $u" }
         foreach ($s in 'qualified', 'selected', 'pack-ready', 'approved', 'sent') { Set-ProspectStatus $Lane "UEN:$u" $s -Actor agent }
     }
     Complete-RegisterBatch
+    $arms = @{}; foreach ($u in $UenArms.Keys) { $arms["UEN:$u"] = $UenArms[$u] }; Set-TestHookArm $Lane $arms
 }
 Add-SentCompanies $hk @{ T00TEST4A = 'B-'; T00TEST6A = 'B-'; T00TEST7A = 'A'; T00TEST3A = 'A'; T00TEST9A = 'A'; T00TEST2A = 'B+' }
 Set-ProspectStatus $hk 'UEN:T00TEST4A' 'replied' -Actor agent -Positive no

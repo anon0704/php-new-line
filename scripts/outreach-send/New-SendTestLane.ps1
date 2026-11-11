@@ -21,7 +21,8 @@ Set-Content (Join-Path $lane 'lane.md') -Encoding utf8 -Value @(
     '# send-test (test lane: every channel goes to the owner''s own test routes)', '',
     'First-contact pack: email, WhatsApp, LinkedIn note, job-portal PDF and the image.', '',
     "reply_owner: $ReplyOwner")
-Add-Company $lane @{ key = $key; name = $name; hook_arm = 'A' }
+Add-Company $lane @{ key = $key; name = $name }
+Set-HookArm $lane $key | Out-Null   # the lane's only company: A
 foreach ($s in 'qualified', 'selected', 'pack-ready') { Set-ProspectStatus $lane $key $s -Actor engine }
 
 Set-Content (Join-Path $d 'contacts.md') -Encoding utf8 -Value @(

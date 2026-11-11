@@ -326,7 +326,7 @@ function Update-SendPlan {
             foreach ($r in $rows) {
                 $idx++
                 if (Test-InLog $lane.FullName $r) { continue }
-                if (Test-HookPaused $lane.FullName $r) { continue }   # waits in the queue, takes no day's room
+                if ((Test-HookPaused $lane.FullName $r) -or ($r.channel -ne 'portal' -and -not (Test-HookArm $armOf[$r.key]))) { continue }   # waits in the queue, takes no day's room
                 if ($r.channel -eq 'portal' -and -not (Test-PortalOnly $lane.FullName $r.key $rows)) { continue }   # follows its company's first send; no day of its own
                 $w = Get-RowWeight $lane.FullName $r
                 $fu = Get-FirstFile $r.file
@@ -427,11 +427,13 @@ function Invoke-LaneDue($WorkspaceDir, $lane, [datetime]$Now, $EmailCaller, $Wha
         $queue = @(Read-SendQueue $lane.FullName)
         if (-not $queue.Count) { return }
         $atOnce = (Get-SendSchedule $lane.FullName) -eq 'now'
+        $armOf = Get-HookArms $lane.FullName
         $keep = @(); $lines = @(); $send = @(); $pending = 0
         foreach ($q in $queue) {
             if (Test-InLog $lane.FullName $q) { continue }   # already went: drop it from the queue
             if ($q.channel -eq 'portal') { $keep += $q; continue }   # needs Chrome: the portal runner sends it (Get-DuePortalItems)
             if (Test-HookPaused $lane.FullName $q) { $keep += $q; continue }
+            if (-not (Test-HookArm $armOf[$q.key])) { $keep += $q; $lines += "held: no hook arm: $($q.key) $($q.channel)"; continue }   # before the run's one send per channel
             if ($q.channel -eq 'whatsapp' -and @(Get-OpenSends $lane.FullName whatsapp).Count) { $keep += $q; continue }   # stopped by an unknown send: it would be refused, so it must not take the run's one send
             $firstFile = Get-FirstFile $q.file
             if ($firstFile) {

@@ -14,7 +14,7 @@ function New-QueueLane([string]$Ws, [string]$Name, [int]$Count) {
         $f = "p$n"; New-Item -ItemType Directory -Path "$lane/prospects/$f" -Force | Out-Null
         Set-Content "$lane/prospects/$f/contacts.md" "- Email: p$n@example.com"
         Set-Content "$lane/prospects/$f/email.txt" "To: p$n@example.com`nSubject: Hi`n`nBody $n"
-        Add-Company $lane @{ key = "K$n"; name = "EXAMPLE $n"; hook_arm = 'A' }
+        Add-TestCompany $lane @{ key = "K$n"; name = "EXAMPLE $n"; hook_arm = 'A' }
         foreach ($s in 'qualified', 'selected', 'pack-ready') { Set-ProspectStatus $lane "K$n" $s -Actor engine }
         [pscustomobject]@{ key = "K$n"; folder = $f; channel = 'email'; file = 'email.txt' }
     }
@@ -124,7 +124,7 @@ function New-WaQueueLane([string]$Ws, [string]$Name, [switch]$One, [switch]$Thre
     Set-Content "$lane/prospects/w1/outbox/whatsapp.txt" "To: 91234567`n`nHi"
     if (-not $One) { Set-Content "$lane/prospects/w1/outbox/whatsapp-2.txt" "To: 91234567`n`nMore?" }
     if ($Three) { Set-Content "$lane/prospects/w1/outbox/whatsapp-3.txt" "To: 91234567`n`nThird" }
-    Add-Company $lane @{ key = 'W1'; name = 'EXAMPLE W'; hook_arm = 'A' }
+    Add-TestCompany $lane @{ key = 'W1'; name = 'EXAMPLE W'; hook_arm = 'A' }
     foreach ($s in 'qualified', 'selected', 'pack-ready') { Set-ProspectStatus $lane 'W1' $s -Actor engine }
     $item = [pscustomobject]@{ key = 'W1'; folder = 'w1'; channel = 'whatsapp'; file = 'outbox/whatsapp.txt' }
     Approve-TestItems $lane @($item)
@@ -217,7 +217,7 @@ function New-TwoEmailLane([string]$Ws, [string]$Name, [string]$To2 = 'b@example.
         Set-Content "$lane/prospects/t1/outbox/email-2.txt" "To: $To2`nSubject: Hi`n`nTwo"
         $items += [pscustomobject]@{ key = 'T1'; folder = 't1'; channel = 'email'; file = 'outbox/email-2.txt' }
     }
-    Add-Company $lane @{ key = 'T1'; name = 'EXAMPLE T'; hook_arm = 'A' }
+    Add-TestCompany $lane @{ key = 'T1'; name = 'EXAMPLE T'; hook_arm = 'A' }
     foreach ($s in 'qualified', 'selected', 'pack-ready') { Set-ProspectStatus $lane 'T1' $s -Actor engine }
     Approve-TestItems $lane $items
     @{ Lane = $lane; Items = $items }
@@ -289,7 +289,7 @@ function New-TwoWaLane([string]$Ws, [string]$Name, [string]$To2 = '+65 8765 4321
     Set-Content "$lane/prospects/v1/contacts.md" "- Mobile: +65 9123 4567`n- Mobile: +65 8765 4321"
     Set-Content "$o/whatsapp.txt" "To: 91234567`n`nHi"; Set-Content "$o/whatsapp-2.txt" "To: 91234567`n`nMore?"
     Set-Content "$o/whatsapp2.txt" "To: $To2`n`nHello"; Set-Content "$o/whatsapp2-2.txt" "To: $To2`n`nAgain?"
-    Add-Company $lane @{ key = 'V1'; name = 'EXAMPLE V'; hook_arm = 'A' }
+    Add-TestCompany $lane @{ key = 'V1'; name = 'EXAMPLE V'; hook_arm = 'A' }
     foreach ($s in 'qualified', 'selected', 'pack-ready') { Set-ProspectStatus $lane 'V1' $s -Actor engine }
     $items = @('outbox/whatsapp.txt', 'outbox/whatsapp2.txt' | ForEach-Object { [pscustomobject]@{ key = 'V1'; folder = 'v1'; channel = 'whatsapp'; file = $_ } })
     Approve-TestItems $lane $items
@@ -351,7 +351,7 @@ function New-PlanLane([string]$Ws, [string]$Name, [int]$Count, [switch]$Reverse,
     $items = foreach ($n in 1..$Count) {
         $f = "p$n"; New-Item -ItemType Directory -Path "$lane/prospects/$f" -Force | Out-Null
         Set-Content "$lane/prospects/$f/email.txt" "To: p$n@example.com`nSubject: Hi`n`nBody $n"
-        Add-Company $lane @{ key = "K$n"; name = "EXAMPLE $n"; hook_arm = 'A' }
+        Add-TestCompany $lane @{ key = "K$n"; name = "EXAMPLE $n"; hook_arm = 'A' }
         $rank = if ($Reverse) { $Count + 1 - $n } else { $n }
         Set-ProspectStatus $lane "K$n" 'qualified' -Actor engine
         if ($LastUnranked -and $n -eq $Count) { Set-ProspectStatus $lane "K$n" 'selected' -Actor engine } else { Set-ProspectStatus $lane "K$n" 'selected' -Actor engine -Reason "rank $rank" }
@@ -364,7 +364,7 @@ function New-PlanLane([string]$Ws, [string]$Name, [int]$Count, [switch]$Reverse,
 function New-FollowUps([string]$Lane, [int]$Count, [datetime]$FirstSent) {
     # Count prospects F1..Fn whose Email 1 went at $FirstSent; returns their Email 2 items.
     $logs = foreach ($n in 1..$Count) {
-        $f = "f$n"; New-Item -ItemType Directory -Path "$Lane/prospects/$f" -Force | Out-Null
+        $f = "f$n"; New-Item -ItemType Directory -Path "$Lane/prospects/$f" -Force | Out-Null; Add-TestCompany $Lane @{ key = "F$n"; name = "EXAMPLE F$n"; hook_arm = 'A' }
         Set-Content "$Lane/prospects/$f/email.txt" "To: f$n@example.com`nSubject: Hi`n`nOne"
         Set-Content "$Lane/prospects/$f/email-2.txt" "To: g$n@example.com`nSubject: Hi`n`nTwo"
         [pscustomobject]@{ time = $FirstSent.ToString('s'); key = "F$n"; folder = $f; account = ''; recipient = "f$n@example.com"; file = 'email.txt'; hash = ''; result = 'sent'; error = '' }
@@ -439,27 +439,31 @@ $ao = & (Get-Module SendQueue | Select-Object -First 1) { param($x) Get-ArmOrder
 Assert-Equal 'A1,P1,N1,A2,N2,A3,X1' ($ao.Id -join ',') 'arms take turns, an arm with none left is skipped, no arm goes last'
 $wsI = New-TestLane
 $pI = New-PlanLane $wsI 'i' 33
-foreach ($n in 28..30) { Update-Company $pI.Lane "K$n" @{ hook_arm = 'B+' } }
-foreach ($n in 31..33) { Update-Company $pI.Lane "K$n" @{ hook_arm = 'B-' } }
+foreach ($n in 28..30) { Set-TestHookArm $pI.Lane @{ "K$n" = 'B+' } }
+foreach ($n in 31..33) { Set-TestHookArm $pI.Lane @{ "K$n" = 'B-' } }
 Add-ToSendQueue $pI.Lane $pI.Items -Now $planNow | Out-Null
 $qi = @{}; foreach ($row in Read-SendQueue $pI.Lane) { $qi[$row.key] = $row }
 Assert-True (-not (28..33 | Where-Object { (Get-DueDay $qi["K$_"]) -ne $d0 })) 'B+ and B- items ranked last still get places today'
 $order = 'K1', 'K28', 'K31', 'K2', 'K29', 'K32', 'K3', 'K30', 'K33', 'K4'
 Assert-True (-not (0..($order.Count - 2) | Where-Object { [datetime]$qi[$order[$_]].due -gt [datetime]$qi[$order[$_ + 1]].due })) 'the day''s times run A, B+, B-, A, B+, B-, ...'
 
-# A queued send whose company has no valid arm is refused at send time; the other rows still go.
+# A queued row whose company has no valid arm is held before it takes the run's one email, and the plan gives it no room.
 $wsN = New-TestLane
 $pN = New-PlanLane $wsN 'n' 2
-Add-Content (Join-Path $pN.Lane 'lane.md') 'send_schedule: now'
 foreach ($n in 1, 2) { Set-Content "$($pN.Lane)/prospects/p$n/contacts.md" "- Email: p$n@example.com" }
 Add-ToSendQueue $pN.Lane $pN.Items -Now $planNow | Out-Null
-$csvN = Join-Path $pN.Lane 'prospects.csv'; $rowsN = @(Import-Csv $csvN); ($rowsN | Where-Object key -EQ 'K1').hook_arm = ''; $rowsN | Export-Csv $csvN -NoTypeInformation -Encoding utf8
+Set-TestHookArm $pN.Lane @{ K1 = '' }
+& (Get-Module SendQueue | Select-Object -First 1) {
+    param($l) $q = @(Read-SendQueue $l); $q[0].due = '2026-11-02T08:00:00'; $q[1].due = '2026-11-02T08:30:00'; $q[1].note = 'pinned'; Write-SendQueue $l $q
+} $pN.Lane
+Update-SendPlan -WorkspaceDir $wsN -Now $planNow
+Assert-Equal '2026-11-02T08:00:00' (@(Read-SendQueue $pN.Lane) | Where-Object key -EQ 'K1').due 'the plan skips a row with no arm'
 $script:sent = 0
 $outN = Invoke-DueSends $wsN -Now ([datetime]'2026-11-02T09:00:00') -EmailCaller { param($m) $script:sent++ }
-Assert-Equal 1 $script:sent 'the row with an arm still sends'
-Assert-True ([bool](@($outN) -match '^not sent: K1 email: .*no hook arm')) "the refused row is reported with its reason ($(@($outN) -join ' | '))"
-Assert-True ((@(Read-SendQueue $pN.Lane) | Where-Object key -EQ 'K1').note -match 'no hook arm') 'and stays queued with the reason'
-Assert-Equal 0 @(Read-SendLog $pN.Lane email | Where-Object key -EQ 'K1').Count 'nothing is logged as sent for it'
+Assert-Equal 1 $script:sent 'a blank-arm row first in the queue does not block the next email'
+Assert-True ([bool](@($outN) -match '^held: no hook arm: K1 email')) "the held row is reported ($(@($outN) -join ' | '))"
+Assert-True ([bool](@(Read-SendQueue $pN.Lane) | Where-Object key -EQ 'K1')) 'and stays queued'
+Assert-Equal 0 @(Read-SendLog $pN.Lane email | Where-Object key -EQ 'K1').Count 'nothing is logged for it'
 
 # AE3: once 3 B- WhatsApp blocks or reports are on record, a B- WhatsApp is skipped and the B- email still goes.
 function New-HookLane([string]$Ws, [string]$Kind, [int]$Incidents, [string]$Arm = 'B-') {
@@ -471,7 +475,7 @@ function New-HookLane([string]$Ws, [string]$Kind, [int]$Incidents, [string]$Arm 
     Set-Content "$lane/prospects/e8/contacts.md" '- Email: e8@example.com'
     Set-Content "$lane/prospects/e8/email.txt" "To: e8@example.com`nSubject: Hi`n`nBody"
     foreach ($c in @(@('UEN:T00TEST4A', 'w4'), @('UEN:T00TEST8A', 'e8'))) {
-        Add-Company $lane @{ key = $c[0]; uen = $c[0].Substring(4); name = "EXAMPLE $($c[1])"; hook_arm = $Arm }
+        Add-TestCompany $lane @{ key = $c[0]; uen = $c[0].Substring(4); name = "EXAMPLE $($c[1])"; hook_arm = $Arm }
         foreach ($s in 'qualified', 'selected', 'pack-ready') { Set-ProspectStatus $lane $c[0] $s -Actor engine }
     }
     $items = @([pscustomobject]@{ key = 'UEN:T00TEST4A'; folder = 'w4'; channel = 'whatsapp'; file = 'outbox/whatsapp.txt' },

@@ -79,8 +79,8 @@ Assert-Throws { Add-Approval $ap -ItemPath $item -Decision maybe } 'unknown deci
 
 # AE2: the first 50 B- items need the owner to name them; a bare yes covers the 51st.
 $hk = New-TestLane
-Add-Company $hk @{ key = 'UEN:T00TEST4A'; uen = 'T00TEST4A'; name = 'Beta Co'; hook_arm = 'B-' }
-Add-Company $hk @{ key = 'UEN:T00TEST7A'; uen = 'T00TEST7A'; name = 'Alpha Co'; hook_arm = 'A' }
+Add-TestCompany $hk @{ key = 'UEN:T00TEST4A'; uen = 'T00TEST4A'; name = 'Beta Co'; hook_arm = 'B-' }
+Add-TestCompany $hk @{ key = 'UEN:T00TEST7A'; uen = 'T00TEST7A'; name = 'Alpha Co'; hook_arm = 'A' }
 foreach ($k in 'UEN:T00TEST4A', 'UEN:T00TEST7A') { foreach ($st in 'qualified', 'selected') { Set-ProspectStatus $hk $k $st -Actor engine } }
 $bDir = Join-Path $hk "prospects/$(Get-ProspectSlug (Get-Company $hk 'UEN:T00TEST4A'))"
 $aDir = Join-Path $hk "prospects/$(Get-ProspectSlug (Get-Company $hk 'UEN:T00TEST7A'))"
@@ -102,7 +102,7 @@ $kd = New-TestLane
 $labels = [ordered]@{ 'UEN:T00TEST4A' = 'A'; 'UEN:T00TEST5A' = 'B+'; 'UEN:T00TEST6A' = 'B-' }
 $kdirs = @{}
 foreach ($k in $labels.Keys) {
-    Add-Company $kd @{ key = $k; uen = $k.Substring(4); name = "Co $k"; hook_arm = $labels[$k] }
+    Add-TestCompany $kd @{ key = $k; uen = $k.Substring(4); name = "Co $k"; hook_arm = $labels[$k] }
     $kdirs[$k] = Join-Path $kd "prospects/$(Get-ProspectSlug (Get-Company $kd $k))"
     New-Item -ItemType Directory $kdirs[$k] | Out-Null
     Set-Content (Join-Path $kdirs[$k] 'email.md') 'x'
@@ -117,7 +117,7 @@ Assert-True ((Get-GatedFolders $kd).Count -eq 1) 'only the B- folder is gated'
 
 # A multi-message WhatsApp counts once toward the 50.
 $wc = New-TestLane
-Add-Company $wc @{ key = 'UEN:T00TEST4A'; uen = 'T00TEST4A'; name = 'Beta Co'; hook_arm = 'B-' }
+Add-TestCompany $wc @{ key = 'UEN:T00TEST4A'; uen = 'T00TEST4A'; name = 'Beta Co'; hook_arm = 'B-' }
 $wDir = Join-Path $wc "prospects/$(Get-ProspectSlug (Get-Company $wc 'UEN:T00TEST4A'))/outbox"
 New-Item -ItemType Directory $wDir | Out-Null
 foreach ($f in @(1..49 | ForEach-Object { "m$_.md" }) + 'whatsapp.txt', 'whatsapp-2.txt', 'whatsapp-3.txt', 'email-2.txt') { Set-Content (Join-Path $wDir $f) $f }
@@ -132,7 +132,7 @@ Assert-Equal 50 (Get-GatedApproved $wc).Count 'Email 2 is its own item'
 # B- prospects waiting on review do not reduce new picks; A and B+ ones do.
 $np = New-ChainLane 4
 foreach ($k in 'UEN:T00TEST1A', 'UEN:T00TEST2A', 'UEN:T00TEST3A') {
-    Add-Company $np @{ key = $k; uen = $k.Substring(4); name = "Co $k"; hook_arm = @{ 'UEN:T00TEST1A' = 'B-'; 'UEN:T00TEST2A' = 'A'; 'UEN:T00TEST3A' = 'B+' }[$k] }
+    Add-TestCompany $np @{ key = $k; uen = $k.Substring(4); name = "Co $k"; hook_arm = @{ 'UEN:T00TEST1A' = 'B-'; 'UEN:T00TEST2A' = 'A'; 'UEN:T00TEST3A' = 'B+' }[$k] }
     foreach ($st in 'qualified', 'selected', 'contacts-found', 'pack-ready') { Set-ProspectStatus $np $k $st -Actor agent }
     New-Item -ItemType Directory -Force (Join-Path $np "prospects/$(Get-ProspectSlug (Get-Company $np $k))") | Out-Null
 }
