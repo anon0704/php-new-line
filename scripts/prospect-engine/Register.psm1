@@ -157,7 +157,17 @@ function Set-HookArm {
     # A company keeps a valid arm. Otherwise B- when a negative public source was found (refused once the company has an approval
     # or is past pack-ready), else the turn-taking arm with fewest companies in the register (ties go to the earlier arm). Returns the arm.
     param([Parameter(Mandatory)][string]$LaneDir, [Parameter(Mandatory)][string]$Key, [switch]$NegativeSourceFound)
-    Invoke-InBatch $LaneDir {
+    $own = -not (Test-InBatch $LaneDir)
+    for ($try = 1; $own; $try++) {   # parallel collateral-prep runs: wait up to ~5 s for the lane lock
+        try { Start-RegisterBatch $LaneDir; break } catch { if ($try -ge 50 -or $_.Exception.Message -notmatch 'is in use') { throw }; Start-Sleep -Milliseconds 100 }
+    }
+    try { $arm = Set-HookArmInBatch $LaneDir $Key $NegativeSourceFound } catch { if ($own) { Stop-RegisterBatch }; throw }
+    if ($own) { Complete-RegisterBatch }
+    $arm
+}
+
+function Set-HookArmInBatch([string]$LaneDir, [string]$Key, [bool]$NegativeSourceFound) {
+    & {
         $row = Get-Company $LaneDir $Key
         if (-not $row) { throw "No company with key '$Key'." }
         if (Test-HookArm $row.hook_arm) { return $row.hook_arm }

@@ -79,6 +79,18 @@ Set-TestHookArm $mg @{ 'UEN:T00D4' = 'B-' }
 Merge-Company $mg 'UEN:T00K4' 'UEN:T00D4'
 Assert-Equal 'sent|B-' "$((Get-Company $mg 'UEN:T00K4').status)|$((Get-Company $mg 'UEN:T00K4').hook_arm)" 'a sent B- company merged into an earlier-stage row keeps B-'
 
+# Parallel collateral-prep runs: a lane lock held briefly by another run is waited for, and two racing assignments both land.
+$p = New-TestLane
+foreach ($k in 'P1', 'P2', 'P3') { Add-Company $p @{ key = "UEN:T00$k"; uen = "T00$k"; name = "Co $k" } }
+$mod = Join-Path $PSScriptRoot '..\scripts\prospect-engine\Register.psm1'
+$holder = Start-Job { param($m, $l) Import-Module $m; Start-RegisterBatch $l; 'held'; Start-Sleep -Milliseconds 1500; Complete-RegisterBatch } -ArgumentList $mod, $p
+while (-not @(Receive-Job $holder -Keep).Count) { Start-Sleep -Milliseconds 50 }
+Assert-Equal 'A' (& $script -LaneDir $p -Key 'UEN:T00P1') 'a lock held briefly by another run is waited for'
+$holder | Wait-Job | Remove-Job
+$race = foreach ($k in 'P2', 'P3') { Start-Job { param($s, $l, $k) & $s -LaneDir $l -Key "UEN:T00$k" } -ArgumentList (Resolve-Path $script).Path, $p, $k }
+$out = @($race | Wait-Job | Receive-Job -ErrorAction SilentlyContinue); $race | Remove-Job
+Assert-Equal 3 (Get-HookArms $p).Count "two racing assignments both land ($($out -join ','))"
+
 Add-HookIncident $lane 'UEN:T00TEST1' whatsapp blocked
 Add-HookIncident $lane 'UEN:T00TEST1' email reported
 $inc = @(Get-HookIncident $lane)
