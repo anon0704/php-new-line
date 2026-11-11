@@ -117,7 +117,7 @@ function Get-ArmBFolders([string]$LaneDir) {
             if ($r.hook_arm -ne 'B') { continue }
             $slug = Get-ProspectSlug $r
             $case = Join-Path $LaneDir "prospects/$slug/selling-case.md"
-            $fact = if (Test-Path -LiteralPath $case) { Select-String -LiteralPath $case -Pattern '^\s*Hook fact:\s*.+?\s+Source:\s*\S+(?:\s+Kind:\s*(positive|negative))?' | Select-Object -First 1 }
+            $fact = if (Test-Path -LiteralPath $case) { Select-String -LiteralPath $case -Pattern '^\s*Hook fact:\s*.+?\s+Source:\s*\S+(?:\s+Kind:\s*(positive|negative))?\s*$' | Select-Object -First 1 }
             if (-not $fact -or $fact.Matches[0].Groups[1].Value -ne 'positive') { $b[$slug] = $true }
         }
     }
