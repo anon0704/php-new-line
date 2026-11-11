@@ -8,7 +8,7 @@ function New-TestSendLane([string]$Ws, [string]$Name, [switch]$NoOwner) {
     New-Item -ItemType Directory -Path "$lane/prospects/example-t00test1a" -Force | Out-Null
     Set-Content "$lane/lane.md" -Value $(if ($NoOwner) { '# Lane' } else { "# Lane`nreply_owner: Test Owner" })
     Set-Content "$lane/prospects/example-t00test1a/contacts.md" -Value "- Mobile: 91234567`n- Email: boss@example.com"
-    Add-Company $lane @{ key = 'UEN:T00TEST1A'; uen = 'T00TEST1A'; name = 'EXAMPLE PTE. LTD.' }
+    Add-TestCompany $lane @{ key = 'UEN:T00TEST1A'; uen = 'T00TEST1A'; name = 'EXAMPLE PTE. LTD.'; hook_arm = 'A' }
     foreach ($s in 'qualified', 'selected', 'pack-ready') { Set-ProspectStatus $lane 'UEN:T00TEST1A' $s -Actor engine }
     $lane
 }

@@ -34,8 +34,8 @@ function Get-ChainBatch {
     $missing = @($part | Where-Object { -not $_.folder } | ForEach-Object key)
     if ($missing) { throw "No prospect folder for: $($missing -join ', '). Create the folder(s) before running the chain." }
     $target = (Read-LaneSettings (Join-Path $LaneDir 'lane.md')).daily_target
-    # A gated (negative) arm-B prospect at pack-ready waits on the owner's hook review, so it does not take a new pick's place.
-    $gated = Get-ArmBFolders $LaneDir
+    # A B- prospect at pack-ready waits on the owner's hook review, so it does not take a new pick's place.
+    $gated = Get-GatedFolders $LaneDir
     $working = @($part | Where-Object { -not ($_.status -eq 'pack-ready' -and $gated[(Split-Path $_.folder -Leaf)]) }).Count
     [pscustomobject]@{ Prospects = $part; NewPicksNeeded = if ($Keys) { 0 } else { [Math]::Max(0, $target - $working) } }
 }
@@ -108,25 +108,16 @@ function Get-ApprovalPrint([string]$ItemPath) {
 
 $script:HookFirstN = 50
 
-function Get-ArmBFolders([string]$LaneDir) {
-    # Prospect folders of the lane's gated arm-B companies: those whose selling-case Hook fact line is not Kind positive
-    # (negative or missing Kind gates). None when the hook test is off. Positive hooks are treated like arm A.
+function Get-GatedFolders([string]$LaneDir) {
+    # Prospect folders of the lane's B- companies, the only arm whose items the owner must name.
     $b = @{}
-    if (Test-HookTest $LaneDir) {
-        foreach ($r in Read-Register $LaneDir) {
-            if ($r.hook_arm -ne 'B') { continue }
-            $slug = Get-ProspectSlug $r
-            $case = Join-Path $LaneDir "prospects/$slug/selling-case.md"
-            $fact = if (Test-Path -LiteralPath $case) { Select-String -LiteralPath $case -Pattern '^\s*Hook fact:\s*.+?\s+Source:\s*\S+(?:\s+Kind:\s*(positive|negative))?\s*$' | Select-Object -First 1 }
-            if (-not $fact -or $fact.Matches[0].Groups[1].Value -ne 'positive') { $b[$slug] = $true }
-        }
-    }
+    foreach ($r in Read-Register $LaneDir) { if ($r.hook_arm -ceq 'B-') { $b[(Get-ProspectSlug $r)] = $true } }
     $b
 }
 
-function Get-ArmBApproved([string]$LaneDir) {
-    # Arm-B items (portal answers apart) with an approved row, against HookFirstN. A WhatsApp's further messages count with its first.
-    $b = Get-ArmBFolders $LaneDir
+function Get-GatedApproved([string]$LaneDir) {
+    # B- items (portal answers apart) with an approved row, against HookFirstN. A WhatsApp's further messages count with its first.
+    $b = Get-GatedFolders $LaneDir
     $path = Join-Path $LaneDir 'approvals.csv'
     $n = if (Test-Path -LiteralPath $path) {
         @(Import-Csv -LiteralPath $path | Where-Object { $_.decision -eq 'approved' -and $_.item -notlike '*/portal-answers.md' -and $b[($_.item -split '/')[1]] } |
@@ -147,8 +138,8 @@ function Assert-ChainRun([string]$LaneDir) {
 }
 
 function Add-Approval {
-    # -Named says the owner named this item. A bare yes never sets it, so it cannot approve an arm-B item
-    # until HookFirstN arm-B items (portal answers apart) already have an approved row.
+    # -Named says the owner named this item. Without it a B- item is refused until HookFirstN B- items
+    # (portal answers apart) already have an approved row; A and B+ items need no name.
     param(
         [Parameter(Mandatory)][string]$LaneDir, [Parameter(Mandatory)][string]$ItemPath,
         [Parameter(Mandatory)][ValidateSet('approved', 'rejected')][string]$Decision, [string]$Note = '', [switch]$Named
@@ -156,9 +147,9 @@ function Add-Approval {
     if ($Decision -eq 'approved') { Assert-ChainRun $LaneDir }
     $ref = Get-ApprovalRef $LaneDir $ItemPath
     if ($Decision -eq 'approved' -and -not $Named) {
-        if ((Get-ArmBFolders $LaneDir)[($ref.item -split '/')[1]]) {
-            $done = (Get-ArmBApproved $LaneDir).Count
-            if ($done -lt $script:HookFirstN) { throw "Arm-B item '$($ref.item)' needs the owner to name it until $script:HookFirstN arm-B items are approved ($done so far)." }
+        if ((Get-GatedFolders $LaneDir)[($ref.item -split '/')[1]]) {
+            $done = (Get-GatedApproved $LaneDir).Count
+            if ($done -lt $script:HookFirstN) { throw "B- item '$($ref.item)' needs the owner to name it until $script:HookFirstN B- items are approved ($done so far)." }
         }
     }
     Invoke-WithLaneLock $LaneDir {
@@ -210,4 +201,4 @@ function Add-HookReviewAnswer {
     [pscustomobject]$out
 }
 
-Export-ModuleMember -Function Start-ChainRun, Get-ChainBatch, Get-RotationRow, Add-ChainTelemetry, Add-Approval, Add-HookReviewAnswer,Get-ApprovalRef, Get-ApprovalPrint, Get-ArmBApproved, Get-ArmBFolders
+Export-ModuleMember -Function Start-ChainRun, Get-ChainBatch, Get-RotationRow, Add-ChainTelemetry, Add-Approval, Add-HookReviewAnswer,Get-ApprovalRef, Get-ApprovalPrint, Get-GatedApproved, Get-GatedFolders

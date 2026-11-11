@@ -25,7 +25,6 @@ $settings = Read-LaneSettings (Join-Path $LaneDir 'lane.md')
 if ($Confirm) {
     foreach ($k in $Skip) { Set-ProspectStatus $LaneDir $k 'qualified' -Actor runner -Reason 'skipped' }
     $made = @(); $existing = @()
-    Set-HookArms $LaneDir @(Read-Register $LaneDir | Where-Object status -EQ 'selected' | ForEach-Object key)
     foreach ($r in Read-Register $LaneDir | Where-Object status -EQ 'selected') {
         $slug = Get-ProspectSlug $r
         $dir = Join-Path $LaneDir "prospects/$slug"

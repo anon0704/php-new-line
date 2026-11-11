@@ -5,14 +5,13 @@ Import-Module (Join-Path $PSScriptRoot '..\scripts\chain\Chain.psm1') -Force -Di
 $write = Join-Path $PSScriptRoot '..\scripts\outreach-send\Write-HookReview.ps1'
 
 function New-ReviewLane {
-    # Two arm-B companies (email + 2-message WhatsApp; email + LinkedIn) and one arm-A company, all at pack-ready.
+    # Two B- companies (email + 2-message WhatsApp; email + LinkedIn), one A and one B+ company, all at pack-ready.
     $ws = New-TestLane
     $lane = Join-Path $ws 'lanes/bt'
     New-Item -ItemType Directory $lane | Out-Null
-    Set-Content (Join-Path $lane 'lane.md') 'hook_test: on'
     $d = @{}
-    foreach ($c in @(@('UEN:T00TEST1A', 'Alpha Build', 'B'), @('UEN:T00TEST2A', 'Beta Works', 'B'), @('UEN:T00TEST3A', 'Gamma Co', 'A'))) {
-        Add-Company $lane @{ key = $c[0]; uen = $c[0].Substring(4); name = $c[1]; hook_arm = $c[2] }
+    foreach ($c in @(@('UEN:T00TEST1A', 'Alpha Build', 'B-'), @('UEN:T00TEST2A', 'Beta Works', 'B-'), @('UEN:T00TEST3A', 'Gamma Co', 'A'), @('UEN:T00TEST4A', 'Delta Co', 'B+'))) {
+        Add-TestCompany $lane @{ key = $c[0]; uen = $c[0].Substring(4); name = $c[1]; hook_arm = $c[2] }
         foreach ($s in 'qualified', 'selected', 'contacts-found', 'pack-ready') { Set-ProspectStatus $lane $c[0] $s -Actor agent }
         $d[$c[1]] = Join-Path $lane "prospects/$(Get-ProspectSlug (Get-Company $lane $c[0]))"
         New-Item -ItemType Directory (Join-Path $d[$c[1]] 'outbox') -Force | Out-Null
@@ -21,25 +20,27 @@ function New-ReviewLane {
     Set-Content (Join-Path $a 'email.txt') "To: a@example.com`nSubject: Your tender`n`nAlpha hook line`nMore text"
     Set-Content (Join-Path $a 'whatsapp.txt') "To: 90000001`n`nAlpha WhatsApp hook`nmore"
     Set-Content (Join-Path $a 'whatsapp-2.txt') "To: 90000001`n`nSecond message"
-    Set-Content (Join-Path $d['Alpha Build'] 'selling-case.md') "# Case`n`n## Hook (arm B)`n`nHook fact: Alpha won a 2026 tender. Source: https://example.com/alpha"
+    Set-Content (Join-Path $d['Alpha Build'] 'selling-case.md') "# Case`n`n## Hook (B-)`n`nHook fact: Alpha won a 2026 tender. Source: https://example.com/alpha"
     Set-Content (Join-Path $b 'email.txt') "To: b@example.com`nSubject: Hi`n`nBeta hook line"
     Set-Content (Join-Path $b 'linkedin-note-1.txt') "To: https://www.linkedin.com/in/example-beta`n`nBeta note hook"
     Set-Content (Join-Path $d['Gamma Co'] 'outbox/email.txt') "To: g@example.com`nSubject: Hi`n`nGamma text"
+    Set-Content (Join-Path $d['Delta Co'] 'outbox/email.txt') "To: d@example.com`nSubject: Hi`n`nDelta text"
+    Set-Content (Join-Path $d['Delta Co'] 'outbox/whatsapp.txt') "To: 90000004`n`nDelta WhatsApp"
     Start-ChainRun $lane test
-    [pscustomobject]@{ Ws = $ws; Lane = $lane; A = $a; B = $b; Map = (Join-Path $lane 'hook-review.csv'); Md = (Join-Path $ws 'working/hook-review-bt.md') }
+    [pscustomobject]@{ Ws = $ws; Lane = $lane; A = $a; B = $b; D = (Join-Path $d['Delta Co'] 'outbox'); G = (Join-Path $d['Gamma Co'] 'outbox'); Map = (Join-Path $lane 'hook-review.csv'); Md = (Join-Path $ws 'working/hook-review-bt.md') }
 }
 
-# Four items B1-B4; arm A absent; the WhatsApp's two messages share one number.
+# Four items B1-B4; A and B+ absent; the WhatsApp's two messages share one number.
 $t = New-ReviewLane
 $r = & $write -LaneDir $t.Lane
 Assert-Equal $t.Md $r.Path 'review file in the workspace working folder'
-Assert-Equal 4 $r.Listed 'four arm-B items listed'
+Assert-Equal 4 $r.Listed 'four B- items listed'
 Assert-Equal 'number,item,version,content,listed' ((Get-Content $t.Map -TotalCount 1) -replace '"', '') 'map columns'
 $map = @(Import-Csv $t.Map)
 Assert-Equal 5 $map.Count 'one map row per file'
 Assert-Equal 2 @($map | Where-Object number -EQ '2').Count 'the WhatsApp messages share B2'
 Assert-Equal '1,2,3,4' (($map.number | Select-Object -Unique) -join ',') 'numbered B1 to B4'
-Assert-True (-not ($map.item -match 'gamma')) 'arm-A items are not listed'
+Assert-True (-not ($map.item -match 'gamma|delta')) 'A and B+ items are not listed'
 $text = Get-Content $t.Md -Raw
 Assert-True ($text -match '\*\*Alpha hook line\*\*') 'hook line in bold'
 Assert-True ($text -match 'Alpha won a 2026 tender' -and $text -match 'https://example.com/alpha') 'hook fact with its source'
@@ -72,7 +73,7 @@ $r = & $write -LaneDir $t.Lane
 Assert-Equal 3 $r.Listed 'the redrafted item is listed once changed'
 Assert-True (-not (@(Import-Csv $t.Map).item -match 'beta.*email')) 'the plainly rejected item stays off'
 
-# AE4: at 3 arm-B WhatsApp incidents the WhatsApp is not listed, the email is.
+# AE4: at 3 B- WhatsApp incidents the WhatsApp is not listed, the email is.
 $t = New-ReviewLane
 foreach ($n in 1..3) { Add-HookIncident $t.Lane 'UEN:T00TEST1A' whatsapp blocked }
 $r = & $write -LaneDir $t.Lane
@@ -154,36 +155,24 @@ Remove-Item (Join-Path $t.Lane 'chain-run.active')
 Assert-Throws { Add-HookReviewAnswer -LaneDir $t.Lane -Reply 'B yes all' } 'no chain-run marker throws'
 Assert-True (-not (Test-Path (Join-Path $t.Lane 'approvals.csv'))) 'nothing written'
 
-# AE5: after the build a bare approval of an arm-B item is still refused below 50.
+# AE5: after the build a bare approval of a B- item is still refused below 50; A and B+ items take a bare yes.
 Start-ChainRun $t.Lane test
-Assert-Throws { Add-Approval $t.Lane -ItemPath (Join-Path $t.A 'email.txt') -Decision approved } 'a bare yes cannot approve an arm-B item'
+Assert-Throws { Add-Approval $t.Lane -ItemPath (Join-Path $t.A 'email.txt') -Decision approved } 'a bare yes cannot approve a B- item'
+Add-Approval $t.Lane -ItemPath (Join-Path $t.G 'email.txt') -Decision approved
+Add-Approval $t.Lane -ItemPath (Join-Path $t.D 'email.txt') -Decision approved
+Assert-Equal 2 @(Import-Csv (Join-Path $t.Lane 'approvals.csv')).Count 'A and B+ items are approved without naming'
 
-# Kind: a positive arm-B item is not listed and a bare yes approves it; negative and unknown Kind are listed.
+# WhatsApp incidents on A or B+ companies never pause; only B- incidents count.
 $t = New-ReviewLane
-$case = Join-Path (Split-Path $t.A -Parent) 'selling-case.md'
-Set-Content $case "## Hook (arm B)`nHook fact: Alpha won a 2026 tender. Source: https://example.com/alpha Kind: positive"
+foreach ($n in 1..3) { Add-HookIncident $t.Lane 'UEN:T00TEST4A' whatsapp blocked; Add-HookIncident $t.Lane 'UEN:T00TEST3A' whatsapp reported }
 $r = & $write -LaneDir $t.Lane
-Assert-Equal 2 $r.Listed 'a positive-kind arm-B item is not listed'
-Assert-True (-not (@(Import-Csv $t.Map).item -match 'alpha')) 'and has no map row'
-Add-Approval $t.Lane -ItemPath (Join-Path $t.A 'email.txt') -Decision approved
-Assert-Equal 1 @(Import-Csv (Join-Path $t.Lane 'approvals.csv')).Count 'a bare yes approves it without naming'
-foreach ($kind in 'Kind: negative', 'Kind: maybe') {
-    Set-Content $case "## Hook (arm B)`nHook fact: Alpha won a 2026 tender. Source: https://example.com/alpha $kind"
-    Assert-Equal 3 (& $write -LaneDir $t.Lane).Listed "'$kind' stays gated and listed"
-}
-Assert-True ((Get-Content $t.Md -Raw) -match 'https://example.com/alpha') 'the source is read when a Kind follows it'
+Assert-True (-not $r.Paused -and $r.Incidents -eq 0) 'A and B+ incidents do not count toward the pause'
+Assert-Equal 4 $r.Listed 'the B- WhatsApp is still listed'
 
-# The WhatsApp incident pause still applies to a positive-kind arm-B company.
+# A lane with no B- company writes only the empty map.
 $t = New-ReviewLane
-Set-Content (Join-Path (Split-Path $t.A -Parent) 'selling-case.md') "## Hook (arm B)`nHook fact: Alpha won a 2026 tender. Source: https://example.com/alpha Kind: positive"
-foreach ($n in 1..3) { Add-HookIncident $t.Lane 'UEN:T00TEST1A' whatsapp blocked }
+foreach ($k in 'UEN:T00TEST1A', 'UEN:T00TEST2A') { Set-ProspectStatus $t.Lane $k 'approved' -Actor agent }
 $r = & $write -LaneDir $t.Lane
-Assert-True ($r.Paused -and $r.Incidents -eq 3) 'positive-kind incidents still count toward the pause'
-
-# Test off: only the empty map is written.
-$t = New-ReviewLane
-Set-Content (Join-Path $t.Lane 'lane.md') 'daily_target: 3'
-$r = & $write -LaneDir $t.Lane
-Assert-True ($r.Listed -eq 0 -and -not (Test-Path $t.Md) -and @(Import-Csv $t.Map).Count -eq 0) 'test off writes only the empty map'
+Assert-True ($r.Listed -eq 0 -and @(Import-Csv $t.Map).Count -eq 0) 'no B- prospect at pack-ready lists nothing'
 
 Complete-Test

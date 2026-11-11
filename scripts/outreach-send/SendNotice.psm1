@@ -35,15 +35,6 @@ function Get-FailReason([string]$Result, [string]$Message) {
     else { ($Message -replace '\s+', ' ').Trim() -replace '^(.{60}).+$', '$1' }
 }
 
-function Get-ArmSuffix([string]$LaneDir, [string]$Key) {
-    # The hook-test arm, read only from the lane register when the lane's test is on; no caller supplies it. Any failure adds nothing.
-    try {
-        if (-not (Test-HookTest $LaneDir)) { return '' }
-        $arm = (Get-HookArms $LaneDir)[$Key]
-        if ($arm -in 'A', 'B') { " · arm $arm" } else { '' }
-    } catch { '' }
-}
-
 function Send-SendNotice {
     param(
         [Parameter(Mandatory)][string]$LaneDir, [Parameter(Mandatory)][string]$Channel, [Parameter(Mandatory)][string]$Key,
@@ -57,8 +48,9 @@ function Send-SendNotice {
     $label = switch ($Result) { 'sent' { 'Sent' } 'failed' { 'Failed' } default { 'Unknown' } }
     $line = "${label}: $(Split-Path $LaneDir -Leaf) · $prospect · $Channel $(Get-PackNumber $Last.file) to $($Last.recipient) · $((Get-SgNow).ToString('HH:mm'))"
     if ($Channel -in 'email', 'whatsapp') { $line += " · $(Get-SentToday $ws) of $(Get-DailyCap -WorkspaceDir $ws) today" }
-    $line += Get-ArmSuffix $LaneDir $Key
     if ($Result -ne 'sent' -and ($why = Get-FailReason $Result $Message)) { $line += " · $why" }
+    # The hook arm, last, read only from the register; no caller supplies it.
+    $line += " · arm $(if ($company -and (Test-HookArm $company.hook_arm)) { $company.hook_arm } else { 'none' })"
     & $Caller '/api/sendText' @{ chatId = (Get-NoticeChat $LaneDir); text = $line } | Out-Null
 }
 

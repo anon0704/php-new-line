@@ -7,14 +7,15 @@ Import-Module (Join-Path $PSScriptRoot '..\scripts\prospect-engine\Register.psm1
 $env:OWNER_MOBILE = '91234567'
 $key = 'UEN:T00TEST1A'; $folder = 'example-t00test1a'
 
-function New-NoticeLane([string]$Ws, [string]$Name, [string]$Notify) {
+function New-NoticeLane([string]$Ws, [string]$Name, [string]$Notify, [string]$Arm = 'A') {
     $lane = Join-Path $Ws "lanes/$Name"
     New-Item -ItemType Directory -Path "$lane/prospects/$folder" -Force | Out-Null
     $md = "# Lane`nreply_owner: Test Owner"
     if ($Notify) { $md += "`nnotify: $Notify" }
     Set-Content "$lane/lane.md" -Value $md
     Set-Content "$lane/prospects/$folder/contacts.md" -Value "- Mobile: 91234567`n- Email: boss@example.com"
-    Add-Company $lane @{ key = $key; uen = 'T00TEST1A'; name = 'EXAMPLE PTE. LTD.' }
+    $co = @{ key = $key; uen = 'T00TEST1A'; name = 'EXAMPLE PTE. LTD.' }; if ($Arm) { $co.hook_arm = $Arm }
+    Add-TestCompany $lane $co
     foreach ($s in 'qualified', 'selected', 'pack-ready') { Set-ProspectStatus $lane $key $s -Actor engine }
     $lane
 }
@@ -31,7 +32,7 @@ Assert-Equal 'sent' (Invoke-Send $lane email $key $folder 'boss@example.com' $ou
 Assert-Equal 1 $script:notices.Count 'one notice'
 Assert-Equal '/api/sendText' $script:notices[0][0] 'sent as text'
 Assert-Equal '6591234567@c.us' $script:notices[0][1].chatId 'goes to OWNER_MOBILE'
-Assert-True ($script:notices[0][1].text -match '^Sent: lane-a · EXAMPLE PTE\. LTD\. · email 1 to boss@example\.com · \d\d:\d\d · 1 of 27 today$') "the line has the agreed form ($($script:notices[0][1].text))"
+Assert-True ($script:notices[0][1].text -match '^Sent: lane-a · EXAMPLE PTE\. LTD\. · email 1 to boss@example\.com · \d\d:\d\d · 1 of 27 today · arm A$') "the line has the agreed form ($($script:notices[0][1].text))"
 Assert-Equal 2 @(Read-SendLog $lane email).Count 'no extra send-log row'
 Assert-Equal 1 (Get-SentToday $ws) 'the cap count is unchanged by the notice'
 $gl = New-NoticeLane (New-TestLane) 'lane-g' 'both'
@@ -61,11 +62,11 @@ $script:notices = @()
 $pws = New-TestLane; $pl = New-NoticeLane $pws 'lane-p' 'per-send'
 Start-Send $pl portal $key $folder 'boss@example.com'
 Complete-Send $pl portal $key 'sent'
-Assert-True ($script:notices[0][1].text -match '^Sent: lane-p · .* · portal 1 to boss@example\.com · \d\d:\d\d$') "a portal line has no cap part ($($script:notices[0][1].text))"
+Assert-True ($script:notices[0][1].text -match '^Sent: lane-p · .* · portal 1 to boss@example\.com · \d\d:\d\d · arm A$') "a portal line has no cap part ($($script:notices[0][1].text))"
 $script:notices = @()
 Start-Send $pl linkedin $key $folder 'boss@example.com'
 Complete-Send $pl linkedin $key 'sent'
-Assert-True ($script:notices[0][1].text -match 'linkedin 1 to .* · \d\d:\d\d$') 'a LinkedIn line has no cap part'
+Assert-True ($script:notices[0][1].text -match 'linkedin 1 to .* · \d\d:\d\d · arm A$') 'a LinkedIn line has no cap part'
 $script:notices = @()
 $fpl = New-NoticeLane (New-TestLane) 'lane-p2' 'per-send'
 Start-Send $fpl portal $key $folder 'boss@example.com'
@@ -98,7 +99,7 @@ Invoke-Send $wl whatsapp $key $folder '91234567' $msgs[1] -Sender { } | Out-Null
 Assert-Equal 0 $script:notices.Count 'messages 1 and 2 give nothing'
 Invoke-Send $wl whatsapp $key $folder '91234567' $msgs[2] -Sender { } | Out-Null
 Assert-Equal 1 $script:notices.Count 'message 3 gives one notice'
-Assert-True ($script:notices[0][1].text -match 'whatsapp 1 to 91234567 · \d\d:\d\d · 3 of 27 today$') 'contact 1 messages are pack item 1'
+Assert-True ($script:notices[0][1].text -match 'whatsapp 1 to 91234567 · \d\d:\d\d · 3 of 27 today · arm A$') 'contact 1 messages are pack item 1'
 $script:notices = @()
 $fw = New-TestLane; $fl = New-NoticeLane $fw 'lane-f' 'both'
 $fd = Join-Path $fl "prospects/$folder"
@@ -113,22 +114,25 @@ $script:notices = @()
 $rw2 = New-NoticeLane (New-TestLane) 'lane-r' 'both'
 $rf = Join-Path $rw2 "prospects/$folder/email.txt"; Set-Content $rf "To: boss@example.com`nSubject: Hello`nBody"
 Invoke-Send $rw2 email $key $folder 'boss@example.com' $rf -Sender { throw '(500) no LID found for 6591234567@s.whatsapp.net' } | Out-Null
-Assert-True ($script:notices[0][1].text -match ' · not on WhatsApp$') 'no LID gives "not on WhatsApp"'
+Assert-True ($script:notices[0][1].text -match ' · not on WhatsApp · arm A$') 'no LID gives "not on WhatsApp"'
 $script:notices = @()
 Invoke-Send $rw2 email $key $folder 'boss@example.com' $rf -Sender { throw 'Connection dropped' } | Out-Null
-Assert-True ($script:notices[0][1].text -match ' · gateway connection dropped$') 'a dropped connection is named'
+Assert-True ($script:notices[0][1].text -match ' · gateway connection dropped · arm A$') 'a dropped connection is named'
 $script:notices = @()
 Invoke-Send $rw2 email $key $folder 'boss@example.com' $rf -Sender { throw ('x' * 100) } | Out-Null
-Assert-True ($script:notices[0][1].text -match ' · x{60}$') 'other error text is cut to 60 characters'
+Assert-True ($script:notices[0][1].text -match ' · x{60} · arm A$') 'other error text is cut to 60 characters'
 $script:notices = @()
 Invoke-Send $rw2 email $key $folder 'boss@example.com' $rf -Sender { throw [TimeoutException]::new('slow') } | Out-Null
-Assert-True ($script:notices[0][1].text -match ' · timed out, may have gone$') 'an unknown send says it may have gone'
+Assert-True ($script:notices[0][1].text -match ' · timed out, may have gone · arm A$') 'an unknown send says it may have gone'
 $script:notices = @()
 $tw2 = New-NoticeLane (New-TestLane) 'lane-s' 'both'
 $sf = Join-Path $tw2 "prospects/$folder/whatsapp.txt"; Set-Content $sf "To: 91234567`n`nHi"
+$sendLog = Get-Module SendLog | Select-Object -First 1   # pin the clock to 10:00 so a retry is still due today
+& $sendLog { Set-Item function:script:Get-SgNow { [datetime]::Today.AddHours(10) } }
 Invoke-Send $tw2 whatsapp $key $folder '91234567' $sf -Sender { throw 'Connection dropped' } | Out-Null
 Assert-Equal 0 $script:notices.Count 'a WhatsApp failure that will be retried sends no notice'
 Invoke-Send $tw2 whatsapp $key $folder '91234567' $sf -Sender { } | Out-Null
+& $sendLog { Set-Item function:script:Get-SgNow { [TimeZoneInfo]::ConvertTimeBySystemTimeZoneId([datetime]::UtcNow, 'Singapore Standard Time') } }
 Assert-True ($script:notices[0][1].text -match '^Sent: ') 'the retry that works sends the Sent line'
 Assert-True ($script:notices[0][1].text -notmatch 'Connection') 'the Sent line has no reason'
 
@@ -148,38 +152,47 @@ Assert-Equal 'sent' (Invoke-Send $ul email $key $folder 'boss@example.com' $uf -
 $env:OWNER_MOBILE = '91234567'
 
 
-# The hook-test arm: written by the script from the lane register only, shown only when the lane's test is on
-function Send-ArmNotice([string]$Lane, [string]$Ws, [string]$Arm, [bool]$TestOn, [scriptblock]$Break) {
-    $l = New-NoticeLane $Ws $Lane 'per-send'
-    if ($TestOn) { Add-Content (Join-Path $l 'lane.md') "`nhook_test: on" }
-    if ($Arm) { Update-Company $l $key @{ hook_arm = $Arm } }
-    if ($Break) { & $Break $l }
+# The hook arm: last on every notice, read by the script from the lane register only, with no lane switch.
+function Send-ArmNotice([string]$Lane, [string]$Arm) {
+    $l = New-NoticeLane (New-TestLane) $Lane 'per-send' $Arm
     $f = Join-Path $l "prospects/$folder/email.txt"; Set-Content $f "To: boss@example.com`nSubject: Hello`nBody"
     $script:notices = @()
     Invoke-Send $l email $key $folder 'boss@example.com' $f -Sender { } | Out-Null
     [pscustomobject]@{ Lane = $l; Text = $script:notices[0][1].text }
 }
 Import-Module (Join-Path $PSScriptRoot '..\scripts\outreach-send\SendNotice.psm1') -Force
-$aw = New-TestLane
-$r = Send-ArmNotice 'lane-aa' $aw 'A' $true
-Assert-True ($r.Text -match '^Sent: lane-aa · .* · email 1 to boss@example\.com · \d\d:\d\d · 1 of \d+ today · arm A$') "arm A is appended ($($r.Text))"
-$r = Send-ArmNotice 'lane-ab' (New-TestLane) 'B' $true
-Assert-True ($r.Text -match ' of \d+ today · arm B$') 'arm B is appended'
-$r = Send-ArmNotice 'lane-an' (New-TestLane) '' $true
-Assert-True ($r.Text -match ' of \d+ today$') 'a prospect with no arm adds nothing'
-$r = Send-ArmNotice 'lane-ao' (New-TestLane) 'B' $false
-Assert-True ($r.Text -match ' of \d+ today$') 'a lane with the test off shows no arm'
-$r = Send-ArmNotice 'lane-au' (New-TestLane) 'B' $true
+foreach ($arm in 'A', 'B+', 'B-') {
+    $r = Send-ArmNotice "lane-a$($arm.Length)$([int][char]$arm[-1])" $arm
+    Assert-True ($r.Text -match "^Sent: .* · email 1 to boss@example\.com · \d\d:\d\d · 1 of \d+ today · arm $([regex]::Escape($arm))$") "arm $arm ends the line ($($r.Text))"
+}
+Set-TestHookArm $r.Lane @{ $key = 'A' }
+$script:notices = @()
+Send-SendNotice -LaneDir $r.Lane -Channel email -Key $key -Result sent -Last @{ file = 'email.txt'; recipient = 'boss@example.com' } -Caller $capture
+Assert-True ($script:notices[0][1].text -match 'arm A$' -and $script:notices[0][1].text -notmatch 'arm B') 'change the register arm and the line changes'
 $reg = (Get-LaneFiles $r.Lane).Register
 [IO.File]::Delete($reg); [IO.Directory]::CreateDirectory($reg) | Out-Null
 $script:notices = @()
 Send-SendNotice -LaneDir $r.Lane -Channel email -Key $key -Result sent -Last @{ file = 'email.txt'; recipient = 'boss@example.com' } -Caller $capture
 Assert-Equal 1 $script:notices.Count 'an unreadable register still sends the notice'
-Assert-True ($script:notices[0][1].text -match '^Sent: .* of \d+ today$') "and it has no arm ($($script:notices[0][1].text))"
-$r = Send-ArmNotice 'lane-ad' (New-TestLane) 'A' $true
-Assert-True ($r.Text -match 'arm A$') 'derived from the register: arm A'
-$r2 = Send-ArmNotice 'lane-ad2' (New-TestLane) 'B' $true
-Assert-True ($r2.Text -match 'arm B$' -and $r2.Text -notmatch 'arm A') 'change the register arm and the line changes'
+Assert-True ($script:notices[0][1].text -match '^Sent: .* of \d+ today · arm none$') "and it says arm none ($($script:notices[0][1].text))"
+
+# A send with no valid arm in the register is refused before it goes: email, WhatsApp and LinkedIn; a portal answer is not.
+foreach ($stale in '', 'B') {
+    $nl = New-NoticeLane (New-TestLane) "lane-n$($stale.Length)" 'per-send' ''
+    if ($stale) { $csv = (Get-LaneFiles $nl).Register; $rows = @(Import-Csv $csv); $rows[0].hook_arm = $stale; $rows | Export-Csv $csv -NoTypeInformation -Encoding utf8 }
+    $script:notices = @(); $script:went = 0
+    $ef = Join-Path $nl "prospects/$folder/email.txt"; Set-Content $ef "To: boss@example.com`nSubject: Hello`nBody"
+    $wf = Join-Path $nl "prospects/$folder/whatsapp.txt"; Set-Content $wf "To: 91234567`n`nHi"
+    $err = try { Invoke-Send $nl email $key $folder 'boss@example.com' $ef -Sender { $script:went++ } | Out-Null; '' } catch { $_.Exception.Message }
+    Assert-True ($err -match 'no hook arm') "an email with arm '$stale' is refused with the reason ($err)"
+    Assert-Throws { Invoke-Send $nl whatsapp $key $folder '91234567' $wf -Sender { $script:went++ } } "a WhatsApp with arm '$stale' is refused"
+    Assert-Throws { Start-Send $nl linkedin $key $folder 'boss@example.com' } "a LinkedIn item with arm '$stale' is refused"
+    Assert-True ($script:went -eq 0 -and $script:notices.Count -eq 0) 'nothing went and no Sent notice'
+    Assert-Equal 0 @(Read-SendLog $nl email).Count 'no send-log row for the refused email'
+    Assert-Equal 'pack-ready' (Get-Company $nl $key).status 'the prospect stays pack-ready'
+    Start-Send $nl portal $key $folder 'boss@example.com'
+    Assert-Equal 1 @(Read-SendLog $nl portal).Count 'a portal answer is not refused for want of an arm'
+}
 $cmd = Get-Command Send-SendNotice
 Assert-True (-not ($cmd.Parameters.Keys | Where-Object { $_ -match 'arm' })) 'no parameter lets a caller pass the arm'
 

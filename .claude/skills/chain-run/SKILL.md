@@ -1,26 +1,26 @@
 ---
 name: chain-run
-description: Run a lane's whole first-contact chain for one batch and stop once, at the owner's check (component 5, version 1). Resumes each prospect from its status in the lane register, picks new prospects to reach the lane's daily target, runs contact discovery and collateral preparation on each, builds one review batch (email drafts in the sending mailbox, WhatsApp text, LinkedIn items, portal answers), then on the owner's "yes" or "yes except ..." approves the items and hands them to the sender. Use whenever the user asks to run the chain, run a lane end to end, prepare today's batch, resume an interrupted run, or says "yes" or "yes except ..." to a review batch, even if they only name the lane. Do not use for one stage alone (use prospect-engine, contact-discovery, collateral-prep or outreach-send).
+description: Run a lane's whole first-contact chain for one batch and stop once, at the owner's hook review (component 5, version 1). Resumes each prospect from its status in the lane register, picks new prospects to reach the lane's daily target, runs contact discovery and collateral preparation on each, approves A and B+ items itself and hands them to the sender, lists B- items in the hook review, then on the owner's `B` answer approves those. Use whenever the user asks to run the chain, run a lane end to end, prepare today's batch, resume an interrupted run, or answers a hook review ("B yes all", "B yes except ..."), even if they only name the lane. Do not use for one stage alone (use prospect-engine, contact-discovery, collateral-prep or outreach-send).
 ---
 
 # Chain run
 
-One run for a lane: pick or resume the day's prospects, complete each pack, build one review batch, stop for the owner, then approve and send.
+One run for a lane: pick or resume the day's prospects, complete each pack, send A and B+ items, stop for the owner's B- review, then send those.
 
 Work in the lane folder, `<WORKSPACE_DIR>/lanes/<lane>/`, resolving every workspace path from `WORKSPACE_DIR`. Lane facts (daily target, rotation table, pack items, portal rule) come from `lane.md`.
 
 ## Inputs
 
 1. Lane from the request; ask only if unclear. No default lane.
-2. The owner's answer at the check: "yes", or "yes except <items>"; for the hook review, `B yes all`, `B yes except <n>` or `B <n>: <note>`. Any other reply is not an approval.
+2. The owner's answer at the hook review: `B yes all`, `B yes except <n>` or `B <n>: <note>`. Any other reply is not an approval.
 
 ## Rules
 
 - Move each prospect from its `prospects.csv` status; a re-run continues there, never repeating a finished stage.
 - Only this session writes CSVs, after a subagent returns. Subagents never write the register, rotation, telemetry or approval files; outreach-send writes the queue and send logs via its scripts.
 - Every stage subagent: `model: sonnet`, `effort: medium`, set explicitly. Tell it this is a chain run and to follow its skill in full; pass the context block (lane, rules sections read, sender settings checked, rotation row).
-- No stop before the owner's check. A prospect that cannot finish is reported with its reason; others carry on.
-- The owner's "yes" covers the items in the summary and nothing else. Never approve, queue or submit an item that is not in it.
+- No stop before the hook review. A prospect that cannot finish is reported with its reason; others carry on.
+- The run approves A and B+ items itself once collateral-prep's independent review and pack check pass; B- items only by the owner's `B` answer. Never approve, queue or submit any other item.
 - A guard refusal stops that item and is reported; never route around it.
 - No handoff notes; telemetry rows only.
 
@@ -58,14 +58,14 @@ Prospects may run in parallel, one subagent each. After each returns, `Add-Chain
 
 ### 4. Build the review batch
 
-Dispatch outreach-send (settings as in Rules) for the job "build review batch" on every prospect in the batch at `pack-ready`. It writes the outbox files, email drafts and `portal-answers.md`, and returns the items.
+Dispatch outreach-send (settings as in Rules) for the job "build review batch" on every prospect in the batch at `pack-ready`. It writes the outbox files, B- email drafts and `portal-answers.md`, and returns the items with their arms. Then `Add-Approval -LaneDir <lane> -ItemPath <file> -Decision approved` for each file of every A and B+ item, then steps 5.3 and 5.4 for them.
 
-Then write one summary: for each item, the prospect, channel, file, version and route label as returned; for each LinkedIn item, the recipient, type, InMail credit yes/no and text. Say where drafts are. Negative arm-B items: only the hook review's path and counts. Ask: "Say yes, or yes except <items>; hook review: B yes all, B yes except <n>, B <n>: <note>." **Stop and wait.**
+Then write one summary: for each of those items, the prospect, arm, channel, file, version, route label and result; for each LinkedIn item, the recipient, type, InMail credit yes/no and text. B- items: only the hook review's path and counts, and where drafts are. If it lists items, ask: "Hook review: B yes all, B yes except <n>, B <n>: <note>." **Stop and wait.**
 
 ### 5. On the owner's answer
 
-1. Dispatch outreach-send (same settings) for "after yes", call 1, *copy back*, on the approved email items. Hold back any item it reports as failed.
-2. For each approved item not held back: `Add-Approval -LaneDir <lane> -ItemPath <file> -Decision approved` (use `rejected` for a named exception). Apply `B` lines with `Add-HookReviewAnswer -LaneDir <lane> -Reply <lines>` after copying back arm-B emails; `Approved` items go on through steps 3 and 4, `Redraft` ones to collateral-prep with their note.
+1. Dispatch outreach-send (same settings) for "after yes", call 1, *copy back*, on the review's email items. Hold back any item it reports as failed.
+2. Apply the `B` lines with `Add-HookReviewAnswer -LaneDir <lane> -Reply <lines>`; `Approved` items go on through steps 3 and 4, `Redraft` ones to collateral-prep with their note.
 3. When every item of a prospect is approved, `Set-ProspectStatus <lane> <key> approved -Actor agent`. A prospect with a held-back or excepted item stays `pack-ready`.
 4. Dispatch outreach-send for "after yes", call 2, *queue and submit*, on the approved items. The sender's cap and order decide when each goes; approved LinkedIn items are sent one at a time.
 
