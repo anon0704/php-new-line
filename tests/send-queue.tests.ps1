@@ -472,6 +472,11 @@ $script:wa = @(); $script:sent = 0
 Invoke-DueSends $wsH3 -Now ([datetime]'2026-11-02T19:59:59') -WhatsAppCaller { param($p, $b) $script:wa += $p } -EmailCaller { param($m) $script:sent++ } | Out-Null
 Invoke-DueSends $wsH3 -Now ([datetime]'2026-11-02T19:59:59') -WhatsAppCaller { param($p, $b) $script:wa += $p } -EmailCaller { param($m) $script:sent++ } | Out-Null
 Assert-True ($script:wa.Count -ge 1) 'email incidents do not pause the WhatsApp'
+$p = Get-HookPause $hkLane
+Assert-True ($p.Count -eq 3 -and $p.Limit -eq 3 -and $p.Paused) 'Get-HookPause reports 3 of 3, paused'
+Assert-True (-not (Get-HookPause $hkLane3).Paused) 'email incidents do not count toward the pause'
+Set-Content "$hkLane/lane.md" 'reply_owner: Test Owner'
+Assert-True (-not (Get-HookPause $hkLane).Paused) 'a lane with the test off is never paused'
 
 # Queue writes take the lock
 Complete-Test

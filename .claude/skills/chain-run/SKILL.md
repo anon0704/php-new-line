@@ -5,30 +5,30 @@ description: Run a lane's whole first-contact chain for one batch and stop once,
 
 # Chain run
 
-One run for a lane: pick or resume the day's prospects, bring each to a complete pack, build one review batch, stop for the owner, then approve and send.
+One run for a lane: pick or resume the day's prospects, complete each pack, build one review batch, stop for the owner, then approve and send.
 
-Work in the lane folder, `<WORKSPACE_DIR>/lanes/<lane>/`, resolving every workspace path from `WORKSPACE_DIR`. Lane-specific facts (daily target, rotation table, pack items, portal rule) come from the lane's `lane.md` at run time.
+Work in the lane folder, `<WORKSPACE_DIR>/lanes/<lane>/`, resolving every workspace path from `WORKSPACE_DIR`. Lane facts (daily target, rotation table, pack items, portal rule) come from `lane.md`.
 
 ## Inputs
 
-1. Lane from the request. Ask only if it cannot be told; there is no default lane.
-2. The owner's answer at the check: "yes", or "yes except <items>". Any other reply is not an approval.
+1. Lane from the request; ask only if unclear. No default lane.
+2. The owner's answer at the check: "yes", or "yes except <items>"; for the hook review, `B yes all`, `B yes except <n>` or `B <n>: <note>`. Any other reply is not an approval.
 
 ## Rules
 
-- Move each prospect from its status in `prospects.csv`. A re-run continues from there; never repeat a finished stage.
-- Only this session writes CSVs, one at a time, after a subagent returns. Subagents never write the register, rotation, telemetry or approval files; outreach-send writes the queue and send logs through its scripts.
-- Every stage subagent: `model: sonnet`, `effort: medium`, set explicitly. Tell it to follow its skill in full and that this is a chain run, and pass the context block (lane, rules sections read, sender settings checked, rotation row).
-- No stop before the owner's check. A prospect that cannot finish is reported with its reason; the rest carry on.
+- Move each prospect from its `prospects.csv` status; a re-run continues there, never repeating a finished stage.
+- Only this session writes CSVs, after a subagent returns. Subagents never write the register, rotation, telemetry or approval files; outreach-send writes the queue and send logs via its scripts.
+- Every stage subagent: `model: sonnet`, `effort: medium`, set explicitly. Tell it this is a chain run and to follow its skill in full; pass the context block (lane, rules sections read, sender settings checked, rotation row).
+- No stop before the owner's check. A prospect that cannot finish is reported with its reason; others carry on.
 - The owner's "yes" covers the items in the summary and nothing else. Never approve, queue or submit an item that is not in it.
-- A guard refusal on an item stops that item and is reported. Never route around it.
-- Write no handoff notes. Telemetry rows only.
+- A guard refusal stops that item and is reported; never route around it.
+- No handoff notes; telemetry rows only.
 
 ## Setup (once per run)
 
-1. Check this session runs in the engine repository and `WORKSPACE_DIR` is set. If not, stop and say to reopen Claude Code in the repo clone.
-2. Read `AGENTS.md`, the lane's `lane.md`, and the `rules/messaging.md` sections `AGENTS.md` lists. Note the rotation table's row count from `lane.md`; with none, skip "Assign rotation rows".
-3. Check the sender settings are present (`SENDER_NAME`, `SENDER_TITLE`, `SENDER_EMAIL`, `SENDER_MOBILE`, `BRAND_DIR`). Check presence only; never print a value. Stop and name any missing one.
+1. Check this session runs in the engine repository and `WORKSPACE_DIR` is set; if not, stop and say to reopen Claude Code in the repo clone.
+2. Read `AGENTS.md`, the lane's `lane.md`, and the `rules/messaging.md` sections `AGENTS.md` lists. Note the rotation table's row count; with none, skip "Assign rotation rows".
+3. Check the sender settings are present (`SENDER_NAME`, `SENDER_TITLE`, `SENDER_EMAIL`, `SENDER_MOBILE`, `BRAND_DIR`). Never print a value; stop and name any missing one.
 4. Load the modules:
 
 ```
@@ -41,11 +41,11 @@ Import-Module ./scripts/chain/Chain.psm1, ./scripts/prospect-engine/Register.psm
 
 ### 1. Get the batch
 
-`Get-ChainBatch -LaneDir <lane>` returns the part-way prospects (each with its folder and `NextStage`) and `NewPicksNeeded`. If it is above 0, follow prospect-engine's "Pick today's prospects" for that many, then run `Get-ChainBatch` again. If the owner named a number, pick that many with `-Count`, then run `Get-ChainBatch -Keys <picked keys>`; the rest of the run uses that batch only.
+`Get-ChainBatch -LaneDir <lane>` returns the part-way prospects (each with its folder and `NextStage`) and `NewPicksNeeded`. If above 0, follow prospect-engine's "Pick today's prospects" for that many, then run it again. If the owner named a number, pick that many with `-Count`, then `Get-ChainBatch -Keys <picked keys>`; the run uses that batch only.
 
 ### 2. Assign rotation rows
 
-For each prospect in the batch, one at a time, `Get-RotationRow -LaneDir <lane> -Key <key> -Rows <row count>`. Do all of them before any stage starts. A prospect that already has a row keeps it.
+For each prospect in the batch, one at a time, `Get-RotationRow -LaneDir <lane> -Key <key> -Rows <row count>`. Do all before any stage starts; a prospect with a row keeps it.
 
 ### 3. Run the stages
 
@@ -54,18 +54,18 @@ For each prospect, from its `NextStage`:
 1. `contact-discovery` (status `selected`). When it returns with `contacts.md` written, `Set-ProspectStatus <lane> <key> contacts-found -Actor agent`.
 2. `collateral-prep` (status `contacts-found`). When it returns with the pack check passed, `Set-ProspectStatus <lane> <key> pack-ready -Actor agent`; if the check failed, the stage failed.
 
-Prospects may run in parallel, one subagent each. After each subagent returns, `Add-ChainTelemetry` for that stage and prospect from what it reports (minutes, tokens, sub-skills that ran, result). A stage that fails: record the result, leave the status, report the prospect in the summary.
+Prospects may run in parallel, one subagent each. After each returns, `Add-ChainTelemetry` for that stage and prospect (minutes, tokens, sub-skills that ran, result). A failed stage: record the result, leave the status, report it in the summary.
 
 ### 4. Build the review batch
 
-Dispatch outreach-send (settings as in Rules) for the job "build review batch" on every prospect in the batch at `pack-ready`. It writes the outbox files, saves the email drafts, writes `portal-answers.md` and returns the items.
+Dispatch outreach-send (settings as in Rules) for the job "build review batch" on every prospect in the batch at `pack-ready`. It writes the outbox files, email drafts and `portal-answers.md`, and returns the items.
 
-Then write one summary: for each item, the prospect, channel, file, version and route label as returned; for each LinkedIn item, the recipient, type, InMail credit yes/no and text. Say where the drafts are. Ask: "Say yes, or yes except <items>." **Stop and wait.**
+Then write one summary: for each item, the prospect, channel, file, version and route label as returned; for each LinkedIn item, the recipient, type, InMail credit yes/no and text. Say where the drafts are. Arm-B items: only the hook review's path and counts. Ask: "Say yes, or yes except <items>; hook review: B yes all, B yes except <n>, B <n>: <note>." **Stop and wait.**
 
 ### 5. On the owner's answer
 
 1. Dispatch outreach-send (same settings) for "after yes", call 1, *copy back*, on the approved email items. Hold back any item it reports as failed.
-2. For each approved item not held back: `Add-Approval -LaneDir <lane> -ItemPath <file> -Decision approved` (use `rejected` for a named exception; add `-Named` for items the owner named, since a bare yes skips arm-B items until 50 are approved).
+2. For each approved item not held back: `Add-Approval -LaneDir <lane> -ItemPath <file> -Decision approved` (use `rejected` for a named exception). Apply `B` lines with `Add-HookReviewAnswer -LaneDir <lane> -Reply <lines>` after copying back arm-B emails; `Approved` items go on through steps 3 and 4, `Redraft` ones to collateral-prep with their note.
 3. When every item of a prospect is approved, `Set-ProspectStatus <lane> <key> approved -Actor agent`. A prospect with a held-back or excepted item stays `pack-ready`.
 4. Dispatch outreach-send for "after yes", call 2, *queue and submit*, on the approved items. The sender's cap and order decide when each goes; approved LinkedIn items are sent one at a time.
 

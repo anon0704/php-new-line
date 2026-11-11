@@ -112,13 +112,19 @@ function Test-Approved([string]$LaneDir, $Row, [hashtable]$Latest) {
 
 $script:HookPauseAt = 3
 
+function Get-HookPause([string]$LaneDir) {
+    # Reported WhatsApp blocks and reports on arm-B companies, against HookPauseAt; none while the lane's test is off.
+    $n = 0
+    if (Test-HookTest $LaneDir) {
+        $arms = Get-HookArms $LaneDir
+        $n = @(Get-HookIncident $LaneDir | Where-Object { $_.channel -eq 'whatsapp' -and $arms[$_.key] -eq 'B' }).Count
+    }
+    [pscustomobject]@{ Count = $n; Limit = $script:HookPauseAt; Paused = $n -ge $script:HookPauseAt }
+}
+
 function Test-HookPaused([string]$LaneDir, $Row) {
-    # An arm-B WhatsApp row waits once the reported WhatsApp blocks and reports on arm-B companies reach HookPauseAt.
-    if ($Row.channel -ne 'whatsapp' -or -not (Test-HookTest $LaneDir)) { return $false }
-    $wa = @(Get-HookIncident $LaneDir | Where-Object channel -EQ 'whatsapp')
-    if ($wa.Count -lt $script:HookPauseAt) { return $false }
-    $arms = Get-HookArms $LaneDir
-    $arms[$Row.key] -eq 'B' -and @($wa | Where-Object { $arms[$_.key] -eq 'B' }).Count -ge $script:HookPauseAt
+    # An arm-B WhatsApp row waits while Get-HookPause says paused.
+    $Row.channel -eq 'whatsapp' -and (Get-HookPause $LaneDir).Paused -and (Get-HookArms $LaneDir)[$Row.key] -eq 'B'
 }
 
 function Get-UnapprovedItems {
@@ -474,4 +480,4 @@ function Invoke-LaneDue($WorkspaceDir, $lane, [datetime]$Now, $EmailCaller, $Wha
     }
 }
 
-Export-ModuleMember -Function Get-UnapprovedItems, Read-SendQueue, Add-ToSendQueue, Invoke-DueSends, Update-SendPlan, Move-SendItem, Switch-SendItems, Get-DuePortalItems, Get-RowWeight
+Export-ModuleMember -Function Get-HookPause, Get-LatestApprovals, Get-UnapprovedItems, Read-SendQueue, Add-ToSendQueue, Invoke-DueSends, Update-SendPlan, Move-SendItem, Switch-SendItems, Get-DuePortalItems, Get-RowWeight
