@@ -158,10 +158,10 @@ Assert-True (-not (Test-Path (Join-Path $t.Lane 'approvals.csv'))) 'nothing writ
 Start-ChainRun $t.Lane test
 Assert-Throws { Add-Approval $t.Lane -ItemPath (Join-Path $t.A 'email.txt') -Decision approved } 'a bare yes cannot approve an arm-B item'
 
-# Test off: nothing written.
+# Test off: only the empty map is written.
 $t = New-ReviewLane
 Set-Content (Join-Path $t.Lane 'lane.md') 'daily_target: 3'
 $r = & $write -LaneDir $t.Lane
-Assert-True ($r.Listed -eq 0 -and -not (Test-Path $t.Md) -and -not (Test-Path $t.Map)) 'test off writes nothing'
+Assert-True ($r.Listed -eq 0 -and -not (Test-Path $t.Md) -and @(Import-Csv $t.Map).Count -eq 0) 'test off writes only the empty map'
 
 Complete-Test

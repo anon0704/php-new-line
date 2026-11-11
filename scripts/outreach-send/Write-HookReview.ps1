@@ -1,6 +1,6 @@
 # Writes a hook-test lane's arm-B review file (<workspace>/working/hook-review-<lane>.md, for the owner to read) and its
 # number map (<lane>/hook-review.csv: number, item, version, content print, listed date; no text). Returns counts,
-# numbers, companies and channels only, never message text. Nothing is written while the lane's hook test is off.
+# numbers, companies and channels only, never message text; callers never open the review file. With the hook test off it writes only the empty map.
 param([Parameter(Mandatory)][string]$LaneDir)
 Import-Module (Join-Path $PSScriptRoot '..\prospect-engine\Register.psm1') -DisableNameChecking
 Import-Module (Join-Path $PSScriptRoot '..\chain\Chain.psm1') -DisableNameChecking
@@ -16,7 +16,7 @@ $approved = Get-ArmBApproved $LaneDir
 $pause = Get-HookPause $LaneDir
 $out = [ordered]@{ Path = $mdPath; Listed = 0; Changed = 0; Approved = $approved.Count; FirstN = $approved.Limit; Incidents = $pause.Count; PauseAt = $pause.Limit
     Paused = $pause.Paused; Items = @(); Dropped = @(); MissingFact = @() }
-if (-not (Test-HookTest $LaneDir)) { return [pscustomobject]$out }
+if (-not (Test-HookTest $LaneDir)) { Set-Content -LiteralPath $mapPath -Value '"number","item","version","content","listed"' -Encoding utf8; return [pscustomobject]$out }
 
 $today = (Get-Date).ToString('yyyy-MM-dd')
 $prev = @{}
