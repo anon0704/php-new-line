@@ -148,6 +148,41 @@ Assert-Equal 'sent' (Invoke-Send $ul email $key $folder 'boss@example.com' $uf -
 $env:OWNER_MOBILE = '91234567'
 
 
+# The hook-test arm: written by the script from the lane register only, shown only when the lane's test is on
+function Send-ArmNotice([string]$Lane, [string]$Ws, [string]$Arm, [bool]$TestOn, [scriptblock]$Break) {
+    $l = New-NoticeLane $Ws $Lane 'per-send'
+    if ($TestOn) { Add-Content (Join-Path $l 'lane.md') "`nhook_test: on" }
+    if ($Arm) { Update-Company $l $key @{ hook_arm = $Arm } }
+    if ($Break) { & $Break $l }
+    $f = Join-Path $l "prospects/$folder/email.txt"; Set-Content $f "To: boss@example.com`nSubject: Hello`nBody"
+    $script:notices = @()
+    Invoke-Send $l email $key $folder 'boss@example.com' $f -Sender { } | Out-Null
+    [pscustomobject]@{ Lane = $l; Text = $script:notices[0][1].text }
+}
+Import-Module (Join-Path $PSScriptRoot '..\scripts\outreach-send\SendNotice.psm1') -Force
+$aw = New-TestLane
+$r = Send-ArmNotice 'lane-aa' $aw 'A' $true
+Assert-True ($r.Text -match '^Sent: lane-aa · .* · email 1 to boss@example\.com · \d\d:\d\d · 1 of \d+ today · arm A$') "arm A is appended ($($r.Text))"
+$r = Send-ArmNotice 'lane-ab' (New-TestLane) 'B' $true
+Assert-True ($r.Text -match ' of \d+ today · arm B$') 'arm B is appended'
+$r = Send-ArmNotice 'lane-an' (New-TestLane) '' $true
+Assert-True ($r.Text -match ' of \d+ today$') 'a prospect with no arm adds nothing'
+$r = Send-ArmNotice 'lane-ao' (New-TestLane) 'B' $false
+Assert-True ($r.Text -match ' of \d+ today$') 'a lane with the test off shows no arm'
+$r = Send-ArmNotice 'lane-au' (New-TestLane) 'B' $true
+$reg = (Get-LaneFiles $r.Lane).Register
+[IO.File]::Delete($reg); [IO.Directory]::CreateDirectory($reg) | Out-Null
+$script:notices = @()
+Send-SendNotice -LaneDir $r.Lane -Channel email -Key $key -Result sent -Last @{ file = 'email.txt'; recipient = 'boss@example.com' } -Caller $capture
+Assert-Equal 1 $script:notices.Count 'an unreadable register still sends the notice'
+Assert-True ($script:notices[0][1].text -match '^Sent: .* of \d+ today$') "and it has no arm ($($script:notices[0][1].text))"
+$r = Send-ArmNotice 'lane-ad' (New-TestLane) 'A' $true
+Assert-True ($r.Text -match 'arm A$') 'derived from the register: arm A'
+$r2 = Send-ArmNotice 'lane-ad2' (New-TestLane) 'B' $true
+Assert-True ($r2.Text -match 'arm B$' -and $r2.Text -notmatch 'arm A') 'change the register arm and the line changes'
+$cmd = Get-Command Send-SendNotice
+Assert-True (-not ($cmd.Parameters.Keys | Where-Object { $_ -match 'arm' })) 'no parameter lets a caller pass the arm'
+
 # The default route uses a short gateway timeout; real sends keep 60 s
 Import-Module (Join-Path $PSScriptRoot '..\scripts\outreach-send\Send-WhatsApp.psm1') -Force
 Import-Module (Join-Path $PSScriptRoot '..\scripts\outreach-send\SendNotice.psm1') -Force
