@@ -5,7 +5,7 @@
     Run by collateral-prep after it has looked for a negative public source. A prospect that already has an arm keeps it;
     otherwise -NegativeSourceFound gives B- (refused once the prospect has an approval or is past pack-ready), and without it
     the arm is the next of A and B+ by turn-taking. The script decides; no caller passes an arm.
-    -Migrate (one-off, no -Key): a legacy 'B' becomes 'B+', and a prospect with no arm that is approved or further, or has a
+    -Migrate (one-off, no -Key): a legacy 'B' becomes 'B+', and a prospect with no arm that is pack-ready or further, or has a
     send-queue or send-log row, gets 'A'. Returns the counts only.
 #>
 [CmdletBinding(DefaultParameterSetName = 'One')]

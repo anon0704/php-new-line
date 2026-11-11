@@ -174,7 +174,7 @@ function Set-HookArm {
 }
 
 function Update-LegacyHookArms {
-    # One-off migration: a legacy 'B' becomes 'B+'; a company with no valid arm that is approved or further, or has a send-queue or
+    # One-off migration: a legacy 'B' becomes 'B+'; a company with no valid arm that is pack-ready or further, or has a send-queue or
     # send-log row, gets 'A' (never B-). Everything else stays blank. Returns the counts.
     param([Parameter(Mandatory)][string]$LaneDir)
     $touched = @{}
@@ -186,7 +186,7 @@ function Update-LegacyHookArms {
         foreach ($row in @(Read-Register $LaneDir)) {
             if ($row.hook_arm -ceq 'B') { Write-HookArm $row 'B+'; $n.BToBPlus++ }
             elseif (Test-HookArm $row.hook_arm) { continue }
-            elseif ($script:MainPath.IndexOf($row.status) -ge $script:MainPath.IndexOf('approved') -or $touched[$row.key]) { Write-HookArm $row 'A'; $n.BlankToA++ }
+            elseif ($script:MainPath.IndexOf($row.status) -ge $script:MainPath.IndexOf('pack-ready') -or $touched[$row.key]) { Write-HookArm $row 'A'; $n.BlankToA++ }
             else { $n.LeftBlank++ }
         }
         [pscustomobject]$n
@@ -288,7 +288,7 @@ function Merge-Company {
         $keep.sources = (@($keep.sources -split ';') + @($drop.sources -split ';') | Where-Object { $_ } | Select-Object -Unique) -join ';'
         foreach ($f in 'uen', 'phone', 'website', 'grade', 'digital', 'agency', 'staff', 'hook_arm') {
             if ($keep.PSObject.Properties.Name -notcontains $f) { $keep | Add-Member -NotePropertyName $f -NotePropertyValue '' }
-            if (-not $keep.$f) { $keep.$f = $drop.$f }
+            if (-not $keep.$f -and -not ($f -eq 'hook_arm' -and $drop.$f -ceq $script:SourceArm -and (Test-ApprovedCompany $LaneDir $keep))) { $keep.$f = $drop.$f }   # never B- onto an approved row
         }
         [void]$script:Batch.Rows.Remove($drop); $script:Batch.Index.Remove($DropKey); $script:Batch.Dirty = $true
         # The dropped key now points at the kept one, so its evidence follows and a refresh never re-adds it.

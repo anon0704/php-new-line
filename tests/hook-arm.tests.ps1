@@ -47,19 +47,32 @@ Assert-Equal '' (Get-Company $g 'UEN:T00G2').hook_arm 'a refused B- writes nothi
 Assert-Equal 'B-' (& $script -LaneDir $g -Key 'UEN:T00G3' -NegativeSourceFound) 'a rejected row alone does not block B-'
 Assert-Equal 'A' (& $script -LaneDir $g -Key 'UEN:T00G1') 'an approved prospect can still take a turn-taking arm'
 
-# -Migrate: legacy B -> B+; no arm and approved, queued or logged -> A; the rest stay blank; never B-.
+# -Migrate: legacy B -> B+; no arm and pack-ready or further, queued or logged -> A; the rest stay blank; never B-.
 $m = New-TestLane
-foreach ($k in 'M1', 'M2', 'M3', 'M4', 'M5', 'M6') { Add-Company $m @{ key = "UEN:T00$k"; uen = "T00$k"; name = "Co $k" } }
+foreach ($k in 'M1', 'M2', 'M3', 'M4', 'M5', 'M6', 'M7') { Add-Company $m @{ key = "UEN:T00$k"; uen = "T00$k"; name = "Co $k" } }
 foreach ($s in 'qualified', 'selected', 'contacts-found', 'pack-ready', 'approved', 'sent') { Set-ProspectStatus $m 'UEN:T00M2' $s -Actor agent }
 foreach ($s in 'qualified', 'selected', 'contacts-found', 'pack-ready') { Set-ProspectStatus $m 'UEN:T00M3' $s -Actor agent; Set-ProspectStatus $m 'UEN:T00M4' $s -Actor agent }
+foreach ($s in 'qualified', 'selected') { Set-ProspectStatus $m 'UEN:T00M7' $s -Actor agent }
 Set-TestHookArm $m @{ 'UEN:T00M1' = 'B'; 'UEN:T00M6' = 'B-' }
 [pscustomobject]@{ key = 'UEN:T00M3'; folder = 'x'; channel = 'email'; file = 'outbox/email.txt'; due = ''; note = '' } | Export-Csv (Join-Path $m 'send-queue.csv') -NoTypeInformation -Encoding utf8
 [pscustomobject]@{ time = '2026-11-01T09:00:00'; key = 'UEN:T00M5'; result = 'sent' } | Export-Csv (Join-Path $m 'sends-whatsapp.csv') -NoTypeInformation -Encoding utf8
 $res = & $script -LaneDir $m -Migrate
-Assert-Equal '1,3,1' "$($res.BToBPlus),$($res.BlankToA),$($res.LeftBlank)" 'the migration returns its counts'
+Assert-Equal '1,4,1' "$($res.BToBPlus),$($res.BlankToA),$($res.LeftBlank)" 'the migration returns its counts'
 $arms = Get-HookArms $m
-Assert-Equal 'B+|A|A||A|B-' (('M1', 'M2', 'M3', 'M4', 'M5', 'M6' | ForEach-Object { $arms["UEN:T00$_"] }) -join '|') 'B to B+, sent/queued/logged to A, pack-ready with nothing queued stays blank, B- kept'
+Assert-Equal 'B+|A|A|A|A|B-|' (('M1', 'M2', 'M3', 'M4', 'M5', 'M6', 'M7' | ForEach-Object { $arms["UEN:T00$_"] }) -join '|') 'B to B+; pack-ready or further, queued or logged to A; B- kept; an earlier stage stays blank'
 Assert-True (-not (Get-Command $script).Parameters['Migrate'].ParameterSets.ContainsKey('One')) '-Migrate takes no key and no arm'
+
+# A merge never carries B- onto a kept row that is approved or past pack-ready; other arms still carry over.
+$mg = New-TestLane
+foreach ($k in 'K1', 'D1', 'K2', 'D2', 'K3', 'D3') { Add-Company $mg @{ key = "UEN:T00$k"; uen = "T00$k"; name = "Co $k" } }
+foreach ($s in 'qualified', 'selected', 'contacts-found', 'pack-ready', 'approved') { Set-ProspectStatus $mg 'UEN:T00K1' $s -Actor agent; Set-ProspectStatus $mg 'UEN:T00K2' $s -Actor agent }
+Set-TestHookArm $mg @{ 'UEN:T00D1' = 'B-'; 'UEN:T00D2' = 'B+'; 'UEN:T00D3' = 'B-' }
+Merge-Company $mg 'UEN:T00K1' 'UEN:T00D1'
+Assert-Equal '' (Get-Company $mg 'UEN:T00K1').hook_arm 'B- is not merged onto an approved row'
+Merge-Company $mg 'UEN:T00K2' 'UEN:T00D2'
+Assert-Equal 'B+' (Get-Company $mg 'UEN:T00K2').hook_arm 'B+ is merged onto an approved row'
+Merge-Company $mg 'UEN:T00K3' 'UEN:T00D3'
+Assert-Equal 'B-' (Get-Company $mg 'UEN:T00K3').hook_arm 'B- is merged onto a row with no approval'
 
 Add-HookIncident $lane 'UEN:T00TEST1' whatsapp blocked
 Add-HookIncident $lane 'UEN:T00TEST1' email reported
