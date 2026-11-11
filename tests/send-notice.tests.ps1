@@ -127,9 +127,12 @@ Assert-True ($script:notices[0][1].text -match ' · timed out, may have gone · 
 $script:notices = @()
 $tw2 = New-NoticeLane (New-TestLane) 'lane-s' 'both'
 $sf = Join-Path $tw2 "prospects/$folder/whatsapp.txt"; Set-Content $sf "To: 91234567`n`nHi"
+$sendLog = Get-Module SendLog | Select-Object -First 1   # pin the clock to 10:00 so a retry is still due today
+& $sendLog { Set-Item function:script:Get-SgNow { [datetime]::Today.AddHours(10) } }
 Invoke-Send $tw2 whatsapp $key $folder '91234567' $sf -Sender { throw 'Connection dropped' } | Out-Null
 Assert-Equal 0 $script:notices.Count 'a WhatsApp failure that will be retried sends no notice'
 Invoke-Send $tw2 whatsapp $key $folder '91234567' $sf -Sender { } | Out-Null
+& $sendLog { Set-Item function:script:Get-SgNow { [TimeZoneInfo]::ConvertTimeBySystemTimeZoneId([datetime]::UtcNow, 'Singapore Standard Time') } }
 Assert-True ($script:notices[0][1].text -match '^Sent: ') 'the retry that works sends the Sent line'
 Assert-True ($script:notices[0][1].text -notmatch 'Connection') 'the Sent line has no reason'
 
