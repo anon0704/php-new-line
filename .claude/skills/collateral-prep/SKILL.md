@@ -24,7 +24,7 @@ Work in the lane's folder, `<WORKSPACE_DIR>/lanes/<lane>/`, resolving every work
    - Existing records in `lanes/<lane>/prospects/` and `lanes/<lane>/prospects.csv`: deduplication, actual company and lead-source evidence, interaction history and any prior work on the selected company.
 4. Chain run: when the request says it is a chain run and carries the chain's context block (lane, `rules/` sections read, sender settings checked, rotation row), skip inputs 1 and 2, the reading of the rules in input 3, step 1, the step-4 wait, the Telemetry write in step 7 and step 8; use the sections in the block and take the rotation row from it. Note the clock time at your start and end and return to the caller the minutes between them, the tokens if the host shows them, the sub-skills that actually ran, and the result. Run alone, nothing changes.
 
-These sources own their subjects; this skill supplies the task sequence, not a second copy of their policies. Select research/evidence for the actual claim or creative question. Do not blanket-load old drafts or handoffs as instructions.
+These sources own their subjects; this skill supplies the task sequence, not a second copy of their policies. Select research/evidence for the actual claim or creative question. Never load old drafts as instructions.
 
 ## Workflow
 
@@ -34,7 +34,7 @@ Before substantive work, identify the host's native usage telemetry. Measurement
 
 ### 2. Confirm the prospect
 
-- Start from a prospect folder the prospect engine created for a kept pick (`identity.md`, `evidence.md`); the engine has already identified, deduplicated and ranked it. If none is supplied, ask for one or point the user to the prospect-engine skill; do not search for prospects here.
+- Start from a prospect folder the prospect engine created for a kept pick (`identity.md`, `evidence.md`). If none is supplied, ask for one or point the user to the prospect-engine skill; do not search for prospects here.
 - Confirm the identity against the folder's evidence and record the lead source, dates and selection reason from it.
 
 ### 3. Research the company and work; read the contact routes
@@ -48,7 +48,7 @@ Before substantive work, identify the host's native usage telemetry. Measurement
 
 ### 4. Develop the full selling case and get early owner review
 
-Apply `rules/messaging.md` to the actual prospect research. Develop the complete source selling case before any channel copy, because each item adapts this case; a short message expanded afterwards cannot carry it. Include: relevant sourced work, candidate angles and hooks with a recommended channel allocation, persuasive pitch, concrete proposed accounting/automation workflow, reason to believe and next action.
+Apply `rules/messaging.md` to the actual prospect research. Develop the complete source selling case before any channel copy, because each item adapts this case. Include: relevant sourced work, candidate angles and hooks with a recommended channel allocation, persuasive pitch, concrete proposed accounting/automation workflow, reason to believe and next action.
 
 - Save it as `lanes/<lane>/prospects/<prospect-slug>/selling-case.md`. Keep that company's research, workings and pack files in the same folder, with build sources in its `src/` subfolder where needed. Read `references/working-rules.md` before writing any file.
 - Never append a company's case or material to another prospect's file or a combined multi-prospect document. Use `workings.md` for the research/production record.
@@ -56,7 +56,7 @@ Present to the user the candidate angles and hooks with your recommended channel
 
 ### 5. Brief the outputs
 
-Prepare the first-contact items `lane.md` selects from those in `rules/messaging.md` (Immediate scope: first-contact outputs per prospect), with the required standalone image. Brief one first email per Email contacts line, Email 1 to the most senior and Email 2 to the next, and one email image on the lane's email angle, which Email 2 reuses. Brief one first WhatsApp per WhatsApp contacts line, WhatsApp 1 to the first and WhatsApp 2 to the second, on the lane's WhatsApp angle. When the lane's pack list in `lane.md` names the LinkedIn message or connection note, brief one LinkedIn item per LinkedIn contacts line, of its type (`inmail`, `open`, `note`) within messaging.md body limits, as `outbox/linkedin-<type>-<n>.txt` in the prospect's folder, `<n>` the contacts line number: line 1 `To: <profile url>`, for `inmail` and `open` a `Subject: ...` line, a blank line, then the body. Arm B (`hook_arm`) follows the lane's hook rule; under `## Hook (arm B)` in the selling case write `Hook fact: <fact> Source: <url> Kind: positive|negative`. Provocative hooks from public reviews or gossip (Glassdoor, Google, Facebook) are Kind negative.
+Prepare the first-contact items `lane.md` selects from those in `rules/messaging.md` (Immediate scope: first-contact outputs per prospect), with the required standalone image. Brief one first email per Email contacts line, Email 1 to the most senior and Email 2 to the next, and one email image on the lane's email angle, which Email 2 reuses. Brief one first WhatsApp per WhatsApp contacts line, WhatsApp 1 to the first and WhatsApp 2 to the second, on the lane's WhatsApp angle. When the lane's pack list in `lane.md` names the LinkedIn message or connection note, brief one LinkedIn item per LinkedIn contacts line, of its type (`inmail`, `open`, `note`) within messaging.md body limits, as `outbox/linkedin-<type>-<n>.txt` in the prospect's folder, `<n>` the contacts line number: line 1 `To: <profile url>`, for `inmail` and `open` a `Subject: ...` line, a blank line, then the body. Arm B (`hook_arm`) follows the lane's hook rule; under `## Hook (arm B)` first seek a negative public source (Google Maps, public Facebook page, complaint pages, Glassdoor if reachable): found, write `Hook fact: <paraphrased pattern> Source: <url> Kind: negative` per rules/messaging.md, Negative hooks; none, `Hook fact: <fact> Source: <url> Kind: positive`.
 
 Give each item its own reader/buyer state, purpose, intended action, success measure, format/media and relevant inputs under messaging.md's input contract (Inputs and creative development for each collateral). Adapt the same service argument to each placement.
 
