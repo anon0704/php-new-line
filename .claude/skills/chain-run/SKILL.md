@@ -60,7 +60,7 @@ Prospects may run in parallel, one subagent each. After each returns, `Add-Chain
 
 Dispatch outreach-send (settings as in Rules) for the job "build review batch" on every prospect in the batch at `pack-ready`. It writes the outbox files, email drafts and `portal-answers.md`, and returns the items.
 
-Then write one summary: for each item, the prospect, channel, file, version and route label as returned; for each LinkedIn item, the recipient, type, InMail credit yes/no and text. Say where the drafts are. Arm-B items: only the hook review's path and counts. Ask: "Say yes, or yes except <items>; hook review: B yes all, B yes except <n>, B <n>: <note>." **Stop and wait.**
+Then write one summary: for each item, the prospect, channel, file, version and route label as returned; for each LinkedIn item, the recipient, type, InMail credit yes/no and text. Say where drafts are. Negative arm-B items: only the hook review's path and counts. Ask: "Say yes, or yes except <items>; hook review: B yes all, B yes except <n>, B <n>: <note>." **Stop and wait.**
 
 ### 5. On the owner's answer
 

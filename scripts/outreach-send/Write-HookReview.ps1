@@ -25,7 +25,8 @@ $latest = Get-LatestApprovals $LaneDir
 $rows = [Collections.Generic.List[object]]::new()
 $blocks = [Collections.Generic.List[string]]::new()
 $fence = '~~~~'
-foreach ($co in Read-Register $LaneDir | Where-Object { $_.hook_arm -eq 'B' -and $_.status -eq 'pack-ready' }) {
+$gated = Get-ArmBFolders $LaneDir
+foreach ($co in Read-Register $LaneDir | Where-Object { $_.hook_arm -eq 'B' -and $_.status -eq 'pack-ready' -and $gated[(Get-ProspectSlug $_)] }) {
     $folder = Get-ProspectSlug $co
     $dir = Join-Path $LaneDir "prospects/$folder"
     if (-not (Test-Path -LiteralPath (Join-Path $dir 'outbox'))) { continue }
