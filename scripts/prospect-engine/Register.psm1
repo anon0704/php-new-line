@@ -130,35 +130,39 @@ function Get-ProspectSlug($Row) {
     if ($Row.uen) { "$namePart-$keyPart".Trim('-') } elseif ($namePart) { $namePart } else { $keyPart }
 }
 
-function Test-HookTest([string]$LaneDir) {
-    # The hook A/B test is on only when lane.md has a plain 'hook_test: on' line; a missing file or line means off.
-    $md = Join-Path $LaneDir 'lane.md'
-    [bool](Test-Path -LiteralPath $md) -and [bool](Select-String -LiteralPath $md -Pattern '^\s*hook_test:\s*on\s*$' -Quiet)
+$script:HookArms = @('A', 'B+', 'B-')   # A ordinary (control), B+ positive fact, B- negative public pattern. A new arm is one more entry; sends take turns in this order.
+$script:SourceArm = 'B-'                 # given only when a negative public source was found; the others take turns
+
+function Get-HookArmList { $script:HookArms }
+
+function Test-HookArm([string]$Arm) { $Arm -cin $script:HookArms }
+
+function Assert-HookArmField([hashtable]$Fields) {
+    if ($Fields.ContainsKey('hook_arm') -and -not (Test-HookArm $Fields.hook_arm)) { throw "hook_arm must be one of $($script:HookArms -join ', '); got '$($Fields.hook_arm)'." }
 }
 
-function Set-HookArms {
-    # Gives each key that has no arm one: a coin flip, forced to the lagging arm once the arms differ by 2, so they never drift apart.
-    # A is control, B the test hook. Nothing happens when the lane's test is off.
-    param([Parameter(Mandatory)][string]$LaneDir, [Parameter(Mandatory)][string[]]$Keys)
-    if (-not (Test-HookTest $LaneDir)) { return }
+function Set-HookArm {
+    # A company keeps a valid arm. Otherwise B- when a negative public source was found, else the turn-taking arm with fewest
+    # companies in the register (ties go to the earlier arm). Returns the arm. Callers never supply the arm itself.
+    param([Parameter(Mandatory)][string]$LaneDir, [Parameter(Mandatory)][string]$Key, [switch]$NegativeSourceFound)
     Invoke-InBatch $LaneDir {
-        $rows = @(Read-Register $LaneDir)
-        $n = @{ A = @($rows | Where-Object hook_arm -EQ 'A').Count; B = @($rows | Where-Object hook_arm -EQ 'B').Count }
-        foreach ($k in $Keys) {
-            $row = Get-Company $LaneDir $k
-            if (-not $row -or $row.hook_arm) { continue }
-            $arm = if ($n.A - $n.B -ge 2) { 'B' } elseif ($n.B - $n.A -ge 2) { 'A' } else { 'A', 'B' | Get-Random }
-            $n[$arm]++
-            Update-Company $LaneDir $k @{ hook_arm = $arm }
+        $row = Get-Company $LaneDir $Key
+        if (-not $row) { throw "No company with key '$Key'." }
+        if (Test-HookArm $row.hook_arm) { return $row.hook_arm }
+        $arm = if ($NegativeSourceFound) { $script:SourceArm } else {
+            $rows = @(Read-Register $LaneDir)
+            $script:HookArms | Where-Object { $_ -ne $script:SourceArm } | Sort-Object -Stable { $a = $_; @($rows | Where-Object { $_.hook_arm -ceq $a }).Count } | Select-Object -First 1
         }
+        Update-Company $LaneDir $Key @{ hook_arm = $arm }
+        $arm
     }
 }
 
 function Get-HookArms {
-    # Company key -> arm, for the companies that have one.
+    # Company key -> arm, for the companies that have a valid one.
     param([Parameter(Mandatory)][string]$LaneDir)
     $m = @{}
-    foreach ($r in Read-Register $LaneDir) { if ($r.hook_arm) { $m[$r.key] = $r.hook_arm } }
+    foreach ($r in Read-Register $LaneDir) { if (Test-HookArm $r.hook_arm) { $m[$r.key] = $r.hook_arm } }
     $m
 }
 
@@ -206,6 +210,7 @@ function Set-ProspectStatus {
 function Add-Company {
     # Adds a new company as found. Status moves after this go through Set-ProspectStatus.
     param([Parameter(Mandatory)][string]$LaneDir, [Parameter(Mandatory)][hashtable]$Company, [string]$Actor = 'engine')
+    Assert-HookArmField $Company
     Invoke-InBatch $LaneDir {
         if (Get-Company $LaneDir $Company.key) { throw "Company '$($Company.key)' already exists." }
         $today = (Get-Date).ToString('yyyy-MM-dd')
@@ -223,6 +228,7 @@ function Update-Company {
     # Changes non-status fields (last seen, phone, website, grade, sources, overlap, rank reason, reasons, digital presence).
     param([Parameter(Mandatory)][string]$LaneDir, [Parameter(Mandatory)][string]$Key, [Parameter(Mandatory)][hashtable]$Fields)
     if ($Fields.ContainsKey('status')) { throw 'Use Set-ProspectStatus to change status.' }
+    Assert-HookArmField $Fields
     Invoke-InBatch $LaneDir {
         $row = Get-Company $LaneDir $Key
         if (-not $row) { throw "No company with key '$Key'." }
@@ -245,7 +251,7 @@ function Merge-Company {
         $rankOf = { param($s) if ($s -eq 'closed') { 100 } elseif ($s -eq 'not-qualified') { -1 } else { $script:MainPath.IndexOf($s) } }
         if ((& $rankOf $drop.status) -gt (& $rankOf $keep.status)) { $keep.status = $drop.status; $keep.reasons = $drop.reasons }
         $keep.sources = (@($keep.sources -split ';') + @($drop.sources -split ';') | Where-Object { $_ } | Select-Object -Unique) -join ';'
-        foreach ($f in 'uen', 'phone', 'website', 'grade', 'digital', 'agency', 'staff') {
+        foreach ($f in 'uen', 'phone', 'website', 'grade', 'digital', 'agency', 'staff', 'hook_arm') {
             if ($keep.PSObject.Properties.Name -notcontains $f) { $keep | Add-Member -NotePropertyName $f -NotePropertyValue '' }
             if (-not $keep.$f) { $keep.$f = $drop.$f }
         }
@@ -317,4 +323,4 @@ function Resolve-UnresolvedAd {
     Add-Row (Get-LaneFiles $LaneDir).Unresolved $copy
 }
 
-Export-ModuleMember -Function Get-MergedInto, Get-LaneFiles, Start-RegisterBatch, Complete-RegisterBatch, Stop-RegisterBatch, Read-Register, Get-Company, Get-MainPath, Get-ProspectSlug, Test-HookTest, Set-HookArms, Get-HookArms, Add-HookIncident, Get-HookIncident, Test-StatusMove, Set-ProspectStatus, Add-Company, Update-Company, Merge-Company, Add-Evidence, Get-Evidence, Get-StatusLog, Add-MatchAnswer, Get-MatchAnswer, Add-UnresolvedAd, Get-UnresolvedAd, Resolve-UnresolvedAd
+Export-ModuleMember -Function Get-MergedInto, Get-LaneFiles, Start-RegisterBatch, Complete-RegisterBatch, Stop-RegisterBatch, Read-Register, Get-Company, Get-MainPath, Get-ProspectSlug, Get-HookArmList, Test-HookArm, Set-HookArm, Get-HookArms, Add-HookIncident, Get-HookIncident, Test-StatusMove, Set-ProspectStatus, Add-Company, Update-Company, Merge-Company, Add-Evidence, Get-Evidence, Get-StatusLog, Add-MatchAnswer, Get-MatchAnswer, Add-UnresolvedAd, Get-UnresolvedAd, Resolve-UnresolvedAd

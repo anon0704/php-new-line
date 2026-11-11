@@ -1,6 +1,6 @@
-# Writes a hook-test lane's arm-B review file (<workspace>/working/hook-review-<lane>.md, for the owner to read) and its
+# Writes a lane's B- review file (<workspace>/working/hook-review-<lane>.md, for the owner to read) and its
 # number map (<lane>/hook-review.csv: number, item, version, content print, listed date; no text). Returns counts,
-# numbers, companies and channels only, never message text; callers never open the review file. With the hook test off it writes only the empty map.
+# numbers, companies and channels only, never message text; callers never open the review file. A and B+ items are never listed.
 param([Parameter(Mandatory)][string]$LaneDir)
 Import-Module (Join-Path $PSScriptRoot '..\prospect-engine\Register.psm1') -DisableNameChecking
 Import-Module (Join-Path $PSScriptRoot '..\chain\Chain.psm1') -DisableNameChecking
@@ -12,11 +12,10 @@ $dropDays = 7   # an item listed this long at the same content without an answer
 $lane = Split-Path $LaneDir -Leaf
 $mdPath = Join-Path (Split-Path (Split-Path $LaneDir -Parent) -Parent) "working/hook-review-$lane.md"
 $mapPath = Join-Path $LaneDir 'hook-review.csv'
-$approved = Get-ArmBApproved $LaneDir
+$approved = Get-GatedApproved $LaneDir
 $pause = Get-HookPause $LaneDir
 $out = [ordered]@{ Path = $mdPath; Listed = 0; Changed = 0; Approved = $approved.Count; FirstN = $approved.Limit; Incidents = $pause.Count; PauseAt = $pause.Limit
     Paused = $pause.Paused; Items = @(); Dropped = @(); MissingFact = @() }
-if (-not (Test-HookTest $LaneDir)) { Set-Content -LiteralPath $mapPath -Value '"number","item","version","content","listed"' -Encoding utf8; return [pscustomobject]$out }
 
 $today = (Get-Date).ToString('yyyy-MM-dd')
 $prev = @{}
@@ -25,8 +24,8 @@ $latest = Get-LatestApprovals $LaneDir
 $rows = [Collections.Generic.List[object]]::new()
 $blocks = [Collections.Generic.List[string]]::new()
 $fence = '~~~~'
-$gated = Get-ArmBFolders $LaneDir
-foreach ($co in Read-Register $LaneDir | Where-Object { $_.hook_arm -eq 'B' -and $_.status -eq 'pack-ready' -and $gated[(Get-ProspectSlug $_)] }) {
+$gated = Get-GatedFolders $LaneDir
+foreach ($co in Read-Register $LaneDir | Where-Object { $_.status -eq 'pack-ready' -and $gated[(Get-ProspectSlug $_)] }) {
     $folder = Get-ProspectSlug $co
     $dir = Join-Path $LaneDir "prospects/$folder"
     if (-not (Test-Path -LiteralPath (Join-Path $dir 'outbox'))) { continue }
@@ -74,8 +73,8 @@ foreach ($co in Read-Register $LaneDir | Where-Object { $_.hook_arm -eq 'B' -and
 }
 
 $head = @("# Hook review: $lane", '',
-    "Arm-B items approved: $($approved.Count) of $($approved.Limit).$(if ($approved.Count -ge $approved.Limit) { ' The first 50 are reached; this review continues until you say stop.' })",
-    "Arm-B WhatsApp incidents: $($pause.Count) of $($pause.Limit).$(if ($pause.Paused) { ' Arm-B WhatsApps are paused and not listed.' })", '',
+    "B- items approved: $($approved.Count) of $($approved.Limit).$(if ($approved.Count -ge $approved.Limit) { ' The first 50 are reached; this review continues until you say stop.' })",
+    "B- WhatsApp incidents: $($pause.Count) of $($pause.Limit).$(if ($pause.Paused) { ' B- WhatsApps are paused and not listed.' })", '',
     $(if ($out.Listed) { 'Reply in chat: `B yes all`, `B yes except 3, 7` (approves the rest, rejects 3 and 7), or `B 4: <what to change>` (redraft).' } else { 'Nothing to review.' }), '')
 New-Item -ItemType Directory -Force (Split-Path $mdPath -Parent) | Out-Null
 [IO.File]::WriteAllText($mdPath, (($head + $blocks) -join "`n"), [Text.UTF8Encoding]::new($false))

@@ -65,12 +65,12 @@ Run `pwsh -NoProfile -File scripts/outreach-send/Test-SendSetup.ps1`. With no `r
 
 **Chain run: build review batch.** For each prospect named at `pack-ready`, nothing is sent or queued:
 1. Write the outbox files `Get-UnapprovedItems` returns as in "Send a prospect's pack" step 1, without `Add-Approval` or `Add-ToSendQueue`.
-2. `Save-EmailDraft -OutboxPath <file>` for each `outbox/email*.txt`; keep its id.
+2. `Save-EmailDraft -OutboxPath <file>` for each B- prospect's `outbox/email*.txt`; keep its id.
 3. Job portal: one posting at a time, open it, read the screening questions without answering, write `prospects/<folder>/portal-answers.md` (first line `Attachment: <pack PDF in the prospect folder>`, then the cover-letter text and proposed-answer table), close it.
-4. With the lane's `hook_test: on`, run `scripts/outreach-send/Write-HookReview.ps1 -LaneDir <lane>` and return negative arm-B items only as its fields. Return every other item, per outbox file and portal posting: prospect, channel, file, version (`Get-ApprovalRef`'s version), draft id for an email, route label (`inferred`, `role inbox`); for a LinkedIn item, its type and whether it uses an InMail credit.
+4. Run `scripts/outreach-send/Write-HookReview.ps1 -LaneDir <lane>` and return B- items only as its fields. Return every other item with its arm, per outbox file and portal posting: prospect, channel, file, version (`Get-ApprovalRef`'s version), route label (`inferred`, `role inbox`); for a LinkedIn item, its type and whether it uses an InMail credit.
 
 **Chain run: after yes.** For the caller's approved items, two calls:
-1. *Copy back:* for each email, `Copy-DraftToOutbox -OutboxPath <file> -Id <id>`; an arm-B email's id is what `Save-EmailDraft` returns. A missing or duplicate draft throws; hold that item back, report it. Return each item's new version (`Get-ApprovalRef`); the caller records approval after this call, so the approved version is the edited file.
+1. *Copy back:* for each B- email, `Copy-DraftToOutbox -OutboxPath <file> -Id <id>`, the id `Save-EmailDraft` returned. A missing or duplicate draft throws; hold that item back, report it. Return each item's new version (`Get-ApprovalRef`); the caller records approval after this call, so the approved version is the edited file.
 2. *Queue and submit:* `Add-ToSendQueue` for the approved email and WhatsApp items; submit each approved portal item one at a time, answering from `portal-answers.md` with no "Shall I proceed" prompt, logged as in the portal send; send each approved LinkedIn item as in "Send LinkedIn items"; a guard refusal, CAPTCHA or unexpected page stops that item and is reported.
 
 **Show the list:** `Read-SendQueue` for every lane folder under `<WORKSPACE_DIR>/lanes/`, grouped by day (the `due` date), each item with its lane, company (its `folder`), channel and time, pinned items marked. Then state the date the last item is due.

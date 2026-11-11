@@ -113,18 +113,26 @@ function Test-Approved([string]$LaneDir, $Row, [hashtable]$Latest) {
 $script:HookPauseAt = 3
 
 function Get-HookPause([string]$LaneDir) {
-    # Reported WhatsApp blocks and reports on arm-B companies, against HookPauseAt; none while the lane's test is off.
-    $n = 0
-    if (Test-HookTest $LaneDir) {
-        $arms = Get-HookArms $LaneDir
-        $n = @(Get-HookIncident $LaneDir | Where-Object { $_.channel -eq 'whatsapp' -and $arms[$_.key] -eq 'B' }).Count
-    }
+    # Reported WhatsApp blocks and reports on B- companies, against HookPauseAt.
+    $arms = Get-HookArms $LaneDir
+    $n = @(Get-HookIncident $LaneDir | Where-Object { $_.channel -eq 'whatsapp' -and $arms[$_.key] -ceq 'B-' }).Count
     [pscustomobject]@{ Count = $n; Limit = $script:HookPauseAt; Paused = $n -ge $script:HookPauseAt }
 }
 
 function Test-HookPaused([string]$LaneDir, $Row) {
-    # An arm-B WhatsApp row waits while Get-HookPause says paused.
-    $Row.channel -eq 'whatsapp' -and (Get-HookPause $LaneDir).Paused -and (Get-HookArms $LaneDir)[$Row.key] -eq 'B'
+    # A B- WhatsApp row waits while Get-HookPause says paused.
+    $Row.channel -eq 'whatsapp' -and (Get-HookArms $LaneDir)[$Row.key] -ceq 'B-' -and (Get-HookPause $LaneDir).Paused
+}
+
+function Get-ArmOrder($Items) {
+    # Items (each with an Arm) taken in turn by hook arm, A, B+, B-, A, ...; an arm with none left is skipped and each
+    # arm keeps its own order. Items with no valid arm (refused at send) come last.
+    $q = [ordered]@{}; foreach ($a in @(Get-HookArmList) + '') { $q[$a] = [Collections.Generic.Queue[object]]::new() }
+    foreach ($x in $Items) { $q[$(if (Test-HookArm $x.Arm) { $x.Arm } else { '' })].Enqueue($x) }
+    while (@($q.Values | Where-Object Count).Count) {
+        foreach ($a in @(Get-HookArmList)) { if ($q[$a].Count) { $q[$a].Dequeue() } }
+        if (-not @(Get-HookArmList | Where-Object { $q[$_].Count }).Count) { while ($q[''].Count) { $q[''].Dequeue() } }
+    }
 }
 
 function Get-UnapprovedItems {
@@ -300,7 +308,8 @@ function Update-SendPlan {
     # Plans the due of every unsent, unpinned email and WhatsApp row across all lanes, from today. Per day: the cap, less what
     # went today; follow-ups first (earliest due first, at most FollowUpCap); then first contacts, equal shares between the lanes
     # with items left (a lane's unused share goes to the others), each lane in the engine's order (pick batch, then rank; no rank
-    # row last, then key). A row with note 'pinned' keeps its due and counts toward its day. What does not fit goes to later days.
+    # row last, then key) taken in turn by hook arm (Get-ArmOrder), as are each day's random times. A row with note 'pinned' keeps
+    # its due and counts toward its day. What does not fit goes to later days.
     param([Parameter(Mandatory)][string]$WorkspaceDir, [datetime]$Now = (Get-SgNow))
     Invoke-WithQueueLock $WorkspaceDir {
         $laneRows = [ordered]@{}; $plan = [Collections.Generic.List[object]]::new(); $pinW = @{}; $pinFu = @{}
@@ -312,6 +321,7 @@ function Update-SendPlan {
             $pick = Get-PickOrder $lane.FullName
             $days = Get-FollowUpDays $lane.FullName
             $atOnce = (Get-SendSchedule $lane.FullName) -eq 'now'
+            $armOf = Get-HookArms $lane.FullName
             $idx = 0
             foreach ($r in $rows) {
                 $idx++
@@ -333,7 +343,7 @@ function Update-SendPlan {
                 }
                 $p = $pick[$r.key]
                 $plan.Add([pscustomobject]@{
-                    Lane = $lane.FullName; Row = $r; W = $w; Fu = [bool]$fu; Natural = $natural; Logged = $logged; AtOnce = $atOnce
+                    Lane = $lane.FullName; Row = $r; Arm = $armOf[$r.key]; W = $w; Fu = [bool]$fu; Natural = $natural; Logged = $logged; AtOnce = $atOnce
                     NoRank = [int]($null -eq $p -or $null -eq $p.Rank); Batch = $(if ($p) { $p.Batch } else { '' }); Rank = $(if ($p -and $null -ne $p.Rank) { $p.Rank } else { 0 }); Idx = $idx
                 })
             }
@@ -344,7 +354,7 @@ function Update-SendPlan {
         $perLane = [ordered]@{}
         foreach ($g in @($plan | Where-Object { -not $_.Fu } | Group-Object Lane)) {
             $qq = [Collections.Generic.Queue[object]]::new()
-            foreach ($x in @($g.Group | Sort-Object NoRank, Batch, Rank, { $_.Row.key }, Idx)) { $qq.Enqueue($x) }
+            foreach ($x in @(Get-ArmOrder @($g.Group | Sort-Object NoRank, Batch, Rank, { $_.Row.key }, Idx))) { $qq.Enqueue($x) }
             $perLane[$g.Name] = $qq
         }
         $sent = Get-SentToday $WorkspaceDir
@@ -379,6 +389,7 @@ function Update-SendPlan {
                 elseif ($x.AtOnce -and $i -eq 0) { $x.Row.due = $win[0].ToString('s') }
                 else { $random.Add($x) }
             }
+            $random = @(Get-ArmOrder $random)
             $times = @(Get-RandomTimes $random.Count $win[0] $win[1])
             for ($t = 0; $t -lt $random.Count; $t++) { $random[$t].Row.due = $times[$t].ToString('s') }
         }
