@@ -73,6 +73,11 @@ Merge-Company $mg 'UEN:T00K2' 'UEN:T00D2'
 Assert-Equal 'B+' (Get-Company $mg 'UEN:T00K2').hook_arm 'B+ is merged onto an approved row'
 Merge-Company $mg 'UEN:T00K3' 'UEN:T00D3'
 Assert-Equal 'B-' (Get-Company $mg 'UEN:T00K3').hook_arm 'B- is merged onto a row with no approval'
+Add-Company $mg @{ key = 'UEN:T00K4'; uen = 'T00K4'; name = 'Co K4' }; Add-Company $mg @{ key = 'UEN:T00D4'; uen = 'T00D4'; name = 'Co D4' }
+foreach ($s in 'qualified', 'selected', 'contacts-found', 'pack-ready', 'approved', 'sent') { Set-ProspectStatus $mg 'UEN:T00D4' $s -Actor agent }
+Set-TestHookArm $mg @{ 'UEN:T00D4' = 'B-' }
+Merge-Company $mg 'UEN:T00K4' 'UEN:T00D4'
+Assert-Equal 'sent|B-' "$((Get-Company $mg 'UEN:T00K4').status)|$((Get-Company $mg 'UEN:T00K4').hook_arm)" 'a sent B- company merged into an earlier-stage row keeps B-'
 
 Add-HookIncident $lane 'UEN:T00TEST1' whatsapp blocked
 Add-HookIncident $lane 'UEN:T00TEST1' email reported
