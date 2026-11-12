@@ -10,18 +10,18 @@ Never ask the owner. One prospect at a time. Never print or open a file holding 
 - Check the lane's exclusions in `lane.md` first.
 - No usable email and no Singapore 8/9 mobile: stop after `contacts.md`, report no route.
 - WhatsApp only for a mobile tied to the company by its own source (Google listing, own site, BCA directory, ACRA), never an aggregator, parent or sister number.
-- No unsourced claim; never guess a title or gender (greet "Hello,").
+- No unsourced claim; never guess title or gender (greet "Hello,").
 - Hook arm: find a negative public source about the company itself and a positive fact verified live (an invitation or nomination is not an award). Run `scripts/prospect-engine/Set-HookArm.ps1 -LaneDir <lane> -Key <key>` adding `-NegativeSourceFound` and/or `-PositiveFactFound` only for what it found. The script alone decides the arm. For B+ and B-, the selling case carries `Hook fact: ... Source: <url>`.
 - Verify outbox files by header lines and sizes only; each leading `Attachment:` line is a bare filename.
 - Chrome: one tab, closed after, blank ones too. M: unavailable: stop, report.
-- Never write the register, rotation, telemetry or approval files; never approve, queue or send. Run the pack check and one independent review. Report: pack status, arm, files created, caveats.
+- Never write the register, rotation, telemetry or approval files; never approve, queue or send. Run the pack check, one independent review. Report: pack status, arm, files created, caveats.
 
 ## After it returns
 
 - First, once per lane per run: `Start-ChainRun -LaneDir <lane> -RunId <YYYY-MM-DD-HHMM>` (`Add-Approval` throws without it); pass the same id as `-Run` to `Add-ChainTelemetry`.
-- A or B+: confirm `Get-HookArms` shows an arm; `Set-ProspectStatus -LaneDir <lane> -Key <key> -To pack-ready -Actor agent` if needed, then `Add-ChainTelemetry -LaneDir <lane> -Run <id> -Key <key> -Stage collateral-prep`. `Add-Approval -LaneDir <lane> -ItemPath <file> -Decision approved` for each email, WhatsApp and LinkedIn file (email only when no mobile is tied to the company by its own source; one WhatsApp number), `Set-ProspectStatus ... -To approved -Actor agent`, then `Add-ToSendQueue -LaneDir <lane> -Items` (each `@{key; folder; channel; file}`).
+- A or B+: confirm `Get-HookArms` shows an arm; `Set-ProspectStatus -LaneDir <lane> -Key <key> -To pack-ready -Actor agent` if needed, then `Add-ChainTelemetry -LaneDir <lane> -Run <id> -Key <key> -Stage collateral-prep`. `Add-Approval -LaneDir <lane> -ItemPath <file> -Decision approved` for each email, WhatsApp and LinkedIn file (email only when no mobile is tied to the company by its own source; one WhatsApp number), `Set-ProspectStatus ... -To approved -Actor agent`, then `Add-ToSendQueue -LaneDir <lane> -Items` for email and WhatsApp only (each `@{key; folder; channel; file}`).
 - B-: never approve. Leave at `pack-ready`, run `scripts/outreach-send/Write-HookReview.ps1 -LaneDir <lane>`, log NEEDS-OWNER-REVIEW, and from the owner-services repo run `python telegram_send/cli.py "chain: <n> B- hook(s) waiting. Open working/hook-review-<lane>.md, then reply B yes all / B yes except <n> / B <n>: <note>."` It reads its own secrets; never print them. On error, log the code and continue.
-- No route, excluded or no hook fact: log and move on.
+- No route, excluded or no hook fact: log, move on.
 - LinkedIn: at the end, if Chrome is connected, run outreach-send "Send LinkedIn items"; else log LINKEDIN-WAITING.
 
 ## Log
@@ -30,7 +30,7 @@ One line per prospect: `time | lane | company | arm | queued items (count, chann
 
 ## Stop
 
-STOP line and end when: M: is unavailable; a guard refusal is not resolved in one step; three prospects in a row fail the same way; a tool or browser error repeats twice; time runs out. Finish with a DONE line (queued by arm, B- waiting, no route, excluded) and one Telegram line.
+STOP line and end when: M: is unavailable; a guard refusal is not resolved in one step; three prospects in a row fail the same way; a tool or browser error repeats twice; time runs out. Finish with DONE line (queued by arm, B- waiting, no route, excluded) and one Telegram line.
 
 ## Portals
 
