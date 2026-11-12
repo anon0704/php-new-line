@@ -153,10 +153,11 @@ function Get-LinkedInSettings {
     $t = if (Test-Path -LiteralPath $f) { Get-Content -LiteralPath $f -Raw -Encoding utf8 } else { '' }
     $get = { param($k, $v) if ($t -match "\b$k\b`?\s*:\s*`?$v") { $Matches } }
     $s = @{}
-    foreach ($k in 'messages_day', 'requests_day', 'messages_week', 'requests_week') { $m = & $get "linkedin_$k" '(\d+)'; $s[$k] = if ($m) { [int]$m[1] } }
+    foreach ($k in 'messages_day', 'requests_day', 'messages_week', 'requests_week', 'inmail_day') { $m = & $get "linkedin_$k" '(\d+)'; $s[$k] = if ($m) { [int]$m[1] } }
     $w = & $get 'linkedin_window' '(\d{1,2}:\d{2})\s*-\s*(\d{1,2}:\d{2})'
     $g = & $get 'linkedin_gap_minutes' '(\d+)(?:\s*-\s*\d+)?'
-    [pscustomobject]@{ MessagesDay = $s.messages_day; RequestsDay = $s.requests_day; MessagesWeek = $s.messages_week; RequestsWeek = $s.requests_week
+    $r = & $get 'linkedin_ramp' '(\d+)\s*,\s*(\d+)'
+    [pscustomobject]@{ MessagesDay = $s.messages_day; RequestsDay = $s.requests_day; MessagesWeek = $s.messages_week; RequestsWeek = $s.requests_week; InMailDay = $s.inmail_day; Ramp = $(if ($r) { @([int]$r[1], [int]$r[2]) })
         WindowStart = $(if ($w) { $w[1] }); WindowEnd = $(if ($w) { $w[2] }); GapMinutes = $(if ($g) { [int]$g[1] }) }
 }
 
@@ -175,6 +176,12 @@ function Test-LinkedInSendable([string]$Ws, [string]$Key, [string]$File, [dateti
     $kind = if ($type -eq 'note') { 'Requests' } else { 'Messages' }
     foreach ($per in @{ Day = $Now.Date; Week = $Now.Date.AddDays(-(([int]$Now.DayOfWeek + 6) % 7)) }.GetEnumerator()) {
         $limit = $set."$kind$($per.Key)"
+        # Ramp (a day figure for each of the first weeks since the first LinkedIn attempt in any lane) caps the day limit.
+        if ($per.Key -eq 'Day' -and $set.Ramp) {
+            $began = ($rows | Where-Object result -EQ 'attempting' | Sort-Object time | Select-Object -First 1).time
+            $wk = if ($began) { [int][Math]::Floor(($Now.Date - ([datetime]$began).Date).TotalDays / 7) } else { 0 }
+            if ($wk -lt $set.Ramp.Count) { $limit = if ($null -eq $limit) { $set.Ramp[$wk] } else { [Math]::Min($limit, $set.Ramp[$wk]) } }
+        }
         if ($null -eq $limit) { continue }
         $since = $per.Value.ToString('s')
         $first = @($tries | Where-Object { $_.time -ge $since -and ((Get-LinkedInType $_.file) -eq 'note') -eq ($type -eq 'note') } | Group-Object key, file | ForEach-Object { $_.Group[0] })
@@ -184,6 +191,8 @@ function Test-LinkedInSendable([string]$Ws, [string]$Key, [string]$File, [dateti
     if ($type -eq 'inmail') {
         $c = $rows | Where-Object { $_.result -eq 'sent' -and $_.error -match 'credits-left: (\d+)' } | Sort-Object time | Select-Object -Last 1
         if ($c -and [int]($c.error -replace '.*credits-left: (\d+).*', '$1') -eq 0) { return 'no InMail credits are left' }
+        $today = @($tries | Where-Object { $_.time -ge $Now.Date.ToString('s') -and (Get-LinkedInType $_.file) -eq 'inmail' -and -not ($_.key -eq $Key -and $_.file -eq $File) } | Group-Object key, file).Count
+        if ($set.InMailDay -and $today + 1 -gt $set.InMailDay) { return "the LinkedIn InMail limit of $($set.InMailDay) a day is reached" }
         if ($rows | Where-Object { $_.key -eq $Key -and (Get-LinkedInType $_.file) -eq 'inmail' } | Group-Object file | Where-Object { $_.Group[-1].result -ne 'failed' }) { return 'this prospect already has an InMail' }
     }
     ''

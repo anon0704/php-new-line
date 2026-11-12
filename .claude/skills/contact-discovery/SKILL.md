@@ -65,7 +65,7 @@ If extraction masks or omits contacts, inspect the normal visible page. Follow p
 ### 2a. LinkedIn: search the way people search
 
 - Start with short, likely keywords (the distinctive brand word, a trading-name or abbreviation variant, the industry word) to see many matches, then narrow. Never rely on full legal name plus UEN; LinkedIn pages rarely use them.
-- Run company-page, people and employee searches this way.
+- Run company-page, people and employee searches this way; with `sales_navigator: yes`, 2d replaces the people searches.
 - Chase every related party found anywhere in the research (directors, owners, officers, related or former entities, staff, former staff, suppliers and partners named in sources): open each profile and repeat the search from it, looking for the owner, manager, accounts or finance head, or compliance head.
 - Record each party, its relation and whether the profile was read.
 - To read a profile's contact details, open its Contact info overlay directly: the profile URL followed by `/overlay/contact-info/`. It is faster and more reliable than finding the link on the page.
@@ -92,7 +92,7 @@ Record in workings.md which of these ran for each person and what each found, or
 
 ### 2d. Sales Navigator lines
 
-When `lane.md` says `sales_navigator: yes`, run the sales-navigator skill with the 2a keywords and the lane's `linkedin_roles` instead of the 2a people searches. Pick people and each one's type under `linkedin_roles` and the LinkedIn bullet in `rules/sales-plan.md` Outreach compliance. Write one LinkedIn line per person in contacts.md: profile URL, role, seniority, Open yes/no, type (`inmail`, `open`, `note`).
+When `lane.md` says `sales_navigator: yes`, run the sales-navigator skill with the 2a keywords and the lane's `linkedin_roles` before any LinkedIn people search; a contacts.md saying Sales Navigator was not opened fails the step. Pick people and each one's type under `linkedin_roles` and the LinkedIn bullet in `rules/sales-plan.md` Outreach compliance. Write one LinkedIn line per person in contacts.md: profile URL, role, seniority, Open yes/no, type (`open`, `note`; `inmail` only when the owner named the person). Then run its `save to list` with the lane's `sn_list` and the picked profile URLs.
 
 ### 3. Inferred emails
 
