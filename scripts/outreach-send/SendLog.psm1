@@ -173,15 +173,18 @@ function Test-LinkedInSendable([string]$Ws, [string]$Key, [string]$File, [dateti
     if ($set.WindowStart -and ($Now.ToString('HH:mm') -lt $set.WindowStart.PadLeft(5, '0') -or $Now.ToString('HH:mm') -ge $set.WindowEnd.PadLeft(5, '0'))) { return "LinkedIn goes only between $($set.WindowStart) and $($set.WindowEnd)" }
     $last = $tries | Sort-Object time | Select-Object -Last 1
     if ($set.GapMinutes -and $last -and ($Now - [datetime]$last.time).TotalMinutes -lt $set.GapMinutes) { return "LinkedIn needs $($set.GapMinutes) minutes between sends" }
+    if ($set.Ramp) {
+        # The ramp caps all LinkedIn items a day, by week since the first attempt in any lane.
+        $began = ($rows | Where-Object result -EQ 'attempting' | Sort-Object time | Select-Object -First 1).time
+        $wk = if ($began) { [int][Math]::Floor(($Now.Date - ([datetime]$began).Date).TotalDays / 7) } else { 0 }
+        if ($wk -lt $set.Ramp.Count) {
+            $day = @($tries | Where-Object { $_.time -ge $Now.Date.ToString('s') -and -not ($_.key -eq $Key -and $_.file -eq $File) } | Group-Object key, file).Count
+            if ($day + 1 -gt $set.Ramp[$wk]) { return "the LinkedIn ramp limit of $($set.Ramp[$wk]) a day is reached" }
+        }
+    }
     $kind = if ($type -eq 'note') { 'Requests' } else { 'Messages' }
     foreach ($per in @{ Day = $Now.Date; Week = $Now.Date.AddDays(-(([int]$Now.DayOfWeek + 6) % 7)) }.GetEnumerator()) {
         $limit = $set."$kind$($per.Key)"
-        # Ramp (a day figure for each of the first weeks since the first LinkedIn attempt in any lane) caps the day limit.
-        if ($per.Key -eq 'Day' -and $set.Ramp) {
-            $began = ($rows | Where-Object result -EQ 'attempting' | Sort-Object time | Select-Object -First 1).time
-            $wk = if ($began) { [int][Math]::Floor(($Now.Date - ([datetime]$began).Date).TotalDays / 7) } else { 0 }
-            if ($wk -lt $set.Ramp.Count) { $limit = if ($null -eq $limit) { $set.Ramp[$wk] } else { [Math]::Min($limit, $set.Ramp[$wk]) } }
-        }
         if ($null -eq $limit) { continue }
         $since = $per.Value.ToString('s')
         $first = @($tries | Where-Object { $_.time -ge $since -and ((Get-LinkedInType $_.file) -eq 'note') -eq ($type -eq 'note') } | Group-Object key, file | ForEach-Object { $_.Group[0] })

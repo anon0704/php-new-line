@@ -19,7 +19,7 @@ Resolve every workspace path from `WORKSPACE_DIR`.
 
 - Never pick a prospect or recipient, choose an angle, or write, shorten or edit message text. Text arrives approved; paste it exactly. A request with no text for a send returns `missing: text`.
 - Never count or enforce the send cap or window; the sender does. This skill counts only its own profile views.
-- Act like a person. Use real clicks and scrolling in one tab; reach a profile by clicking its row in a search or list, never by typing its URL, never script the page (no javascript_tool or network reads on linkedin.com); pause 3-12 seconds at random between steps, scroll and read a profile 20-60 seconds before acting, and leave a few seconds between page loads.
+- Act like a person. Use real clicks and scrolling in one tab; reach a profile by clicking its row in a search or the lane's saved list (search the person by name and company if needed), never by typing its URL, never script the page (no javascript_tool or network reads on linkedin.com); pause 3-12 seconds at random between steps, scroll and read a profile 20-60 seconds before acting, and leave a few seconds between page loads.
 - Stop at any LinkedIn warning, CAPTCHA, unusual-activity notice, forced logout or unexpected page and return `stop-signal: <what was seen>`. Never try to solve or work around one; a person must clear it.
 - Check an item fits its LinkedIn row in `rules/messaging.md` (Immediate scope: first-contact outputs per prospect) before pasting. Too long returns `refused: over limit`; never trim it.
 - If you cannot tell whether a send went through, return `unknown`; never resend.
@@ -30,7 +30,7 @@ Resolve every workspace path from `WORKSPACE_DIR`.
 
 **Save to list.** Input: list name, profile URLs. Open the named lead list (create it if absent), save each supplied person to it from the search results, and return `saved: <n>`. Never choose people.
 
-**Send one item.** Input: type (`inmail`, `open`, `note`), profile URL, text (and subject for an InMail). Open the profile, send through the matching control exactly as written, confirm the interface shows it sent, then read credits left. Return `sent` or `failed: <reason>` or `unknown`, and `credits-left: <n>` read from the interface. If the control for the type is not available (for example `open` on a non-Open profile), return `refused: <type> not available` and send nothing else.
+**Send one item.** Input: type (`inmail`, `open`, `note`), profile URL, text (and subject for an InMail). Reach the profile as above and open it, send through the matching control exactly as written, confirm the interface shows it sent, then read credits left. Return `sent` or `failed: <reason>` or `unknown`, and `credits-left: <n>` read from the interface. If the control for the type is not available (for example `open` on a non-Open profile), return `refused: <type> not available` and send nothing else.
 
 Default to the free items: an Open Profile message, else a connection note; an InMail only when the caller supplies one.
 

@@ -5,7 +5,7 @@ date: 2026-11-12
 artifact_contract: ce-unified-plan/v1
 product_contract_source: ce-brainstorm
 execution: code
-status: awaiting-owner-approval
+status: built-in-pr; scheduled-task change awaits owner approval
 ---
 
 ## Goal Capsule
