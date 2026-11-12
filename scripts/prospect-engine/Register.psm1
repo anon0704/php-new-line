@@ -155,18 +155,19 @@ function Test-ApprovedCompany([string]$LaneDir, $Row) {
 
 function Set-HookArm {
     # A company keeps a valid arm. Otherwise B- when a negative public source was found (refused once the company has an approval
-    # or is past pack-ready), else the turn-taking arm with fewest companies in the register (ties go to the earlier arm). Returns the arm.
-    param([Parameter(Mandatory)][string]$LaneDir, [Parameter(Mandatory)][string]$Key, [switch]$NegativeSourceFound)
+    # or is past pack-ready), else, with a positive fact found, the turn-taking arm of A and B+ with fewest companies in the register (ties go
+    # to A), else A. Returns the arm.
+    param([Parameter(Mandatory)][string]$LaneDir, [Parameter(Mandatory)][string]$Key, [switch]$NegativeSourceFound, [switch]$PositiveFactFound)
     $own = -not (Test-InBatch $LaneDir)
     for ($try = 1; $own; $try++) {   # parallel collateral-prep runs: wait up to ~5 s for the lane lock
         try { Start-RegisterBatch $LaneDir; break } catch { if ($try -ge 50 -or $_.Exception.Message -notmatch 'is in use') { throw }; Start-Sleep -Milliseconds 100 }
     }
-    try { $arm = Set-HookArmInBatch $LaneDir $Key $NegativeSourceFound } catch { if ($own) { Stop-RegisterBatch }; throw }
+    try { $arm = Set-HookArmInBatch $LaneDir $Key $NegativeSourceFound $PositiveFactFound } catch { if ($own) { Stop-RegisterBatch }; throw }
     if ($own) { Complete-RegisterBatch }
     $arm
 }
 
-function Set-HookArmInBatch([string]$LaneDir, [string]$Key, [bool]$NegativeSourceFound) {
+function Set-HookArmInBatch([string]$LaneDir, [string]$Key, [bool]$NegativeSourceFound, [bool]$PositiveFactFound) {
     & {
         $row = Get-Company $LaneDir $Key
         if (-not $row) { throw "No company with key '$Key'." }
@@ -174,7 +175,7 @@ function Set-HookArmInBatch([string]$LaneDir, [string]$Key, [bool]$NegativeSourc
         $arm = if ($NegativeSourceFound) {
             if (Test-ApprovedCompany $LaneDir $row) { throw "Refused: $Key already has an approval or is past pack-ready, so it cannot take $($script:SourceArm)." }
             $script:SourceArm
-        } else {
+        } elseif (-not $PositiveFactFound) { 'A' } else {
             $rows = @(Read-Register $LaneDir)
             $script:HookArms | Where-Object { $_ -ne $script:SourceArm } | Sort-Object -Stable { $a = $_; @($rows | Where-Object { $_.hook_arm -ceq $a }).Count } | Select-Object -First 1
         }

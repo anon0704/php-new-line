@@ -16,11 +16,19 @@ Assert-Equal '' (Get-Company $lane 'UEN:T00TEST1').hook_arm 'a rejected write ch
 Assert-True (-not ($cmd = Get-Command $script).Parameters.ContainsKey('Arm')) 'Set-HookArm.ps1 takes no arm from its caller'
 
 # Turn-taking between A and B+ (fewer assigned first, tie to A); B- only when a negative source was found.
-$got = @(foreach ($n in 1..6) { & $script -LaneDir $lane -Key "UEN:T00TEST$n" })
-Assert-Equal 'A,B+,A,B+,A,B+' ($got -join ',') 'without a negative source the arms take turns A, B+'
+$got = @(foreach ($n in 1..6) { & $script -LaneDir $lane -Key "UEN:T00TEST$n" -PositiveFactFound })
+Assert-Equal 'A,B+,A,B+,A,B+' ($got -join ',') 'with a positive fact and no negative source the arms take turns A, B+'
 Assert-Equal 'B-' (& $script -LaneDir $lane -Key 'UEN:T00TEST7' -NegativeSourceFound) 'a negative source found gives B-'
-Assert-Equal 'A' (& $script -LaneDir $lane -Key 'UEN:T00TEST8') 'B- does not change the A/B+ turn (tie goes to A)'
-Assert-Equal 'B+' (& $script -LaneDir $lane -Key 'UEN:T00TEST9') 'then B+'
+Assert-Equal 'A' (& $script -LaneDir $lane -Key 'UEN:T00TEST8' -PositiveFactFound) 'B- does not change the A/B+ turn (tie goes to A)'
+Assert-Equal 'B+' (& $script -LaneDir $lane -Key 'UEN:T00TEST9' -PositiveFactFound) 'then B+'
+# Now A has 4, B+ has 3: B+ lags. Neither switch is always A; a positive fact takes the lagging arm.
+Assert-Equal 'A' (& $script -LaneDir $lane -Key 'UEN:T00TEST11') 'neither switch gives A even when B+ is the lagging arm'
+Assert-Equal 'B+' (& $script -LaneDir $lane -Key 'UEN:T00TEST12' -PositiveFactFound) 'a positive fact with B+ lagging gives B+'
+$tl = New-TestLane
+foreach ($k in 'L1', 'L2', 'L3') { Add-Company $tl @{ key = "UEN:T00$k"; uen = "T00$k"; name = "Co $k" } }
+Set-TestHookArm $tl @{ 'UEN:T00L1' = 'B+' }
+Assert-Equal 'A' (& $script -LaneDir $tl -Key 'UEN:T00L2' -PositiveFactFound) 'a positive fact with A lagging gives A'
+Assert-Equal 'B-' (& $script -LaneDir $tl -Key 'UEN:T00L3' -NegativeSourceFound -PositiveFactFound) 'a negative source gives B- even with a positive fact'
 Assert-Equal 'A' (& $script -LaneDir $lane -Key 'UEN:T00TEST1' -NegativeSourceFound) 'a prospect with an arm keeps it'
 Assert-Equal 'B-' (& $script -LaneDir $lane -Key 'UEN:T00TEST7') 'a B- prospect keeps B- without the switch'
 Assert-Equal 'A' (Get-Company $lane 'UEN:T00TEST1').hook_arm 'the kept arm is unchanged in the register'
@@ -31,7 +39,7 @@ $csv = Join-Path $lane 'prospects.csv'
 $rows = @(Import-Csv $csv); ($rows | Where-Object key -EQ 'UEN:T00TEST10').hook_arm = 'B'; $rows | Export-Csv $csv -NoTypeInformation -Encoding utf8
 Assert-True (-not (Get-HookArms $lane).ContainsKey('UEN:T00TEST10')) 'an invalid stored arm is not reported as an arm'
 Assert-Equal 'A' (& $script -LaneDir $lane -Key 'UEN:T00TEST10') 'an invalid stored arm is replaced by turn-taking'
-Assert-Equal 10 (Get-HookArms $lane).Count 'every assigned company has one valid arm'
+Assert-Equal 12 (Get-HookArms $lane).Count 'every assigned company has one valid arm'
 
 # B- is refused once a prospect has an approval or is past pack-ready, so an old approval never covers a B- send.
 $g = New-TestLane
