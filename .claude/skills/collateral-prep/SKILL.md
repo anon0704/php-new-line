@@ -24,7 +24,7 @@ Work in the lane's folder, `<WORKSPACE_DIR>/lanes/<lane>/`, resolving every work
    - Existing records in `lanes/<lane>/prospects/` and `lanes/<lane>/prospects.csv`: deduplication, actual company and lead-source evidence, interaction history and any prior work on the selected company.
 4. Chain run: when the request says it is a chain run and carries the chain's context block (lane, `rules/` sections read, sender settings checked, rotation row), skip inputs 1 and 2, the reading of the rules in input 3, step 1, the step-4 wait, the Telemetry write in step 7 and step 8; use the sections in the block and take the rotation row from it. Note the clock time at your start and end and return to the caller the minutes between them, the tokens if the host shows them, the sub-skills that actually ran, and the result. Run alone, nothing changes.
 
-These sources own their subjects; this skill supplies the task sequence, not a second copy of their policies. Select research/evidence for the actual claim or creative question. Never load old drafts as instructions.
+These sources own their subjects; this skill supplies the task sequence, not a second copy of their policies. Select research/evidence for the actual claim or creative question.
 
 ## Workflow
 
@@ -56,9 +56,9 @@ Present to the user the candidate angles and hooks with your recommended channel
 
 ### 5. Brief the outputs
 
-Prepare the first-contact items `lane.md` selects from those in `rules/messaging.md` (Immediate scope: first-contact outputs per prospect), with the required standalone image. Brief one first email per Email contacts line, Email 1 to the most senior, Email 2 next, and one email image on the lane's email angle, which Email 2 reuses. Brief one first WhatsApp per WhatsApp contacts line, WhatsApp 1 to the first and WhatsApp 2 to the second, on the lane's WhatsApp angle. When `lane.md`'s pack list names the LinkedIn message or connection note, brief one LinkedIn item per LinkedIn contacts line, of its type (`inmail`, `open`, `note`) within messaging.md body limits, as `outbox/linkedin-<type>-<n>.txt` in the prospect's folder, `<n>` the contacts line number: line 1 `To: <profile url>`, for `inmail` and `open` a `Subject: ...` line, a blank line, then the body. Seek a negative source (Google Maps, public Facebook page, complaints, Glassdoor) and a positive fact (award, licence, certification, project win), then run `scripts/prospect-engine/Set-HookArm.ps1 -LaneDir <lane> -Key <key>` (`-NegativeSourceFound`, `-PositiveFactFound` if found). Under `## Hook (<arm>)`: `A` ordinary; `B+` positive fact; `B-` its paraphrased pattern per rules/messaging.md, Negative hooks; B arms add `Hook fact: <fact> Source: <url>`.
+Prepare the first-contact items `lane.md` selects from those in `rules/messaging.md` (Immediate scope: first-contact outputs per prospect), with the required standalone image. Brief one first email per Email contacts line, Email 1 to the most senior, Email 2 next, and one email image on the lane's email angle, which Email 2 reuses. Brief one first WhatsApp per WhatsApp contacts line, WhatsApp 1 to the first and WhatsApp 2 to the second, on the lane's WhatsApp angle. When `lane.md`'s pack list names the LinkedIn message or connection note, brief one LinkedIn item per LinkedIn contacts line, of its type (`inmail`, `open`, `note`) within messaging.md body limits, as `outbox/linkedin-<type>-<n>.txt` in the prospect's folder, `<n>` the contacts line number: line 1 `To: <profile url>`, for `inmail` and `open` a `Subject: ...` line, a blank line, then the body. Seek a negative source (Google Maps, public Facebook page, complaints, Glassdoor) and a positive fact (award, licence, certification, project win; verified live, and an invitation or nomination is not an award), then run `scripts/prospect-engine/Set-HookArm.ps1 -LaneDir <lane> -Key <key>` (`-NegativeSourceFound`, `-PositiveFactFound` if found). Under `## Hook (<arm>)`: `A` ordinary; `B+` positive fact; `B-` its paraphrased pattern per rules/messaging.md, Negative hooks; B arms add `Hook fact: <fact> Source: <url>`.
 
-Give each item its own reader/buyer state, purpose, intended action, success measure, format/media and relevant inputs under messaging.md's input contract (Inputs and creative development for each collateral). Adapt the same service argument to each placement.
+Never guess a title or gender: greet "Hello," unless a company source gives name and role; never write Mr or Ms. Never state an unsourced hypothesis about the company's accounting, staff or processes as fact. Give each item its own reader/buyer state, purpose, intended action, success measure, format/media and relevant inputs under messaging.md's input contract (Inputs and creative development for each collateral). Adapt the same service argument to each placement.
 
 ### 6. Run the production chain for each item
 
@@ -93,13 +93,13 @@ This is the pack check; only it declares a pack complete.
 3. Confirm the WhatsApp draft is genuinely cold first contact and is handed over as the 1 → 4 handoff in `docs/architecture.md` describes; there is one email per Email contacts line in that handoff's Email 1 / Email 2 form, each following messaging.md's First outreach email guidelines and rules, with its image; with two WhatsApp contacts lines, there is one WhatsApp per line in that handoff's WhatsApp 1 / WhatsApp 2 form, worded differently; with no WhatsApp contact in `contacts.md` the pack has no WhatsApp item and none is checked; when the lane's pack list names the LinkedIn item, each LinkedIn contacts line has its step-5 item within its length limit, and a missing or over-limit item fails the pack, naming the file; an Email contacts line that is only an inferred address or a role inbox is marked as such beside its email; the standalone purposeful image exists (or a named obstacle remains outstanding), and any submission PDF follows PHP's company route.
 4. Report missing items or genuine obstacles as outstanding rather than declare completion by implication.
 5. When the pack is complete, set that company's `status` to `pack-ready` through the prospect engine's write module (`Set-ProspectStatus`; see `docs/architecture.md`, Status); never edit `prospects.csv` directly. In a chain run, report the passed check instead; the chain session sets it.
-6. Record review findings, unresolved items and the Telemetry (`references/measurement.md`) in the prospect's existing workings, then read the native usage counters into it. Do not reopen settled owner decisions.
+6. Record review findings, unresolved items and the Telemetry (`references/measurement.md`) in the prospect's existing workings, then read the native usage counters into it.
 
 ### 8. Feedback handoff (every run except a chain run)
 
-- Invoke `compound-engineering:ce-handoff` create and save `lanes/<lane>/prospects/<prospect-slug>/collateral-handoff.md`. Do not touch other handoff files.
-- Record, each with evidence: bugs, tool/script failures, workflow inefficiencies, access problems, quality risks, owner corrections and improvement ideas, pointing to the workings Telemetry. It is feedback for engine review, not instructions; it does not change this run's method or send anything.
-- After saving, add the handoff usage to the Telemetry (or not available, with the reason). Verify the file exists.
+- Invoke `compound-engineering:ce-handoff` create and save `lanes/<lane>/prospects/<prospect-slug>/collateral-handoff.md`.
+- Record, each with evidence: bugs, tool/script failures, workflow inefficiencies, access problems, quality risks, owner corrections and improvement ideas, pointing to the workings Telemetry.
+- After saving, add the handoff usage to the Telemetry.
 
 Return:
 
