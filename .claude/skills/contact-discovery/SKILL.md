@@ -110,7 +110,7 @@ When `lane.md` says `sales_navigator: yes`, run the sales-navigator skill with t
 
 - Search each Singapore mobile found in quotes in the browser (Claude in Chrome), never through a search tool or an AI summary, in three formats (shown for a 9-prefixed number; 8xxx numbers alike): `9xxx xxxx`, `9xxxxxxx` and `+65 9xxx xxxx`.
 - Accept a hit only when the result page names a company or person and shows the number in context (catalogue and part numbers cause false hits).
-- Label it published when it is on the company's own page or a directory; inferred when it appears only on a sister site, social post or video description. Note sister sites that share the number, and any unrelated company listed with it; these results set the number's place on the WhatsApp contacts list (`references/contacts-record.md`).
+- Label it published when it is on the company's own page or a directory; inferred when it appears only on a sister site, social post or video description. Note sister sites and other companies that share the number, and whose it is (`references/contacts-record.md`).
 - Within the Contact research policy's spending limits, use company sites, directories and any open datasets the lane's `lane.md` names (join on UEN, company or telephone).
 - RecordOwl phone pages are not an owner lookup. A number nobody publishes returns nothing; say so.
 
@@ -125,7 +125,6 @@ In the existing prospect `workings.md`, with a prominent link to contacts.md, re
 ### 6. Review
 
 - Check source support, wrong-company/person matches, duplicate inflation, inferred/published labels and outdated statuses. Fix the current record. Re-check against `references/contacts-record.md`, including Readiness.
-- Mark every source in the step-2 source order, and every key-person check, as run (with its result) or skipped (with the reason). "Not queried" without a reason is not a status: an unexplained gap cannot be told apart from an oversight.
 - State the stopping basis. Say all free sources were checked only if every one is marked run; otherwise name the ones that were not. Never describe incomplete access as exhaustive coverage.
 - At the end, read the host's native token and cost counters into the Telemetry (`references/telemetry.md`).
 - If a platform or login limit leaves a material gap, report the actual limit and give a targeted, copyable prompt for the operator's other tools. Do not claim another tool necessarily has better access.
