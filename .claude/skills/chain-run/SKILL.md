@@ -5,7 +5,7 @@ description: Run a lane's whole first-contact chain for one batch and stop once,
 
 # Chain run
 
-One run for a lane: pick or resume the day's prospects, complete each pack, send A and B+ items, stop for the owner's B- review, then send those.
+One run per lane batch, stopping at the owner's B- review. Unattended runs: read references/unattended.md
 
 Work in the lane folder, `<WORKSPACE_DIR>/lanes/<lane>/`, resolving every workspace path from `WORKSPACE_DIR`. Lane facts (daily target, rotation table, pack items, portal rule) come from `lane.md`.
 
