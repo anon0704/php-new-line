@@ -18,7 +18,8 @@ Nobody answers questions: never ask the owner. One prospect at a time. Never pri
 
 ## After it returns
 
-- A or B+: confirm `Get-HookArms` shows an arm; `Set-ProspectStatus` to `pack-ready` if needed, then `Add-ChainTelemetry`. `Add-Approval` for each email and WhatsApp file (email only when no mobile is tied to the company by its own source; one WhatsApp number), `Set-ProspectStatus` to `approved`, `Add-ToSendQueue` for those items.
+- First, once per lane per run: `Start-ChainRun -LaneDir <lane> -RunId <YYYY-MM-DD-HHMM>` (`Add-Approval` throws without it); pass the same id as `-Run` to `Add-ChainTelemetry`.
+- A or B+: confirm `Get-HookArms` shows an arm; `Set-ProspectStatus -LaneDir <lane> -Key <key> -To pack-ready -Actor agent` if needed, then `Add-ChainTelemetry -LaneDir <lane> -Run <id> -Key <key> -Stage collateral-prep`. `Add-Approval -LaneDir <lane> -ItemPath <file> -Decision approved` for each email and WhatsApp file (email only when no mobile is tied to the company by its own source; one WhatsApp number), `Set-ProspectStatus ... -To approved -Actor agent`, then `Add-ToSendQueue -LaneDir <lane> -Items` (each `@{key; folder; channel; file}`).
 - B-: never approve. Leave at `pack-ready`, run `scripts/outreach-send/Write-HookReview.ps1 -LaneDir <lane>`, log NEEDS-OWNER-REVIEW, and from the owner-services repo run `python telegram_send/cli.py "chain: <n> B- hook(s) waiting. Open working/hook-review-<lane>.md, then reply B yes all / B yes except <n> / B <n>: <note>."` It reads its own secrets; never print them. On error, log the code and continue.
 - No route, excluded or no hook fact: log and move on.
 
