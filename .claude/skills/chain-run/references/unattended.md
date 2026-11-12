@@ -7,7 +7,7 @@ Nobody answers questions: never ask the owner. One prospect at a time. Never pri
 `model: sonnet`, `effort: medium`. Tell it:
 
 - Chain run: follow contact-discovery, collateral-prep, then outreach-send "build review batch" in full; read `AGENTS.md`, `lane.md` and the `messaging.md` sections `AGENTS.md` lists.
-- Check the lane's exclusions first (job-portals: listed, multinational, education, government, charity, not owner-led, over staff cap).
+- Check the lane's exclusions in `lane.md` first.
 - No usable email and no Singapore 8/9 mobile: stop after `contacts.md`, report no route.
 - WhatsApp only for a mobile tied to the company by its own source (Google listing, own site, BCA directory, ACRA); never an aggregator-only, parent or sister number.
 - No unsourced claim; never guess a title or gender (greet "Hello,").
@@ -32,4 +32,4 @@ Write a STOP line and end when: M: is unavailable; a guard refusal is not resolv
 
 ## Portals
 
-Never submit, answer or upload on a job portal unattended. Build the PDF and `portal-answers.md` only.
+Follow `lane.md`'s portal rule; never submit, answer or upload on a portal unattended.
