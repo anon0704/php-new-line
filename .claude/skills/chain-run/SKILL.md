@@ -5,7 +5,9 @@ description: Run a lane's whole first-contact chain for one batch and stop once,
 
 # Chain run
 
-One run per lane batch, stopping at the owner's B- review. Unattended runs: read references/unattended.md
+One run per lane batch, stopping at the owner's B- review.
+
+**No owner present** (headless run): skip the stop in step 4. B- items stay `pack-ready` with the hook review written, then ping the owner from the owner-services repo: `python telegram_send/cli.py "<n> B- hook(s) waiting in working/hook-review-<lane>.md"` (it reads its own secrets; on error, log and continue). Step 5.4 runs for the A and B+ email, WhatsApp and LinkedIn items; portal items are never approved or submitted. Log STOP and end when: M: is unavailable; a guard refusal is not resolved in one step; three prospects in a row fail the same way; a tool or browser error repeats twice; the time limit passes.
 
 Work in the lane folder, `<WORKSPACE_DIR>/lanes/<lane>/`, resolving every workspace path from `WORKSPACE_DIR`. Lane facts (daily target, rotation table, pack items, portal rule) come from `lane.md`.
 
