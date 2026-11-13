@@ -437,6 +437,14 @@ Assert-Equal 54 @(Read-SendQueue $pO.Lane | Where-Object { (Get-DueDay $_) -eq $
 # Sends take turns by hook arm, A, B+, B-, A, ...: in each lane's order for the day's places and in the day's times.
 $ao = & (Get-Module SendQueue | Select-Object -First 1) { param($x) Get-ArmOrder $x } @('A1', 'A2', 'A3', 'P1', 'N1', 'N2', 'X1' | ForEach-Object { [pscustomobject]@{ Id = $_; Arm = @{ A = 'A'; P = 'B+'; N = 'B-'; X = '' }[$_.Substring(0, 1)] } })
 Assert-Equal 'A1,P1,N1,A2,N2,A3,X1' ($ao.Id -join ',') 'arms take turns, an arm with none left is skipped, no arm goes last'
+# An arm's weight is its places per turn; a heavier A takes two before B+ and B- take one each.
+$sq = Get-Module SendQueue | Select-Object -First 1
+$reg = & $sq { (Get-Command Get-HookArmWeight).Module }   # the Register instance SendQueue itself uses
+try {
+    & $reg { $script:HookArmWeights['A'] = 2 }
+    $ao = & $sq { param($x) Get-ArmOrder $x } @('A1', 'A2', 'A3', 'P1', 'N1', 'N2' | ForEach-Object { [pscustomobject]@{ Id = $_; Arm = @{ A = 'A'; P = 'B+'; N = 'B-' }[$_.Substring(0, 1)] } })
+} finally { & $reg { $script:HookArmWeights['A'] = 1 } }
+Assert-Equal 'A1,A2,P1,N1,A3,N2' ($ao.Id -join ',') 'a weight of 2 gives that arm two places per turn'
 $wsI = New-TestLane
 $pI = New-PlanLane $wsI 'i' 33
 foreach ($n in 28..30) { Set-TestHookArm $pI.Lane @{ "K$n" = 'B+' } }
