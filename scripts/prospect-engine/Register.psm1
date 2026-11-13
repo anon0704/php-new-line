@@ -130,10 +130,13 @@ function Get-ProspectSlug($Row) {
     if ($Row.uen) { "$namePart-$keyPart".Trim('-') } elseif ($namePart) { $namePart } else { $keyPart }
 }
 
-$script:HookArms = @('A', 'B+', 'B-')   # A ordinary (control), B+ positive fact, B- negative public pattern. A new arm is one more entry; sends take turns in this order.
+$script:HookArmWeights = [ordered]@{ 'A' = 1; 'B+' = 1; 'B-' = 1 }   # A ordinary (control), B+ positive fact, B- negative public pattern; the value is the arm's places per turn. A new arm is one more entry; sends take turns in this order.
+$script:HookArms = @($script:HookArmWeights.Keys)
 $script:SourceArm = 'B-'                 # given only when a negative public source was found; the others take turns
 
 function Get-HookArmList { $script:HookArms }
+
+function Get-HookArmWeight([string]$Arm) { [int]$script:HookArmWeights[$Arm] }
 
 function Test-HookArm([string]$Arm) { $Arm -cin $script:HookArms }
 
@@ -370,4 +373,4 @@ function Resolve-UnresolvedAd {
     Add-Row (Get-LaneFiles $LaneDir).Unresolved $copy
 }
 
-Export-ModuleMember -Function Get-MergedInto, Get-LaneFiles, Start-RegisterBatch, Complete-RegisterBatch, Stop-RegisterBatch, Read-Register, Get-Company, Get-MainPath, Get-ProspectSlug, Get-HookArmList, Test-HookArm, Set-HookArm, Update-LegacyHookArms, Get-HookArms, Add-HookIncident, Get-HookIncident, Test-StatusMove, Set-ProspectStatus, Add-Company, Update-Company, Merge-Company, Add-Evidence, Get-Evidence, Get-StatusLog, Add-MatchAnswer, Get-MatchAnswer, Add-UnresolvedAd, Get-UnresolvedAd, Resolve-UnresolvedAd
+Export-ModuleMember -Function Get-MergedInto, Get-LaneFiles, Start-RegisterBatch, Complete-RegisterBatch, Stop-RegisterBatch, Read-Register, Get-Company, Get-MainPath, Get-ProspectSlug, Get-HookArmList, Get-HookArmWeight, Test-HookArm, Set-HookArm, Update-LegacyHookArms, Get-HookArms, Add-HookIncident, Get-HookIncident, Test-StatusMove, Set-ProspectStatus, Add-Company, Update-Company, Merge-Company, Add-Evidence, Get-Evidence, Get-StatusLog, Add-MatchAnswer, Get-MatchAnswer, Add-UnresolvedAd, Get-UnresolvedAd, Resolve-UnresolvedAd

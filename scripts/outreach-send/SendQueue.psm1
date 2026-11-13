@@ -125,12 +125,12 @@ function Test-HookPaused([string]$LaneDir, $Row) {
 }
 
 function Get-ArmOrder($Items) {
-    # Items (each with an Arm) taken in turn by hook arm, A, B+, B-, A, ...; an arm with none left is skipped and each
-    # arm keeps its own order. Items with no valid arm (refused at send) come last.
+    # Items (each with an Arm) taken in turn by hook arm, each taking its Get-HookArmWeight places per turn (A, B+, B-, A, ... at
+    # equal weights); an arm with none left is skipped and each arm keeps its own order. Items with no valid arm (refused at send) come last.
     $q = [ordered]@{}; foreach ($a in @(Get-HookArmList) + '') { $q[$a] = [Collections.Generic.Queue[object]]::new() }
     foreach ($x in $Items) { $q[$(if (Test-HookArm $x.Arm) { $x.Arm } else { '' })].Enqueue($x) }
     while (@($q.Values | Where-Object Count).Count) {
-        foreach ($a in @(Get-HookArmList)) { if ($q[$a].Count) { $q[$a].Dequeue() } }
+        foreach ($a in @(Get-HookArmList)) { for ($n = 0; $n -lt (Get-HookArmWeight $a) -and $q[$a].Count; $n++) { $q[$a].Dequeue() } }
         if (-not @(Get-HookArmList | Where-Object { $q[$_].Count }).Count) { while ($q[''].Count) { $q[''].Dequeue() } }
     }
 }
