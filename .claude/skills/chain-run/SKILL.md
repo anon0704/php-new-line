@@ -7,14 +7,14 @@ description: Run a lane's whole first-contact chain for one batch and stop once,
 
 One run per lane batch, stopping at the owner's B- review.
 
-**No owner present** (headless run): skip the stop in step 4. B- items stay `pack-ready` with the hook review written, then ping the owner: `<n> B- hook(s) waiting in working/hook-review-<lane>.md`. Step 5.4 runs for the A and B+ items; portal items are not approved or submitted, as the owner must be logged in. Log STOP and end when: M: is unavailable; a guard refusal is not resolved in one step; three prospects in a row fail the same way; a tool or browser error repeats twice; the time limit passes.
+**No owner present** (headless run): skip the stop in step 4. B- items stay `pack-ready` with the hook review written, then ping the owner as in step 5.5: `<n> B- hook(s) waiting in working/hook-review-<lane>.md`. Step 5.4 runs for the A and B+ items; portal items are not approved or submitted. Log STOP and end when: M: is unavailable; a guard refusal is not resolved in one step; three prospects in a row fail the same way; a tool or browser error repeats twice; the time limit passes.
 
 Work in the lane folder, `<WORKSPACE_DIR>/lanes/<lane>/`, resolving every workspace path from `WORKSPACE_DIR`. Lane facts (daily target, rotation table, pack items, portal rule) come from `lane.md`.
 
 ## Inputs
 
 1. Lane from the request; ask only if unclear.
-2. The owner's answer at the hook review: `B yes all`, `B yes except <n>` or `B <n>: <note>`. Any other reply is not an approval.
+2. The owner's answer at the hook review: `B yes all`, `B yes except <n>` or `B <n>: <note>`.
 
 ## Rules
 
@@ -70,7 +70,7 @@ Then write one summary: for each of those items, the prospect, arm, channel, fil
 2. Apply the `B` lines with `Add-HookReviewAnswer -LaneDir <lane> -Reply <lines>`; `Approved` items go on through steps 3 and 4, `Redraft` ones to collateral-prep with their note.
 3. When every item of a prospect is approved, `Set-ProspectStatus <lane> <key> approved -Actor agent`. A prospect with a held-back or excepted item stays `pack-ready`.
 4. Dispatch outreach-send for "after yes", call 2, *queue and submit*, on the approved items. The sender's cap and order decide when each goes; approved LinkedIn items are sent one at a time.
-5. Ping the owner per prospect from the owner-services repo: `python telegram_send/cli.py "<company>: queued <channels> (<arm>)"` (LinkedIn: "built"; failed: "<company>: failed, <reason>"); on error, log and continue.
+5. Ping the owner per prospect from the owner-services repo: `python telegram_send/cli.py "<company>: queued <channels> (<arm>)"` (LinkedIn: "built"), or `"<company>: failed, <reason>"` if any item was held back or failed; on error, log and continue.
 
 ### 6. Return
 
