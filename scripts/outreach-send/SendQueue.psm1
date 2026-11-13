@@ -72,11 +72,15 @@ function Get-FirstFile([string]$File) {
 
 function Get-RowFile([string]$LaneDir, $Row) { Join-Path $LaneDir "prospects/$($Row.folder)/$($Row.file)" }
 
+function Get-RowFiles([string]$LaneDir, $Row) {
+    # The row's outbox file; for a WhatsApp, every one of its messages.
+    if ($Row.channel -eq 'whatsapp') { Get-WhatsAppMessages (Get-RowFile $LaneDir $Row) } else { @(Get-RowFile $LaneDir $Row) }
+}
+
 function Get-RowPackFault([string]$LaneDir, $Row) {
-    # '' or the first pack fault in the row's outbox file (a WhatsApp row: in any of its messages). Such a row waits like a no-arm row until the file is fixed.
+    # '' or the first pack fault in the row's outbox file(s). Such a row waits like a no-arm row until the file is fixed.
     if ($Row.channel -notin 'email', 'whatsapp') { return '' }
-    $file = Get-RowFile $LaneDir $Row
-    foreach ($f in $(if ($Row.channel -eq 'whatsapp') { Get-WhatsAppMessages $file } else { @($file) })) { $fault = Get-PackFault $f; if ($fault) { return $fault } }
+    foreach ($f in Get-RowFiles $LaneDir $Row) { $fault = Get-PackFault $f; if ($fault) { return $fault } }
     ''
 }
 
@@ -91,8 +95,7 @@ function Get-RowWeight([string]$LaneDir, $Row) {
 
 function Test-InLog([string]$LaneDir, $Row) {
     # Already went: a log row that did not fail, for every one of a WhatsApp's messages.
-    $files = if ($Row.channel -eq 'whatsapp') { Get-WhatsAppMessages (Get-RowFile $LaneDir $Row) } else { @(Get-RowFile $LaneDir $Row) }
-    foreach ($f in $files) {
+    foreach ($f in Get-RowFiles $LaneDir $Row) {
         $last = Get-LastSend $LaneDir $Row.channel $Row.key $f
         if (-not $last -or $last.result -eq 'failed') { return $false }
     }
@@ -108,8 +111,7 @@ function Get-LatestApprovals([string]$LaneDir) {
 
 function Test-Approved([string]$LaneDir, $Row, [hashtable]$Latest) {
     # Approved to send: for the row's file (every message of a WhatsApp), the latest approvals.csv row is 'approved' at the file's current version.
-    $files = if ($Row.channel -eq 'whatsapp') { Get-WhatsAppMessages (Get-RowFile $LaneDir $Row) } else { @(Get-RowFile $LaneDir $Row) }
-    foreach ($f in $files) {
+    foreach ($f in Get-RowFiles $LaneDir $Row) {
         if (-not (Test-Path -LiteralPath $f)) { return $false }
         $ref = try { Get-ApprovalRef $LaneDir $f } catch { return $false }
         $last = $Latest[$ref.item]
@@ -241,7 +243,7 @@ function Get-RefusedItems {
     foreach ($lane in Get-ChildItem -LiteralPath (Join-Path $WorkspaceDir 'lanes') -Directory -ErrorAction SilentlyContinue) {
         foreach ($r in @(Read-SendQueue $lane.FullName)) {
             $fault = Get-RowPackFault $lane.FullName $r
-            if ($fault) { [pscustomobject]@{ Lane = $lane.Name; Key = $r.key; Company = (Get-Company $lane.FullName $r.key).name; Channel = $r.channel; Reason = ($fault -replace ' in .*$', '') } }
+            if ($fault) { [pscustomobject]@{ Lane = $lane.Name; Key = $r.key; Company = (Get-Company $lane.FullName $r.key).name; Channel = $r.channel; Reason = $fault } }
         }
     }
 }

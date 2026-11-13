@@ -161,6 +161,8 @@ $stopA = Get-LoopAction -DayTotal 40 -Cap 54 -WindowOpen $true -LastOutput "work
 Assert-True ($stopA.Action -eq 'stop' -and $stopA.Reason -match 'M: drive is unavailable') 'a run without its closing line stops the loop and names its last line'
 Assert-Equal 'stop' (Get-LoopAction -DayTotal 40 -Cap 54 -WindowOpen $true -LastOutput $ok -NoProgress 2).Action 'two batches in a row that added nothing stop the loop'
 Assert-Equal 'run' (Get-LoopAction -DayTotal 40 -Cap 54 -WindowOpen $true -LastOutput $ok -NoProgress 1).Action 'one such batch does not'
+$stopE = Get-LoopAction -DayTotal 40 -Cap 54 -WindowOpen $true -LastOutput ''
+Assert-True ($stopE.Action -eq 'stop' -and $stopE.Reason -match 'no output') 'a run with no output at all stops the loop'
 Assert-Equal '2026-11-14T07:00:00' (Get-NextWake ([datetime]'2026-11-13T15:00:00') 7).ToString('s') 'the next 07:00 after 15:00 is tomorrow'
 Assert-Equal '2026-11-13T07:00:00' (Get-NextWake ([datetime]'2026-11-13T05:00:00') 7).ToString('s') 'the next 07:00 before 07:00 is today'
 Assert-Equal '2026-11-14T07:00:00' (Get-NextWake ([datetime]'2026-11-13T07:00:00') 7).ToString('s') 'at 07:00 sharp it is tomorrow'
@@ -181,7 +183,7 @@ function Invoke-LoopSmoke([scriptblock]$Runner, [int]$Max, [string]$Ws) {
     $st = $script:st = @{ pings = [Collections.ArrayList]::new(); runs = 0; slept = [Collections.ArrayList]::new() }
     $env:WORKSPACE_DIR = $Ws
     $state = Join-Path ([IO.Path]::GetTempPath()) ("loop-" + [guid]::NewGuid().ToString('N'))
-    & (Join-Path $PSScriptRoot '..\scripts\chain\Start-ChainLoop.ps1') -StateDir $state -MaxLoops $Max -Clock { (Get-SgNow).Date.AddHours(10) } `
+    & (Join-Path $PSScriptRoot '..\scripts\chain\Start-ChainLoop.ps1') -Lanes 'a' -StateDir $state -MaxLoops $Max -Clock { (Get-SgNow).Date.AddHours(10) } `
         -Ping { param($t) $st.pings.Add($t) | Out-Null }.GetNewClosure() -Sleep { param($u) $st.slept.Add($u) | Out-Null }.GetNewClosure() `
         -Runner ([scriptblock]::Create('param($l, $n) $st.runs++; ' + $Runner.ToString())).GetNewClosure() | Out-Null
 }
@@ -191,6 +193,8 @@ Assert-Equal 2 $st.runs 'a loop whose batches add nothing runs two batches and s
 Assert-True ($st.pings[-1] -match 'Loop stopped' -and $st.pings[-1] -match 'added nothing') 'and pings why it stopped'
 Invoke-LoopSmoke { 'working...' } 6 (New-LoopWorkspace)
 Assert-True ($st.runs -eq 1 -and $st.pings[-1] -match 'closing line') 'a run without its closing line stops the loop after one batch'
+Invoke-LoopSmoke { '' } 6 (New-LoopWorkspace)
+Assert-True ($st.runs -eq 1 -and $st.pings[-1] -match 'no output') 'a run that prints nothing stops the loop after one batch'
 $wsR = New-LoopWorkspace; Add-LoggedSends (Join-Path $wsR 'lanes/a') 27
 Invoke-LoopSmoke { "Run complete - bca-contractors, chain x." } 2 $wsR
 Assert-Equal 0 $st.runs 'no run starts when the cap is already met'

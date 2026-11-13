@@ -1,10 +1,10 @@
 # Runs the chain until each day's cap is met: one fresh headless `claude -p` run of -Batch prospects at a time, then rests until the next
-# 07:00 Singapore time. Stop it with Ctrl-C; the next run resumes from each prospect's status. The cap is Get-DailyCap (override included).
+# -WakeHour (07:00 Singapore time by default). Stop it with Ctrl-C; the next run resumes from each prospect's status. The cap is Get-DailyCap (override included).
 # -Runner, -Ping, -Sleep and -Clock exist for tests and default to the real thing.
 [CmdletBinding()]
 param(
     [int]$Batch = 10,
-    [string[]]$Lanes = @('bca-contractors'),
+    [Parameter(Mandatory)][string[]]$Lanes,
     [int]$WakeHour = 7,
     [int]$StallLimit = 2,
     [string]$RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path,
@@ -20,7 +20,7 @@ New-Item -ItemType Directory -Force $StateDir | Out-Null
 $ws = Get-SendSetting WORKSPACE_DIR
 $outFile = Join-Path $StateDir 'headless-out.txt'; $logFile = Join-Path $StateDir 'loop-log.txt'; $pingedFile = Join-Path $StateDir 'refused-pinged.txt'
 
-if (-not $Ping) { $Ping = { param($text) Push-Location $OwnerServices; try { python telegram_send/cli.py $text | Out-Null } catch { } finally { Pop-Location } } }
+if (-not $Ping) { $Ping = { param($text) Push-Location $OwnerServices; try { python telegram_send/cli.py $text | Out-Null; $LASTEXITCODE -eq 0 } catch { $false } finally { Pop-Location } } }   # returns $false when the ping did not go
 if (-not $Sleep) { $Sleep = { param($until) while ((Get-SgNow) -lt $until) { Start-Sleep -Seconds 300 } } }
 if (-not $Runner) {
     $Runner = {
@@ -39,7 +39,8 @@ Write-LoopLog "loop start: batch $Batch, lanes $($Lanes -join ',')"
     if ($MaxLoops -and $iter++ -ge $MaxLoops) { break }
     $pinged = @(Get-Content $pingedFile -ErrorAction SilentlyContinue)
     foreach ($p in @(Get-RefusedPings @(Get-RefusedItems -WorkspaceDir $ws) $pinged)) {
-        & $Ping $p.Text; Add-Content $pingedFile $p.Id; Write-LoopLog "refused item pinged: $($p.Text)"
+        if ((& $Ping $p.Text) -eq $false) { Write-LoopLog "refused-item ping failed, will retry: $($p.Text)"; continue }
+        Add-Content $pingedFile $p.Id; Write-LoopLog "refused item pinged: $($p.Text)"
     }
     $now = & $Clock
     $total = Get-DayTotal -WorkspaceDir $ws -Now $now; $cap = Get-DailyCap $now $ws

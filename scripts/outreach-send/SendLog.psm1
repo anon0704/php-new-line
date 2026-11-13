@@ -196,7 +196,7 @@ function Get-WhatsAppContact([string]$File) { (Get-SendPart whatsapp $File) -rep
 function Get-PackFault([string]$File) {
     # '' or the reason a text outbox file may not go: a leftover [placeholder]. A PDF or image is binary, so its brackets are syntax.
     if (-not $File -or -not (Test-Path -LiteralPath $File) -or [IO.Path]::GetExtension($File) -in '.pdf', '.png', '.jpg', '.jpeg') { return '' }
-    if ((Get-Content -LiteralPath $File -Raw) -match '\[[^\]\r\n]+\]') { "placeholder $($Matches[0]) in $File" } else { '' }
+    if ((Get-Content -LiteralPath $File -Raw) -match '\[[^\]\r\n]+\]') { "placeholder $($Matches[0])" } else { '' }
 }
 
 function Test-Sendable {
@@ -227,7 +227,7 @@ function Test-Sendable {
     if (-not $found) { return "recipient '$Recipient' is not in $Folder/contacts.md" }
     if ($File) {
         if (-not (Test-Path -LiteralPath $File)) { return "file not found: $File" }
-        $fault = Get-PackFault $File; if ($fault) { return $fault }
+        $fault = Get-PackFault $File; if ($fault) { return "$fault in $File" }
     }
     if ($Channel -in 'email', 'whatsapp', 'linkedin') {
         $arm = (Get-Company $LaneDir $Key).hook_arm

@@ -43,11 +43,11 @@ function Get-ChainBatch {
 function Get-LoopAction {
     # The loop's next move. 'stop' when the last run ended without its closing line or two batches in a row added nothing; 'rest' when the
     # day's cap is met or today's send window is closed; otherwise 'run'.
-    param([int]$DayTotal, [int]$Cap, [bool]$WindowOpen, [string]$LastOutput, [int]$NoProgress = 0, [int]$StallLimit = 2)
-    if ($LastOutput) {
-        if ($LastOutput -notmatch 'Run complete') {
-            $tail = @($LastOutput -split "\r?\n" | Where-Object { $_.Trim() }) | Select-Object -Last 1
-            return [pscustomobject]@{ Action = 'stop'; Reason = "the run ended without its closing line: $tail" }
+    param([int]$DayTotal, [int]$Cap, [bool]$WindowOpen, $LastOutput = $null, [int]$NoProgress = 0, [int]$StallLimit = 2)   # $LastOutput: $null before any run; a run's output, even empty, is not null
+    if ($null -ne $LastOutput) {
+        if ("$LastOutput" -notmatch 'Run complete') {
+            $tail = @("$LastOutput" -split "\r?\n" | Where-Object { $_.Trim() }) | Select-Object -Last 1
+            return [pscustomobject]@{ Action = 'stop'; Reason = "the run ended without its closing line: $(if ($tail) { $tail } else { '(no output)' })" }
         }
         if ($NoProgress -ge $StallLimit) { return [pscustomobject]@{ Action = 'stop'; Reason = "$NoProgress batches in a row added nothing to the day total" } }
     }
