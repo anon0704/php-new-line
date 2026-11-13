@@ -56,7 +56,7 @@ For each prospect, from its `NextStage`:
 1. `contact-discovery` (status `selected`). When it returns with `contacts.md` written, `Set-ProspectStatus <lane> <key> contacts-found -Actor agent`.
 2. `collateral-prep` (status `contacts-found`). When it returns with the pack check passed, `Set-ProspectStatus <lane> <key> pack-ready -Actor agent`; if the check failed, the stage failed.
 
-Prospects may run in parallel, one subagent each. After each returns, `Add-ChainTelemetry` for that stage and prospect. A failed stage: record the result, leave the status, report it in the summary.
+Attended, prospects may run in parallel, one subagent each. After each returns, `Add-ChainTelemetry` for that stage and prospect. A failed stage: record the result, leave the status, report it in the summary.
 
 ### 4. Build the review batch
 
@@ -74,4 +74,4 @@ Then write one summary: for each of those items, the prospect, arm, channel, fil
 
 ### 6. Return
 
-One line per prospect and item: queued with time, submitted, held back, excepted or failed, with the reason. Then the telemetry file path. End with `Run complete — <lane>, chain <run id>.`
+One line per prospect and item: queued with time, submitted, held back, excepted or failed, with the reason. The telemetry file path. End with `Run complete — <lane>, chain <run id>.`

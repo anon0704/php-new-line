@@ -33,10 +33,12 @@ function Get-ChainBatch {
         })
     $missing = @($part | Where-Object { -not $_.folder } | ForEach-Object key)
     if ($missing) { throw "No prospect folder for: $($missing -join ', '). Create the folder(s) before running the chain." }
-    $target = if ($Batch) { $Batch } else { (Read-LaneSettings (Join-Path $LaneDir 'lane.md')).daily_target }
-    # A B- prospect at pack-ready waits on the owner's hook review, so it does not take a new pick's place.
+    # A B- prospect at pack-ready waits on the owner's hook review, so it does not take a new pick's place or a place in a batch.
     $gated = Get-GatedFolders $LaneDir
-    $working = @($part | Where-Object { -not ($_.status -eq 'pack-ready' -and $gated[(Split-Path $_.folder -Leaf)]) }).Count
+    $isGated = { param($p) $p.status -eq 'pack-ready' -and $gated[(Split-Path $p.folder -Leaf)] }
+    if ($Batch) { $part = @($part | Where-Object { & $isGated $_ }) + @($part | Where-Object { -not (& $isGated $_) } | Select-Object -First $Batch) }   # at most a batch's size of part-way prospects; the rest wait for a later run
+    $target = if ($Batch) { $Batch } else { (Read-LaneSettings (Join-Path $LaneDir 'lane.md')).daily_target }
+    $working = @($part | Where-Object { -not (& $isGated $_) }).Count
     [pscustomobject]@{ Prospects = $part; NewPicksNeeded = if ($Keys) { 0 } else { [Math]::Max(0, $target - $working) } }
 }
 

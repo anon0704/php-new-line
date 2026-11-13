@@ -148,7 +148,11 @@ $bb = Get-ChainBatch $lb -Batch 10
 Assert-Equal 3 @($bb.Prospects).Count 'with a batch size the part-way prospects are still listed'
 Assert-Equal 7 $bb.NewPicksNeeded 'new picks = batch size minus part-way'
 Assert-Equal 0 (Get-ChainBatch $lb -Batch 2).NewPicksNeeded 'a batch smaller than the part-way count needs no new picks'
+Assert-Equal 2 @((Get-ChainBatch $lb -Batch 2).Prospects).Count 'and takes on only that many part-way prospects'
 Assert-Equal 5 (Get-ChainBatch $lb).NewPicksNeeded 'without a batch size the daily target still applies'
+$lg = New-ChainLane 8
+foreach ($k in 'A', 'B', 'C', 'D') { Add-Company $lg @{ key = $k; name = "Co $k" }; Set-ProspectStatus $lg $k 'qualified' -Actor engine; Set-ProspectStatus $lg $k 'selected' -Actor engine; New-Item -ItemType Directory -Force (Join-Path $lg "prospects/co-$($k.ToLower())") | Out-Null }
+Assert-Equal 2 @((Get-ChainBatch $lg -Batch 2).Prospects).Count 'a batch of 2 over 4 part-way prospects lists 2'
 
 # The loop's decisions (Get-LoopAction), the next 07:00 (Get-NextWake) and the refused-item pings (Get-RefusedPings).
 $ok = "chatter`nRun complete - bca-contractors, chain 2026-11-13-1700."
