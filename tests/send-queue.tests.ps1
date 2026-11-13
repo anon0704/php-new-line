@@ -560,5 +560,31 @@ foreach ($arm in 'A', 'B+') {
     Assert-True (-not (Get-HookPause $hkLane4).Paused -and $script:wa.Count -ge 1) "3 WhatsApp incidents on $arm companies never pause"
 }
 
+# The day total: capped sends today plus the cap places still queued for today; held rows and later days do not count.
+$wsT = New-TestLane
+$pT = New-PlanLane $wsT 't' 5
+Add-ToSendQueue $pT.Lane $pT.Items -Now $planNow | Out-Null
+Assert-Equal 5 (Get-DayTotal -WorkspaceDir $wsT -Now $planNow) 'five queued for today make a day total of 5'
+Add-Content "$($pT.Lane)/prospects/p1/email.txt" 'Hi [Name]'
+Assert-Equal 4 (Get-DayTotal -WorkspaceDir $wsT -Now $planNow) 'a row with a placeholder is not counted'
+Set-TestHookArm $pT.Lane @{ K2 = '' }
+Assert-Equal 3 (Get-DayTotal -WorkspaceDir $wsT -Now $planNow) 'a row with no hook arm is not counted'
+& $sqm { param($l) $q = @(Read-SendQueue $l); ($q | Where-Object key -EQ 'K3').due = '2026-11-03T09:00:00'; Write-SendQueue $l $q } $pT.Lane
+Assert-Equal 2 (Get-DayTotal -WorkspaceDir $wsT -Now $planNow) 'a row due tomorrow is not counted'
+$tNow = (Get-SgNow).ToString('s')
+1..3 | ForEach-Object { [pscustomobject][ordered]@{ time = $tNow; key = "X$_"; folder = ''; account = ''; recipient = ''; file = 'email.txt'; hash = ''; result = 'attempting'; error = '' } } | Export-Csv "$($pT.Lane)/sends-email.csv" -NoTypeInformation -Encoding utf8
+Assert-Equal 5 (Get-DayTotal -WorkspaceDir $wsT -Now $planNow) 'capped sends logged today are added'
+$wsU = New-TestLane
+$pU = New-WaQueueLane $wsU 'u'
+Add-ToSendQueue $pU.Lane @($pU.Item) -Now $planNow | Out-Null
+Assert-Equal 2 (Get-DayTotal -WorkspaceDir $wsU -Now $planNow) 'a two-message WhatsApp counts two cap places'
+Assert-True ((Test-SendWindowOpen ([datetime]'2026-11-02T19:59:00')) -and (Test-SendWindowOpen ([datetime]'2026-11-02T07:00:00'))) 'the send window is open before the end hour'
+Assert-True (-not (Test-SendWindowOpen ([datetime]'2026-11-02T20:00:00'))) 'the send window is closed from the end hour'
+$ref = @(Get-RefusedItems -WorkspaceDir $wsT)
+Assert-Equal 1 $ref.Count 'one queued row is refused for a pack fault'
+Assert-True ($ref[0].Key -eq 'K1' -and $ref[0].Channel -eq 'email' -and $ref[0].Reason -match 'placeholder \[Name\]' -and $ref[0].Reason -notmatch ' in ') 'the refused item names its key, channel and a reason without the file path'
+$pins = & $sqm { param($w) Get-DayLoad -WorkspaceDir $w -Day ([datetime]'2026-11-02') -Now ([datetime]'2026-11-02T08:00:00') } $wsT
+Assert-True ($pins.W -ge 0) 'the existing Get-DayLoad still answers'
+
 # Queue writes take the lock
 Complete-Test

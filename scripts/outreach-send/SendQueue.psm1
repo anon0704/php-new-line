@@ -217,6 +217,35 @@ function Get-DayLoad {
     @{ W = $w; Fu = $fu }
 }
 
+function Get-DayTotal {
+    # What the day's cap is measured against: capped sends logged today plus the cap places of the email and WhatsApp rows still queued for today
+    # or earlier. A held row (no arm, hook paused, pack fault) and a row due later take none.
+    param([Parameter(Mandatory)][string]$WorkspaceDir, [datetime]$Now = (Get-SgNow))
+    $n = Get-SentToday $WorkspaceDir; $tomorrow = $Now.Date.AddDays(1)
+    foreach ($lane in Get-ChildItem -LiteralPath (Join-Path $WorkspaceDir 'lanes') -Directory -ErrorAction SilentlyContinue) {
+        $armOf = Get-HookArms $lane.FullName
+        foreach ($r in @(Read-SendQueue $lane.FullName)) {
+            if ($r.channel -notin 'email', 'whatsapp' -or ($r.due -and [datetime]$r.due -ge $tomorrow) -or (Test-InLog $lane.FullName $r)) { continue }
+            if ((Test-HookPaused $lane.FullName $r) -or -not (Test-HookArm $armOf[$r.key]) -or (Get-RowPackFault $lane.FullName $r)) { continue }
+            $n += Get-RowWeight $lane.FullName $r
+        }
+    }
+    $n
+}
+
+function Test-SendWindowOpen([datetime]$Now = (Get-SgNow)) { $Now.Hour -lt $script:EndHour }   # today's end hour is still ahead
+
+function Get-RefusedItems {
+    # Queued email and WhatsApp rows held for a pack fault, for the owner's ping: company, channel and the reason without the file path.
+    param([Parameter(Mandatory)][string]$WorkspaceDir)
+    foreach ($lane in Get-ChildItem -LiteralPath (Join-Path $WorkspaceDir 'lanes') -Directory -ErrorAction SilentlyContinue) {
+        foreach ($r in @(Read-SendQueue $lane.FullName)) {
+            $fault = Get-RowPackFault $lane.FullName $r
+            if ($fault) { [pscustomobject]@{ Lane = $lane.Name; Key = $r.key; Company = (Get-Company $lane.FullName $r.key).name; Channel = $r.channel; Reason = ($fault -replace ' in .*$', '') } }
+        }
+    }
+}
+
 function Assert-DayHasRoom([string]$WorkspaceDir, [datetime]$Day, [datetime]$Now, [string[]]$Exclude, [int]$AddW, [int]$AddFu) {
     $load = Get-DayLoad -WorkspaceDir $WorkspaceDir -Day $Day -Now $Now -Exclude $Exclude
     $d = $Day.ToString('yyyy-MM-dd')
@@ -503,4 +532,4 @@ function Invoke-LaneDue($WorkspaceDir, $lane, [datetime]$Now, $EmailCaller, $Wha
     }
 }
 
-Export-ModuleMember -Function Get-HookPause, Get-LatestApprovals, Get-UnapprovedItems, Read-SendQueue, Add-ToSendQueue, Invoke-DueSends, Update-SendPlan, Move-SendItem, Switch-SendItems, Get-DuePortalItems, Get-RowWeight
+Export-ModuleMember -Function Get-HookPause, Get-LatestApprovals, Get-UnapprovedItems, Read-SendQueue, Add-ToSendQueue, Invoke-DueSends, Update-SendPlan, Move-SendItem, Switch-SendItems, Get-DuePortalItems, Get-RowWeight, Get-DayTotal, Test-SendWindowOpen, Get-RefusedItems
