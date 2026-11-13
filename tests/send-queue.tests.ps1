@@ -473,6 +473,45 @@ Assert-True ([bool](@($outN) -match '^held: no hook arm: K1 email')) "the held r
 Assert-True ([bool](@(Read-SendQueue $pN.Lane) | Where-Object key -EQ 'K1')) 'and stays queued'
 Assert-Equal 0 @(Read-SendLog $pN.Lane email | Where-Object key -EQ 'K1').Count 'nothing is logged for it'
 
+# A row whose outbox file holds a [placeholder] is held the same way: no room in the plan, no spent send, and it rejoins once the file is clean.
+$sqm = Get-Module SendQueue | Select-Object -First 1
+$wsP = New-TestLane
+$pP = New-PlanLane $wsP 'pf' 28
+Add-ToSendQueue $pP.Lane $pP.Items -Now $planNow | Out-Null
+Add-Content "$($pP.Lane)/prospects/p1/email.txt" 'Hi [Name]'
+& $sqm { param($l) $q = @(Read-SendQueue $l); ($q | Where-Object key -EQ 'K1').due = '2099-01-01T08:00:00'; Write-SendQueue $l $q } $pP.Lane
+Update-SendPlan -WorkspaceDir $wsP -Now $planNow
+$qp = @(Read-SendQueue $pP.Lane)
+Assert-Equal '2099-01-01T08:00:00' ($qp | Where-Object key -EQ 'K1').due 'the plan skips a row whose file has a placeholder'
+Assert-Equal 27 @($qp | Where-Object { $_.key -ne 'K1' -and (Get-DueDay $_) -eq $d0 }).Count 'and the row takes no place from today'
+Set-Content "$($pP.Lane)/prospects/p1/email.txt" "To: p1@example.com`nSubject: Hi`n`nBody 1"
+Update-SendPlan -WorkspaceDir $wsP -Now $planNow
+Assert-True ((Get-DueDay (Read-SendQueue $pP.Lane | Where-Object key -EQ 'K1')) -lt '2099') 'the row rejoins planning once its file is clean, with no queue edit'
+$wsQ = New-TestLane
+$pQ = New-PlanLane $wsQ 'pq' 2
+foreach ($n in 1, 2) { Set-Content "$($pQ.Lane)/prospects/p$n/contacts.md" "- Email: p$n@example.com" }
+Add-ToSendQueue $pQ.Lane $pQ.Items -Now $planNow | Out-Null
+Add-Content "$($pQ.Lane)/prospects/p1/email.txt" 'Hi [Name]'
+& $sqm { param($l) $q = @(Read-SendQueue $l); ($q | Where-Object key -EQ 'K1').due = '2026-11-02T08:00:00'; $k2 = $q | Where-Object key -EQ 'K2'; $k2.due = '2026-11-02T08:30:00'; $k2.note = 'pinned'; Write-SendQueue $l $q } $pQ.Lane
+$script:sent = 0
+$outQ = Invoke-DueSends $wsQ -Now ([datetime]'2026-11-02T09:00:00') -EmailCaller { param($m) $script:sent++ }
+Assert-Equal 1 $script:sent 'a placeholder row first in the queue does not block the next email'
+Assert-True ([bool](@($outQ) -match '^held: pack fault: K1 email')) "the held row is reported ($(@($outQ) -join ' | '))"
+Assert-Equal 0 @(Read-SendLog $pQ.Lane email | Where-Object key -EQ 'K1').Count 'nothing is logged for it'
+$wsW = New-TestLane
+$pW = New-WaQueueLane $wsW 'pw'
+Add-ToSendQueue $pW.Lane @($pW.Item) -Now $planNow | Out-Null
+Add-Content "$($pW.Lane)/prospects/w1/outbox/whatsapp-2.txt" 'Hi [Name]'
+& $sqm { param($l) $q = @(Read-SendQueue $l); $q[0].due = '2099-01-01T08:00:00'; Write-SendQueue $l $q } $pW.Lane
+Update-SendPlan -WorkspaceDir $wsW -Now $planNow
+Assert-Equal '2099-01-01T08:00:00' (Read-SendQueue $pW.Lane)[0].due 'a placeholder only in the second WhatsApp message holds the row'
+$pCap = New-PlanLane (New-TestLane) 'pg' 1
+Add-ToSendQueue $pCap.Lane $pCap.Items -Now $planNow | Out-Null
+$wsG = Split-Path (Split-Path $pCap.Lane -Parent) -Parent
+& $sqm { param($l) $q = @(Read-SendQueue $l); $q[0].due = '2026-11-02T08:00:00'; Write-SendQueue $l $q } $pCap.Lane
+Update-SendPlan -WorkspaceDir $wsG -Now $planNow
+Assert-True (-not (@(Read-SendQueue $pCap.Lane)[0].due -like '2099*')) 'a clean row is planned as before'
+
 # AE3: once 3 B- WhatsApp blocks or reports are on record, a B- WhatsApp is skipped and the B- email still goes.
 function New-HookLane([string]$Ws, [string]$Kind, [int]$Incidents, [string]$Arm = 'B-') {
     $lane = Join-Path $Ws 'lanes/hk'

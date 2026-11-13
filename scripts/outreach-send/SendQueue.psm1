@@ -72,6 +72,14 @@ function Get-FirstFile([string]$File) {
 
 function Get-RowFile([string]$LaneDir, $Row) { Join-Path $LaneDir "prospects/$($Row.folder)/$($Row.file)" }
 
+function Get-RowPackFault([string]$LaneDir, $Row) {
+    # '' or the first pack fault in the row's outbox file (a WhatsApp row: in any of its messages). Such a row waits like a no-arm row until the file is fixed.
+    if ($Row.channel -notin 'email', 'whatsapp') { return '' }
+    $file = Get-RowFile $LaneDir $Row
+    foreach ($f in $(if ($Row.channel -eq 'whatsapp') { Get-WhatsAppMessages $file } else { @($file) })) { $fault = Get-PackFault $f; if ($fault) { return $fault } }
+    ''
+}
+
 function Get-RowWeight([string]$LaneDir, $Row) {
     # Places in the daily cap the row will use: 1, or a WhatsApp's unsent messages not yet attempted today (a retry uses none).
     if ($Row.channel -eq 'portal') { return 0 }   # portal items are not capped
@@ -327,6 +335,7 @@ function Update-SendPlan {
                 $idx++
                 if (Test-InLog $lane.FullName $r) { continue }
                 if ((Test-HookPaused $lane.FullName $r) -or ($r.channel -ne 'portal' -and -not (Test-HookArm $armOf[$r.key]))) { continue }   # waits in the queue, takes no day's room
+                if (Get-RowPackFault $lane.FullName $r) { continue }   # a leftover placeholder: waits until the file is fixed, takes no day's room
                 if ($r.channel -eq 'portal' -and -not (Test-PortalOnly $lane.FullName $r.key $rows)) { continue }   # follows its company's first send; no day of its own
                 $w = Get-RowWeight $lane.FullName $r
                 $fu = Get-FirstFile $r.file
@@ -434,6 +443,7 @@ function Invoke-LaneDue($WorkspaceDir, $lane, [datetime]$Now, $EmailCaller, $Wha
             if ($q.channel -eq 'portal') { $keep += $q; continue }   # needs Chrome: the portal runner sends it (Get-DuePortalItems)
             if (Test-HookPaused $lane.FullName $q) { $keep += $q; continue }
             if (-not (Test-HookArm $armOf[$q.key])) { $keep += $q; $lines += "held: no hook arm: $($q.key) $($q.channel)"; continue }   # before the run's one send per channel
+            if (Get-RowPackFault $lane.FullName $q) { $keep += $q; $lines += "held: pack fault: $($q.key) $($q.channel)"; continue }   # before the run's one send per channel
             if ($q.channel -eq 'whatsapp' -and @(Get-OpenSends $lane.FullName whatsapp).Count) { $keep += $q; continue }   # stopped by an unknown send: it would be refused, so it must not take the run's one send
             $firstFile = Get-FirstFile $q.file
             if ($firstFile) {
