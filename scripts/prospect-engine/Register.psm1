@@ -136,7 +136,7 @@ $script:SourceArm = 'B-'                 # given only when a negative public sou
 
 function Get-HookArmList { $script:HookArms }
 
-function Get-HookArmWeight([string]$Arm) { [int]$script:HookArmWeights[$Arm] }
+function Get-HookArmWeight([string]$Arm) { [Math]::Max(1, [int]$script:HookArmWeights[$Arm]) }   # at least 1, so an arm can never stall the rotation
 
 function Test-HookArm([string]$Arm) { $Arm -cin $script:HookArms }
 
