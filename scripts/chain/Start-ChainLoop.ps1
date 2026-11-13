@@ -1,0 +1,62 @@
+# Runs the chain until each day's cap is met: one fresh headless `claude -p` run of -Batch prospects at a time, then rests until the next
+# 07:00 Singapore time. Stop it with Ctrl-C; the next run resumes from each prospect's status. The cap is Get-DailyCap (override included).
+# -Runner, -Ping, -Sleep and -Clock exist for tests and default to the real thing.
+[CmdletBinding()]
+param(
+    [int]$Batch = 10,
+    [string[]]$Lanes = @('bca-contractors'),
+    [int]$WakeHour = 7,
+    [int]$StallLimit = 2,
+    [string]$RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path,
+    [string]$OwnerServices = (Join-Path (Split-Path $RepoRoot -Parent) 'owner-services'),
+    [string]$StateDir = (Join-Path $RepoRoot '.local\chain-run'),
+    [scriptblock]$Runner, [scriptblock]$Ping, [scriptblock]$Sleep, [scriptblock]$Clock = { Get-SgNow },
+    [int]$MaxLoops = 0
+)
+Import-Module (Join-Path $PSScriptRoot 'Chain.psm1') -Force -DisableNameChecking
+Import-Module (Join-Path $PSScriptRoot '..\outreach-send\SendLog.psm1') -Force -DisableNameChecking
+Import-Module (Join-Path $PSScriptRoot '..\outreach-send\SendQueue.psm1') -Force -DisableNameChecking
+New-Item -ItemType Directory -Force $StateDir | Out-Null
+$ws = Get-SendSetting WORKSPACE_DIR
+$outFile = Join-Path $StateDir 'headless-out.txt'; $logFile = Join-Path $StateDir 'loop-log.txt'; $pingedFile = Join-Path $StateDir 'refused-pinged.txt'
+
+if (-not $Ping) { $Ping = { param($text) Push-Location $OwnerServices; try { python telegram_send/cli.py $text | Out-Null } catch { } finally { Pop-Location } } }
+if (-not $Sleep) { $Sleep = { param($until) while ((Get-SgNow) -lt $until) { Start-Sleep -Seconds 300 } } }
+if (-not $Runner) {
+    $Runner = {
+        param($lane, $n)
+        Set-Location $RepoRoot; git pull --ff-only origin main | Out-Null
+        $prompt = "Run the chain-run skill headless for lane $lane with a batch of $n prospects. Work unattended and end with the skill's closing line."
+        & claude -p $prompt --model sonnet --effort medium --dangerously-skip-permissions --chrome *> $outFile
+        (Get-Content $outFile -Tail 8 -ErrorAction SilentlyContinue) -join "`n"
+    }
+}
+function Write-LoopLog([string]$Text) { Add-Content $logFile ("{0:yyyy-MM-dd HH:mm} | {1}" -f (& $Clock), $Text) }
+
+$noProgress = 0; $last = $null; $i = 0; $iter = 0
+Write-LoopLog "loop start: batch $Batch, lanes $($Lanes -join ',')"
+:loop while ($true) {
+    if ($MaxLoops -and $iter++ -ge $MaxLoops) { break }
+    $pinged = @(Get-Content $pingedFile -ErrorAction SilentlyContinue)
+    foreach ($p in @(Get-RefusedPings @(Get-RefusedItems -WorkspaceDir $ws) $pinged)) {
+        & $Ping $p.Text; Add-Content $pingedFile $p.Id; Write-LoopLog "refused item pinged: $($p.Text)"
+    }
+    $now = & $Clock
+    $total = Get-DayTotal -WorkspaceDir $ws -Now $now; $cap = Get-DailyCap $now $ws
+    $act = Get-LoopAction -DayTotal $total -Cap $cap -WindowOpen (Test-SendWindowOpen $now) -LastOutput $last -NoProgress $noProgress -StallLimit $StallLimit
+    switch ($act.Action) {
+        'stop' { Write-LoopLog "stop: $($act.Reason)"; & $Ping "Loop stopped: $($act.Reason)"; break loop }
+        'rest' {
+            $wake = Get-NextWake $now $WakeHour
+            Write-LoopLog "rest until ${wake}: $($act.Reason)"; & $Ping "Loop: $($act.Reason). Resting until $($wake.ToString('ddd HH:mm'))."
+            & $Sleep $wake; $last = $null; $noProgress = 0
+        }
+        'run' {
+            $lane = $Lanes[$i % $Lanes.Count]; $i++
+            Write-LoopLog "run $i for ${lane}: $($act.Reason)"
+            $last = & $Runner $lane $Batch
+            $after = Get-DayTotal -WorkspaceDir $ws -Now (& $Clock)
+            $noProgress = if ($after -le $total) { $noProgress + 1 } else { 0 }
+        }
+    }
+}

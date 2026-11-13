@@ -27,17 +27,46 @@ function Get-ProspectFolder($LaneDir, $Row) {
 }
 
 function Get-ChainBatch {
-    param([Parameter(Mandatory)][string]$LaneDir, [string[]]$Keys = @())
+    param([Parameter(Mandatory)][string]$LaneDir, [string[]]$Keys = @(), [int]$Batch = 0)   # -Batch: the run's size, in place of the lane's daily target
     $part = @(Read-Register $LaneDir | Where-Object { $script:NextStage.Contains($_.status) -and (-not $Keys -or $_.key -in $Keys) } | ForEach-Object {
             [pscustomobject]@{ key = $_.key; folder = (Get-ProspectFolder $LaneDir $_); status = $_.status; NextStage = $script:NextStage[$_.status] }
         })
     $missing = @($part | Where-Object { -not $_.folder } | ForEach-Object key)
     if ($missing) { throw "No prospect folder for: $($missing -join ', '). Create the folder(s) before running the chain." }
-    $target = (Read-LaneSettings (Join-Path $LaneDir 'lane.md')).daily_target
+    $target = if ($Batch) { $Batch } else { (Read-LaneSettings (Join-Path $LaneDir 'lane.md')).daily_target }
     # A B- prospect at pack-ready waits on the owner's hook review, so it does not take a new pick's place.
     $gated = Get-GatedFolders $LaneDir
     $working = @($part | Where-Object { -not ($_.status -eq 'pack-ready' -and $gated[(Split-Path $_.folder -Leaf)]) }).Count
     [pscustomobject]@{ Prospects = $part; NewPicksNeeded = if ($Keys) { 0 } else { [Math]::Max(0, $target - $working) } }
+}
+
+function Get-LoopAction {
+    # The loop's next move. 'stop' when the last run ended without its closing line or two batches in a row added nothing; 'rest' when the
+    # day's cap is met or today's send window is closed; otherwise 'run'.
+    param([int]$DayTotal, [int]$Cap, [bool]$WindowOpen, [string]$LastOutput, [int]$NoProgress = 0, [int]$StallLimit = 2)
+    if ($LastOutput) {
+        if ($LastOutput -notmatch 'Run complete') {
+            $tail = @($LastOutput -split "\r?\n" | Where-Object { $_.Trim() }) | Select-Object -Last 1
+            return [pscustomobject]@{ Action = 'stop'; Reason = "the run ended without its closing line: $tail" }
+        }
+        if ($NoProgress -ge $StallLimit) { return [pscustomobject]@{ Action = 'stop'; Reason = "$NoProgress batches in a row added nothing to the day total" } }
+    }
+    if ($DayTotal -ge $Cap) { return [pscustomobject]@{ Action = 'rest'; Reason = "the day's cap is met ($DayTotal of $Cap)" } }
+    if (-not $WindowOpen) { return [pscustomobject]@{ Action = 'rest'; Reason = "today's send window is closed ($DayTotal of $Cap)" } }
+    [pscustomobject]@{ Action = 'run'; Reason = "$DayTotal of $Cap" }
+}
+
+function Get-NextWake([datetime]$Now, [int]$Hour = 7) {
+    $at = $Now.Date.AddHours($Hour)
+    if ($at -gt $Now) { $at } else { $at.AddDays(1) }
+}
+
+function Get-RefusedPings($Items, [string[]]$Pinged = @()) {
+    # One ping line per refused item not yet pinged; Id is what the caller records as pinged.
+    foreach ($i in @($Items)) {
+        $id = "$($i.Lane)|$($i.Key)|$($i.Channel)|$($i.Reason)"
+        if ($id -notin $Pinged) { [pscustomobject]@{ Id = $id; Text = "$($i.Company): $($i.Channel) refused, $($i.Reason)" } }
+    }
 }
 
 function Get-RotationRow {
@@ -201,4 +230,4 @@ function Add-HookReviewAnswer {
     [pscustomobject]$out
 }
 
-Export-ModuleMember -Function Start-ChainRun, Get-ChainBatch, Get-RotationRow, Add-ChainTelemetry, Add-Approval, Add-HookReviewAnswer,Get-ApprovalRef, Get-ApprovalPrint, Get-GatedApproved, Get-GatedFolders
+Export-ModuleMember -Function Start-ChainRun, Get-ChainBatch, Get-LoopAction, Get-NextWake, Get-RefusedPings, Get-RotationRow, Add-ChainTelemetry, Add-Approval, Add-HookReviewAnswer,Get-ApprovalRef, Get-ApprovalPrint, Get-GatedApproved, Get-GatedFolders

@@ -2,6 +2,7 @@
 . (Join-Path $PSScriptRoot 'TestHelpers.ps1')
 Import-Module (Join-Path $PSScriptRoot '..\scripts\prospect-engine\Register.psm1') -Force
 Import-Module (Join-Path $PSScriptRoot '..\scripts\chain\Chain.psm1') -Force
+Import-Module (Join-Path $PSScriptRoot '..\scripts\outreach-send\SendLog.psm1') -Force
 
 $fence = '```'
 function New-ChainLane([int]$Target) {
@@ -139,5 +140,65 @@ foreach ($k in 'UEN:T00TEST1A', 'UEN:T00TEST2A', 'UEN:T00TEST3A') {
 $nb = Get-ChainBatch $np
 Assert-Equal 2 $nb.NewPicksNeeded 'a B- prospect at pack-ready does not reduce new picks'
 Assert-Equal 3 @($nb.Prospects).Count 'it is still in the batch for review'
+
+# Get-ChainBatch -Batch: part-way prospects first, then new picks up to the batch size (the daily target is not used).
+$lb = New-ChainLane 8
+foreach ($k in 'A', 'B', 'C') { Add-Company $lb @{ key = $k; name = "Co $k" }; Set-ProspectStatus $lb $k 'qualified' -Actor engine; Set-ProspectStatus $lb $k 'selected' -Actor engine; New-Item -ItemType Directory -Force (Join-Path $lb "prospects/co-$($k.ToLower())") | Out-Null }
+$bb = Get-ChainBatch $lb -Batch 10
+Assert-Equal 3 @($bb.Prospects).Count 'with a batch size the part-way prospects are still listed'
+Assert-Equal 7 $bb.NewPicksNeeded 'new picks = batch size minus part-way'
+Assert-Equal 0 (Get-ChainBatch $lb -Batch 2).NewPicksNeeded 'a batch smaller than the part-way count needs no new picks'
+Assert-Equal 5 (Get-ChainBatch $lb).NewPicksNeeded 'without a batch size the daily target still applies'
+
+# The loop's decisions (Get-LoopAction), the next 07:00 (Get-NextWake) and the refused-item pings (Get-RefusedPings).
+$ok = "chatter`nRun complete - bca-contractors, chain 2026-11-13-1700."
+Assert-Equal 'run' (Get-LoopAction -DayTotal 44 -Cap 54 -WindowOpen $true).Action 'below the cap with the window open: run'
+Assert-Equal 'rest' (Get-LoopAction -DayTotal 54 -Cap 54 -WindowOpen $true).Action 'at the cap: rest'
+Assert-Equal 'rest' (Get-LoopAction -DayTotal 60 -Cap 54 -WindowOpen $true).Action 'above the cap: rest'
+Assert-Equal 'rest' (Get-LoopAction -DayTotal 40 -Cap 54 -WindowOpen $false).Action 'below the cap with the window closed: rest'
+Assert-Equal 'run' (Get-LoopAction -DayTotal 40 -Cap 54 -WindowOpen $true -LastOutput $ok).Action 'a finished run does not stop the loop'
+$stopA = Get-LoopAction -DayTotal 40 -Cap 54 -WindowOpen $true -LastOutput "working...`nSTOP: the M: drive is unavailable"
+Assert-True ($stopA.Action -eq 'stop' -and $stopA.Reason -match 'M: drive is unavailable') 'a run without its closing line stops the loop and names its last line'
+Assert-Equal 'stop' (Get-LoopAction -DayTotal 40 -Cap 54 -WindowOpen $true -LastOutput $ok -NoProgress 2).Action 'two batches in a row that added nothing stop the loop'
+Assert-Equal 'run' (Get-LoopAction -DayTotal 40 -Cap 54 -WindowOpen $true -LastOutput $ok -NoProgress 1).Action 'one such batch does not'
+Assert-Equal '2026-11-14T07:00:00' (Get-NextWake ([datetime]'2026-11-13T15:00:00') 7).ToString('s') 'the next 07:00 after 15:00 is tomorrow'
+Assert-Equal '2026-11-13T07:00:00' (Get-NextWake ([datetime]'2026-11-13T05:00:00') 7).ToString('s') 'the next 07:00 before 07:00 is today'
+Assert-Equal '2026-11-14T07:00:00' (Get-NextWake ([datetime]'2026-11-13T07:00:00') 7).ToString('s') 'at 07:00 sharp it is tomorrow'
+Assert-Equal '2026-12-01T07:00:00' (Get-NextWake ([datetime]'2026-11-30T23:30:00') 7).ToString('s') 'the next 07:00 crosses a month end'
+$rf = @([pscustomobject]@{ Lane = 'a'; Key = 'K1'; Company = 'ACME'; Channel = 'email'; Reason = 'placeholder [Name]' })
+$p1 = @(Get-RefusedPings $rf @())
+Assert-True ($p1.Count -eq 1 -and $p1[0].Text -match 'ACME' -and $p1[0].Text -match 'email' -and $p1[0].Text -match 'placeholder \[Name\]') 'a new refused item gets one ping naming company, channel and reason'
+Assert-Equal 0 @(Get-RefusedPings $rf @($p1[0].Id)).Count 'an item already pinged is not pinged again'
+
+# Smoke test of Start-ChainLoop.ps1 with a stub runner, ping, sleep and clock: no claude, no Telegram, no wait.
+function Add-LoggedSends([string]$LaneDir, [int]$N) {
+    $t = (Get-SgNow).ToString('s')
+    1..$N | ForEach-Object { [pscustomobject][ordered]@{ time = $t; key = "S$_"; folder = ''; account = ''; recipient = ''; file = 'email.txt'; hash = ''; result = 'attempting'; error = '' } } | Export-Csv (Join-Path $LaneDir 'sends-email.csv') -NoTypeInformation -Encoding utf8
+}
+function New-LoopWorkspace { $ws = New-TestLane; New-Item -ItemType Directory -Force (Join-Path $ws 'lanes/a') | Out-Null; $ws }
+function Invoke-LoopSmoke([scriptblock]$Runner, [int]$Max, [string]$Ws) {
+    # $st is shared by reference: the stub blocks are closures over it, so what they record is visible here.
+    $st = $script:st = @{ pings = [Collections.ArrayList]::new(); runs = 0; slept = [Collections.ArrayList]::new() }
+    $env:WORKSPACE_DIR = $Ws
+    $state = Join-Path ([IO.Path]::GetTempPath()) ("loop-" + [guid]::NewGuid().ToString('N'))
+    & (Join-Path $PSScriptRoot '..\scripts\chain\Start-ChainLoop.ps1') -StateDir $state -MaxLoops $Max -Clock { (Get-SgNow).Date.AddHours(10) } `
+        -Ping { param($t) $st.pings.Add($t) | Out-Null }.GetNewClosure() -Sleep { param($u) $st.slept.Add($u) | Out-Null }.GetNewClosure() `
+        -Runner ([scriptblock]::Create('param($l, $n) $st.runs++; ' + $Runner.ToString())).GetNewClosure() | Out-Null
+}
+$savedWs = $env:WORKSPACE_DIR
+Invoke-LoopSmoke { "Run complete - bca-contractors, chain x." } 6 (New-LoopWorkspace)
+Assert-Equal 2 $st.runs 'a loop whose batches add nothing runs two batches and stops'
+Assert-True ($st.pings[-1] -match 'Loop stopped' -and $st.pings[-1] -match 'added nothing') 'and pings why it stopped'
+Invoke-LoopSmoke { 'working...' } 6 (New-LoopWorkspace)
+Assert-True ($st.runs -eq 1 -and $st.pings[-1] -match 'closing line') 'a run without its closing line stops the loop after one batch'
+$wsR = New-LoopWorkspace; Add-LoggedSends (Join-Path $wsR 'lanes/a') 27
+Invoke-LoopSmoke { "Run complete - bca-contractors, chain x." } 2 $wsR
+Assert-Equal 0 $st.runs 'no run starts when the cap is already met'
+Assert-Equal (Get-NextWake ((Get-SgNow).Date.AddHours(10)) 7) $st.slept[0] 'the loop rests until the next 07:00'
+Assert-True ($st.pings[0] -match 'Resting') 'and pings when it rests'
+$wsS = New-LoopWorkspace
+Invoke-LoopSmoke ([scriptblock]::Create("Add-LoggedSends '$(Join-Path $wsS 'lanes/a')' 27; 'Run complete - bca-contractors, chain x.'")) 3 $wsS
+Assert-True ($st.runs -eq 1 -and $st.slept.Count -ge 1) 'a batch that reaches the cap is followed by a rest, not another batch'
+$env:WORKSPACE_DIR = $savedWs
 
 Complete-Test
