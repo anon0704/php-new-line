@@ -60,7 +60,7 @@ function Get-SentAngles {
             for ($i = 1; $i -lt $cols.Count; $i++) {
                 $ch = $cols[$i].ToLower()
                 if ($ch -eq 'whatsapp') { $result.WhatsApp = $cells[$i] }
-                elseif ($ch -in $script:Channels -and (Test-Path -LiteralPath (Join-Path $LaneDir "sends-$ch.csv")) -and (Read-SendLog $LaneDir $ch | Where-Object { $_.key -eq $Key -and $_.result -eq 'sent' })) { $result.Other += $cells[$i] }
+                elseif ($ch -in $script:Channels -and (Read-SendLog $LaneDir $ch | Where-Object { $_.key -eq $Key -and $_.result -eq 'sent' })) { $result.Other += $cells[$i] }
             }
         }
     }

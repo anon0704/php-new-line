@@ -11,7 +11,6 @@ Import-Module (Join-Path $PSScriptRoot 'ReplyDraft.psm1')
 
 $script:PageSize = 100
 $script:MaxPages = 30
-$script:ReplyColumns = 'time', 'key', 'folder', 'number', 'chat', 'msg_id', 'text', 'class'
 $script:Stamp = 'reply-desk-last-run'
 $script:Sweep = 'reply-desk-last-sweep'
 
@@ -31,25 +30,23 @@ function Get-WorkspaceStamp([string]$WorkspaceDir, [string]$Name) {
 }
 
 function Read-Messages {
-    # A chat's messages, paged until a page holds a recorded id or is short. $Seen is a hashtable of recorded ids.
-    param([scriptblock]$Caller, [string]$Session, [string]$ChatId, [hashtable]$Seen)
+    # A chat's messages, paged until a short page whatever the gateway's ordering.
+    param([scriptblock]$Caller, [string]$Session, [string]$ChatId)
     $all = @()
     for ($page = 0; $page -lt $script:MaxPages; $page++) {
         $got = @(& $Caller "/api/$Session/chats/$([uri]::EscapeDataString($ChatId))/messages" @{ limit = $script:PageSize; offset = $page * $script:PageSize; downloadMedia = 'false' } | ForEach-Object { $_ })
         $all += $got
-        if ($got.Count -lt $script:PageSize -or ($got | Where-Object { $Seen.ContainsKey([string]$_.id) })) { break }
+        if ($got.Count -lt $script:PageSize) { break }
     }
     $all
 }
 
 function Get-LidMap([scriptblock]$Caller, [string]$Session) {
-    # Phone digits -> linked chat id, from the gateway's lids list. An unavailable list means the phone chat alone is read.
+    # Phone digits -> linked chat id, from the gateway's lids list. A failed call throws, so the caller keeps its stamps.
     $map = @{}
-    try {
-        foreach ($x in @(& $Caller "/api/$Session/lids" @{ limit = 5000 } | ForEach-Object { $_ })) {
-            $d = Get-Digits ([string]$x.pn); if ($d -and $x.lid) { $map[$d] = [string]$x.lid }
-        }
-    } catch { }
+    foreach ($x in @(& $Caller "/api/$Session/lids" @{ limit = 5000 } | ForEach-Object { $_ })) {
+        $d = Get-Digits ([string]$x.pn); if ($d -and $x.lid) { $map[$d] = [string]$x.lid }
+    }
     $map
 }
 
@@ -105,21 +102,23 @@ function Invoke-ReplyCapture {
             $ids = @("$($p.Number)@c.us"); if ($lids.ContainsKey($p.Number)) { $ids += $lids[$p.Number] }
             foreach ($id in $ids) {
                 if (-not $full -and -not ($listed.ContainsKey($id) -and $listed[$id] -gt [long]$lastRun - 60)) { continue }
-                try { $msgs = Read-Messages $Caller $Session $id $seen } catch { $out.Errors++; continue }
+                try { $msgs = Read-Messages $Caller $Session $id } catch { $out.Errors++; continue }
                 foreach ($m in $msgs) {
                     if ($m.fromMe -or [long]$m.timestamp -lt $first - 3600 -or $seen.ContainsKey([string]$m.id)) { continue }
                     $class = Get-ReplyClass ([string]$m.body)
                     $at = ([datetimeoffset]::FromUnixTimeSeconds([long]$m.timestamp)).ToOffset([timespan]::FromHours(8)).ToString('s')
                     $row = [pscustomobject][ordered]@{ time = $at; key = $p.Key; folder = $p.Folder; number = $p.Number; chat = $id; msg_id = [string]$m.id; text = (([string]$m.body) -replace '\s+', ' ').Trim(); class = $class }
+                    # The block is written before the reply row, so a failed write is retried and a stop is never recorded without it.
+                    if ($class -eq 'stop') { [pscustomobject]@{ time = $at; key = $p.Key; number = $p.Number; msg_id = [string]$m.id } | Export-Csv -LiteralPath $files.DoNotContact -Append -NoTypeInformation -Encoding utf8 }
                     $row | Export-Csv -LiteralPath $files.Replies -Append -NoTypeInformation -Encoding utf8
                     $seen[[string]$m.id] = $true
-                    if ($class -eq 'stop') { [pscustomobject]@{ time = $at; key = $p.Key; number = $p.Number; msg_id = [string]$m.id } | Export-Csv -LiteralPath $files.DoNotContact -Append -NoTypeInformation -Encoding utf8 }
                     $out.New++; $out.Rows += $row
                 }
             }
         }
         Sync-ReplyStatus $dir
     }
+    if ($out.Errors) { return $out }   # a failed read keeps both stamps, so the next run reads again
     Set-Content -LiteralPath (Join-Path $WorkspaceDir $script:Stamp) -Value $nowEpoch -Encoding utf8
     if ($sweep) { Set-Content -LiteralPath (Join-Path $WorkspaceDir $script:Sweep) -Value $Now.ToString('yyyy-MM-dd') -Encoding utf8 }
     $out
@@ -151,7 +150,8 @@ function Send-ReplyPings {
             if ($pinged.ContainsKey($r.msg_id)) { continue }
             $co = try { Get-Company $dir $r.key } catch { $null }
             $name = if ($co -and $co.name) { $co.name } else { $r.key }
-            $draft = New-ChaseDraft -LaneDir $dir -Key $r.key -Class $r.class -Now $Now
+            # A draft that cannot be built (an unset CHASE_SLOT_HOURS, a malformed lane.md) must never stop the ping.
+            $draft = try { New-ChaseDraft -LaneDir $dir -Key $r.key -Class $r.class -Now $Now } catch { [pscustomobject]@{ Text = ''; Reason = "draft failed: $($_.Exception.Message)" } }
             $age = Get-ReplyAge $Now $r.time
             $head = "*Reply: $($lane.Name) · $name* ($($script:ClassLabel[$r.class])$(if ($age) { ", $age" }))"
             $body = if ($draft.Text) { "Draft:`n$($draft.Text)" } else { "No draft: $($draft.Reason)" }
@@ -159,7 +159,7 @@ function Send-ReplyPings {
             try {
                 & $Caller '/api/sendText' @{ chatId = (Get-NoticeChat $dir); text = $text } | Out-Null
                 [pscustomobject]@{ time = $Now.ToString('s'); key = $r.key; msg_id = $r.msg_id; class = $r.class } | Export-Csv -LiteralPath $files.Pings -Append -NoTypeInformation -Encoding utf8
-                $pinged[$r.msg_id] = $true; $sent++
+                $sent++
             } catch { $failed++ }
         }
     }

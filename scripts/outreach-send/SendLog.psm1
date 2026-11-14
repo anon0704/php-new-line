@@ -206,15 +206,16 @@ function Test-Sendable {
     if (Test-Path -LiteralPath (Join-Path $ws 'send-stop')) { return 'sending is stopped (send-stop file)' }
     if (-not (Get-ReplyOwner $LaneDir)) { return 'lane.md names no reply_owner' }
     # A number that asked to stop, in any lane's do-not-contact.csv (written by the reply desk), is never sent to; matched on its last 8 digits.
-    if ($Recipient -match '^\+?[\d ]+$') {
+    if ($Recipient -notmatch '@' -and (ConvertTo-Digits ([string]$Recipient)).Length -ge 7) {
         $tail = { param($n) $d = ConvertTo-Digits ([string]$n); $d.Substring([Math]::Max(0, $d.Length - 8)) }
         $want = & $tail $Recipient
         foreach ($l in Get-ChildItem -LiteralPath (Join-Path $ws 'lanes') -Directory -ErrorAction SilentlyContinue) {
             $f = Join-Path $l.FullName 'do-not-contact.csv'
-            if ((Test-Path -LiteralPath $f) -and (Import-Csv -LiteralPath $f | Where-Object { (& $tail $_.number) -eq $want })) { return "number is in do-not-contact.csv ($($l.Name))" }
+            $blocked = try { (Test-Path -LiteralPath $f) -and (Import-Csv -LiteralPath $f | Where-Object { (& $tail $_.number) -eq $want }) } catch { return "$f is unreadable" }   # an unreadable file blocks the send
+            if ($blocked) { return "number is in do-not-contact.csv ($($l.Name))" }
         }
     }
-    $contacts =Join-Path $LaneDir "prospects/$Folder/contacts.md"
+    $contacts = Join-Path $LaneDir "prospects/$Folder/contacts.md"
     if (-not (Test-Path -LiteralPath $contacts)) { return "no contacts.md for $Folder" }
     $text = Get-Content -LiteralPath $contacts -Raw
     # A mobile is matched on its digits, so '9123 4567' and '+65 91234567' in contacts.md both count.

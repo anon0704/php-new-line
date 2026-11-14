@@ -39,6 +39,7 @@ $other = Join-Path $ws 'lanes/lane-b'; New-Item -ItemType Directory $other -Forc
 [pscustomobject]@{ time = '2026-11-13T10:00:00'; key = 'X'; number = '6591234567'; msg_id = 'm1' } | Export-Csv "$other/do-not-contact.csv" -NoTypeInformation
 Assert-True ((Test-Sendable $lane whatsapp $key $folder '+65 9123 4567') -match 'do-not-contact') 'a number blocked in another lane is refused here'
 Assert-True ((Test-Sendable $lane whatsapp $key $folder '91234567') -match 'do-not-contact') 'the block matches with or without the country code'
+Assert-True ((Test-Sendable $lane whatsapp $key $folder '(65) 9123-4567') -match 'do-not-contact') 'a number written with punctuation is still blocked'
 Assert-Equal '' (Test-Sendable $lane email $key $folder 'boss@example.com' $out) 'an email address is unaffected by the block'
 Remove-Item "$other/do-not-contact.csv"
 $noOwner = New-TestSendLane (New-TestLane) 'lane-x' -NoOwner

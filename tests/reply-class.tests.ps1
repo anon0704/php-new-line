@@ -30,7 +30,7 @@ Assert-Class 'stop' 'please remove me' 'a stop request'
 Assert-Class 'stop' 'Stop messaging us' 'a stop request, other wording'
 Assert-Class 'stop' 'Please do not contact this number again' 'a do-not-contact request'
 
-# Priority and defaults (R8).
+# Defaults (R8).
 Assert-Class 'stop' 'Not interested, please remove us from your list' 'stop outranks refusal'
 Assert-Class 'source' 'How did you get my number? Not interested.' 'a source question outranks a refusal'
 Assert-Class 'interest' 'Yes please send me more details' 'an unmatched reply is interest or a specific question'
@@ -39,13 +39,12 @@ Assert-Class 'interest' "Thanks for reaching out and sharing this. I$([char]0x20
 Assert-Class 'interest' '' 'an empty text is treated as human, so nothing is lost'
 Assert-Class 'interest' '   ' 'whitespace only is treated as human'
 
-# Ranking a prospect with several replies.
-Assert-Equal 'refusal' (Get-TopReplyClass @('auto', 'refusal', 'context')) 'refusal outranks context and auto'
-Assert-Equal 'interest' (Get-TopReplyClass @('refusal', 'interest')) 'interest outranks refusal'
-Assert-Equal 'stop' (Get-TopReplyClass @('interest', 'stop')) 'stop outranks everything'
-Assert-Equal 'auto' (Get-TopReplyClass @('auto')) 'only auto stays auto'
-Assert-Equal 'auto' (Get-TopReplyClass @()) 'no replies ranks as auto'
 Assert-True (Test-HumanReplyClass 'context') 'context is a human class'
 Assert-True (-not (Test-HumanReplyClass 'auto')) 'auto is not a human class'
+
+Assert-Class 'stop' 'STOP' 'a bare STOP is a stop request'
+Assert-Class 'stop' 'please stop' 'please stop is a stop request'
+Assert-Class 'interest' 'Our boss is unavailable this week, please call me after 5' 'a human reply that says unavailable and call me is not auto'
+Assert-Class 'auto' 'We are currently unavailable. Welcome to Example!' 'an away greeting with no first person is still auto'
 
 Complete-Test

@@ -136,6 +136,14 @@ $bad = { param($path, $query)
 }
 Invoke-ReplyCapture -WorkspaceDir $ws3 -Caller $bad -Session 'test' -Now $now | Out-Null
 Assert-Equal 1 @(Import-Csv "$lane3/replies.csv").Count 'one chat failing does not stop the others'
+$recovered = { param($path, $query)
+    if ($path -match '/lids$') { return @() }
+    if ($path -match '/chats$') { return @([pscustomobject]@{ id = '6591110011@c.us'; conversationTimestamp = 1 }, [pscustomobject]@{ id = '6591110012@c.us'; conversationTimestamp = 1 }) }
+    if ($path -match '6591110011') { return @([pscustomobject]@{ id = 'z0'; fromMe = $false; body = 'Not interested'; timestamp = 1794288030; hasMedia = $false }) }
+    return @([pscustomobject]@{ id = 'z1'; fromMe = $false; body = 'No thanks'; timestamp = 1794288018; hasMedia = $false })
+}
+Invoke-ReplyCapture -WorkspaceDir $ws3 -Caller $recovered -Session 'test' -Now $now.AddMinutes(5) | Out-Null
+Assert-Equal 2 @(Import-Csv "$lane3/replies.csv").Count 'a chat whose read failed is read again on the next run, though its activity is older than the last run'
 
 # A lane without reply_owner is skipped.
 $ws4 = New-TestLane
@@ -223,6 +231,16 @@ Set-Content "$lane9/lane.md" 'other: x' -Encoding utf8
 $global:posts = @()
 Invoke-ReplyDesk -WorkspaceDir $ws9 -ReadCaller (New-Gateway @([pscustomobject]@{ id = '6591110051@c.us'; conversationTimestamp = $tsNow }) @() @{ '6591110051@c.us' = @(msg 't1' $false 'No thanks' ($tsNow - 30)) }) -PostCaller $post -Session 'test' -Now $now | Out-Null
 Assert-Equal 0 $global:posts.Count 'a lane with no reply_owner posts nothing'
+# An unset CHASE_SLOT_HOURS must not stop the ping: it posts with the reason in place of a draft.
+$env:CHASE_SLOT_HOURS_SAVE = $env:CHASE_SLOT_HOURS; Remove-Item Env:CHASE_SLOT_HOURS
+$ws10 = New-TestLane
+$lane10 = New-ReplyLane $ws10 'j' @(@{ key = 'U1'; name = 'Unset Pte'; number = '91110061'; status = 'sent'; sent = $sendAt })
+Add-Content "$lane10/lane.md" "chase_lines:`n- Cash across projects: We build a rolling cash forecast."
+$global:posts = @()
+$env:SETTINGS_PROBE = ''
+Invoke-ReplyDesk -WorkspaceDir $ws10 -ReadCaller (New-Gateway @([pscustomobject]@{ id = '6591110061@c.us'; conversationTimestamp = $tsNow }) @() @{ '6591110061@c.us' = @(msg 'u1' $false 'No thanks' ($tsNow - 30)) }) -PostCaller $post -Session 'test' -Now $now | Out-Null
+Assert-True ($global:posts.Count -eq 1 -and $global:posts[0].text -match 'No draft: draft failed') 'an unset CHASE_SLOT_HOURS still posts the ping, with the reason'
+$env:CHASE_SLOT_HOURS = $env:CHASE_SLOT_HOURS_SAVE
 Remove-Item Env:CHASE_SLOT_HOURS
 
 Complete-Test
