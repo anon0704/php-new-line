@@ -4,8 +4,10 @@
 
 Import-Module (Join-Path $PSScriptRoot '..\outreach-send\SendLog.psm1')
 Import-Module (Join-Path $PSScriptRoot '..\outreach-send\Send-WhatsApp.psm1')
+Import-Module (Join-Path $PSScriptRoot '..\outreach-send\SendNotice.psm1')
 Import-Module (Join-Path $PSScriptRoot '..\prospect-engine\Register.psm1')
 Import-Module (Join-Path $PSScriptRoot 'ReplyClass.psm1')
+Import-Module (Join-Path $PSScriptRoot 'ReplyDraft.psm1')
 
 $script:PageSize = 100
 $script:MaxPages = 30
@@ -123,4 +125,59 @@ function Invoke-ReplyCapture {
     $out
 }
 
-Export-ModuleMember -Function Invoke-ReplyCapture, Get-ReplyFiles
+$script:ClassLabel = @{ stop = 'stop request'; source = 'source question'; context = 'context question'; refusal = 'refusal'; interest = 'interest or a question' }
+
+function Get-ReplyAge([datetime]$Now, [string]$Time) {
+    $span = $Now - [datetime]$Time
+    if ($span.TotalHours -lt 24) { return }
+    "earlier reply, $([int][Math]::Floor($span.TotalDays)) day(s) ago"
+}
+
+function Send-ReplyPings {
+    # One WhatsApp post per human or stop reply not yet pinged, to the lane's notify_to chat; a failed post is retried next run.
+    # Posts only: nothing is read from the chat, and no send-log row is written.
+    param(
+        [Parameter(Mandatory)][string]$WorkspaceDir,
+        [scriptblock]$Caller = { param($path, $body) Invoke-Waha $path $body -TimeoutSec 20 },
+        [datetime]$Now = (Get-SgNow)
+    )
+    $sent = 0; $failed = 0
+    foreach ($lane in Get-ChildItem -LiteralPath (Join-Path $WorkspaceDir 'lanes') -Directory -ErrorAction SilentlyContinue) {
+        $dir = $lane.FullName
+        if (-not (Get-ReplyOwner $dir)) { continue }
+        $files = Get-ReplyFiles $dir
+        $pinged = @{}; foreach ($p in Read-Csv $files.Pings) { $pinged[$p.msg_id] = $true }
+        foreach ($r in Read-Csv $files.Replies | Where-Object { Test-HumanReplyClass $_.class } | Sort-Object time) {
+            if ($pinged.ContainsKey($r.msg_id)) { continue }
+            $co = try { Get-Company $dir $r.key } catch { $null }
+            $name = if ($co -and $co.name) { $co.name } else { $r.key }
+            $draft = New-ChaseDraft -LaneDir $dir -Key $r.key -Class $r.class -Now $Now
+            $age = Get-ReplyAge $Now $r.time
+            $head = "*Reply: $($lane.Name) · $name* ($($script:ClassLabel[$r.class])$(if ($age) { ", $age" }))"
+            $body = if ($draft.Text) { "Draft:`n$($draft.Text)" } else { "No draft: $($draft.Reason)" }
+            $text = "$head`n`"$($r.text)`"`n`n$body"
+            try {
+                & $Caller '/api/sendText' @{ chatId = (Get-NoticeChat $dir); text = $text } | Out-Null
+                [pscustomobject]@{ time = $Now.ToString('s'); key = $r.key; msg_id = $r.msg_id; class = $r.class } | Export-Csv -LiteralPath $files.Pings -Append -NoTypeInformation -Encoding utf8
+                $pinged[$r.msg_id] = $true; $sent++
+            } catch { $failed++ }
+        }
+    }
+    [pscustomobject]@{ Sent = $sent; Failed = $failed }
+}
+
+function Invoke-ReplyDesk {
+    # One run: capture and record new replies, then ping the human ones.
+    param(
+        [Parameter(Mandatory)][string]$WorkspaceDir,
+        [scriptblock]$ReadCaller = { param($path, $query) Invoke-WahaGet $path $query },
+        [scriptblock]$PostCaller = { param($path, $body) Invoke-Waha $path $body -TimeoutSec 20 },
+        [string]$Session = (Get-SendSetting WAHA_SESSION),
+        [datetime]$Now = (Get-SgNow)
+    )
+    $cap = Invoke-ReplyCapture -WorkspaceDir $WorkspaceDir -Caller $ReadCaller -Session $Session -Now $Now
+    $ping = Send-ReplyPings -WorkspaceDir $WorkspaceDir -Caller $PostCaller -Now $Now
+    [pscustomobject]@{ New = $cap.New; Pinged = $ping.Sent; PingFailed = $ping.Failed; ReadErrors = $cap.Errors }
+}
+
+Export-ModuleMember -Function Invoke-ReplyCapture, Send-ReplyPings, Invoke-ReplyDesk, Get-ReplyFiles

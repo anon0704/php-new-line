@@ -156,4 +156,73 @@ Assert-Equal 'sent' (@(Import-Csv "$lane5/prospects.csv") | ForEach-Object statu
 Invoke-ReplyCapture -WorkspaceDir $ws5 -Caller $gwl -Session 'test' -Now $now.AddMinutes(5) | Out-Null
 Assert-Equal 'replied' (@(Import-Csv "$lane5/prospects.csv") | ForEach-Object status) 'the next run syncs the status'
 
+# U4: pings. A lane with chase lines and a notify chat; the post caller records every call.
+$env:CHASE_SLOT_HOURS = '11:00,15:30'
+$ws6 = New-TestLane
+$lane6 = New-ReplyLane $ws6 'f' @(
+    @{ key = 'Q1'; name = 'Quill Pte'; number = '91110021'; status = 'sent'; sent = $sendAt }
+    @{ key = 'Q2'; name = 'Quartz Pte'; number = '91110022'; status = 'sent'; sent = $sendAt }
+    @{ key = 'Q3'; name = 'Quasar Pte'; number = '91110023'; status = 'sent'; sent = $sendAt }
+)
+Add-Content "$lane6/lane.md" "chase_source: Your number is listed in the public contractor registry.`nchase_lines:`n- Keying and matching: We set up AI that reads supplier invoices and matches them to your POs.`n- Cash across projects: We build a rolling cash forecast from claims due in and payments due out.`n`n| Row | WhatsApp | Call | Email | LinkedIn |`n|---|---|---|---|---|`n| 1 | Keying and matching | Cash across projects | Profit | Owed |"
+@([pscustomobject]@{ time = $sendAt; key = 'Q1'; row = '1' }, [pscustomobject]@{ time = $sendAt; key = 'Q2'; row = '1' }, [pscustomobject]@{ time = $sendAt; key = 'Q3'; row = '1' }) | Export-Csv "$lane6/rotation-log.csv" -NoTypeInformation
+$tsNow = [long]([datetimeoffset]::new($now.AddHours(-8), [timespan]::Zero)).ToUnixTimeSeconds()
+$msgs6 = @{
+    '6591110021@c.us' = @((msg 'q1a' $false 'Thank you for contacting Quill! We will get back to you shortly.' ($tsNow - 120)), (msg 'q1b' $false 'No thanks' ($tsNow - 60)))
+    '6591110022@c.us' = @(msg 'q2a' $false 'Sorry how do you get my mobile no.?' ($sendEpoch + 86400 + 100))
+    '6591110023@c.us' = @(msg 'q3a' $false 'please remove me' ($tsNow - 30))
+}
+$chats6 = @(foreach ($k in $msgs6.Keys) { [pscustomobject]@{ id = $k; conversationTimestamp = $tsNow } })
+$readGw = New-Gateway $chats6 @() $msgs6
+$global:posts = @()
+$post = { param($path, $body) $global:posts += [pscustomobject]@{ path = $path; chat = $body.chatId; text = $body.text } }
+$res = Invoke-ReplyDesk -WorkspaceDir $ws6 -ReadCaller $readGw -PostCaller $post -Session 'test' -Now $now
+Assert-Equal 3 $res.Pinged 'three pings: a refusal, a source question and a stop (the auto-reply is not pinged)'
+Assert-True (@($global:posts | Where-Object { $_.path -ne '/api/sendText' }).Count -eq 0) 'the desk only posts; it never reads the chat'
+Assert-True (@($global:posts | Where-Object { $_.chat -ne '120363000000000001@g.us' }).Count -eq 0) 'every ping goes to the lane notify chat'
+$ref = $global:posts | Where-Object { $_.text -match 'Quill' }
+Assert-True ($ref.text -match 'No thanks' -and $ref.text -match 'refusal' -and $ref.text -match 'Draft:') 'the refusal ping has the reply, its class and a draft'
+Assert-True ($ref.text -notmatch 'Thank you for contacting Quill') 'the auto-reply is not in the ping'
+$srcp = $global:posts | Where-Object { $_.text -match 'Quartz' }
+Assert-True ($srcp.text -match 'earlier reply' -and $srcp.text -match 'public contractor registry') 'the older source-question ping is marked as an earlier reply and answers the source'
+$stp = $global:posts | Where-Object { $_.text -match 'Quasar' }
+Assert-True ($stp.text -match 'stop request' -and $stp.text -match '(?i)understood') 'the stop ping carries the last-touch draft'
+Assert-Equal 3 @(Import-Csv "$lane6/reply-pings.csv").Count 'three ping rows are recorded'
+
+$global:posts = @()
+$again = Invoke-ReplyDesk -WorkspaceDir $ws6 -ReadCaller (New-Gateway $chats6 @() $msgs6) -PostCaller $post -Session 'test' -Now $now.AddMinutes(5)
+Assert-Equal 0 $again.Pinged 'a second run posts nothing'
+Assert-Equal 0 $global:posts.Count 'and no message goes out'
+
+# A failed post leaves no ping row and is retried on the next run.
+$ws7 = New-TestLane
+$lane7 = New-ReplyLane $ws7 'g' @(@{ key = 'R1'; name = 'Retry Pte'; number = '91110031'; status = 'sent'; sent = $sendAt })
+Add-Content "$lane7/lane.md" "chase_lines:`n- Cash across projects: We build a rolling cash forecast."
+$m7 = @{ '6591110031@c.us' = @(msg 'r1' $false 'No thanks' ($tsNow - 60)) }
+$c7 = @([pscustomobject]@{ id = '6591110031@c.us'; conversationTimestamp = $tsNow })
+$down = { param($path, $body) throw 'gateway down' }
+$bad = Invoke-ReplyDesk -WorkspaceDir $ws7 -ReadCaller (New-Gateway $c7 @() $m7) -PostCaller $down -Session 'test' -Now $now
+Assert-Equal 1 $bad.PingFailed 'a failed post is counted'
+Assert-True (-not (Test-Path "$lane7/reply-pings.csv")) 'and leaves no ping row'
+$global:posts = @()
+$ok = Invoke-ReplyDesk -WorkspaceDir $ws7 -ReadCaller (New-Gateway $c7 @() $m7) -PostCaller $post -Session 'test' -Now $now.AddMinutes(5)
+Assert-Equal 1 $ok.Pinged 'the next run retries it'
+Assert-True ($global:posts[0].text -match 'No draft: no chase angle|Draft:') 'with a draft or the reason none was made'
+
+# A lane with no chase lines still pings, with the reason in place of a draft.
+$ws8 = New-TestLane
+$lane8 = New-ReplyLane $ws8 'h' @(@{ key = 'S1'; name = 'Plain Pte'; number = '91110041'; status = 'sent'; sent = $sendAt })
+$global:posts = @()
+Invoke-ReplyDesk -WorkspaceDir $ws8 -ReadCaller (New-Gateway @([pscustomobject]@{ id = '6591110041@c.us'; conversationTimestamp = $tsNow }) @() @{ '6591110041@c.us' = @(msg 's1' $false 'No thanks' ($tsNow - 30)) }) -PostCaller $post -Session 'test' -Now $now | Out-Null
+Assert-True ($global:posts.Count -eq 1 -and $global:posts[0].text -match 'No draft: lane.md has no chase_lines') 'a lane with no chase_lines pings with the reason'
+
+# A lane with no reply_owner is skipped entirely.
+$ws9 = New-TestLane
+$lane9 = New-ReplyLane $ws9 'i' @(@{ key = 'T1'; name = 'No Owner Pte'; number = '91110051'; status = 'sent'; sent = $sendAt })
+Set-Content "$lane9/lane.md" 'other: x' -Encoding utf8
+$global:posts = @()
+Invoke-ReplyDesk -WorkspaceDir $ws9 -ReadCaller (New-Gateway @([pscustomobject]@{ id = '6591110051@c.us'; conversationTimestamp = $tsNow }) @() @{ '6591110051@c.us' = @(msg 't1' $false 'No thanks' ($tsNow - 30)) }) -PostCaller $post -Session 'test' -Now $now | Out-Null
+Assert-Equal 0 $global:posts.Count 'a lane with no reply_owner posts nothing'
+Remove-Item Env:CHASE_SLOT_HOURS
+
 Complete-Test
