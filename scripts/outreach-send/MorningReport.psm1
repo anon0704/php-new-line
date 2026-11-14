@@ -42,13 +42,18 @@ function Get-MorningReport {
     $lanes = @($allLanes | Where-Object { (Get-NotifyMode $_.FullName) -in 'daily', 'both' })
     if ($allLanes.Count -and -not $lanes.Count) { return }
 
-    $reached = @{}; $emails = 0; $whatsapps = 0; $going = 0
+    $reached = @{}; $emails = 0; $whatsapps = 0; $going = 0; $repHuman = 0; $repAuto = 0
     $liRows = $false; $liSent = @{}; $credits = $null; $creditsAt = [datetime]::MinValue
     foreach ($lane in $lanes) {
         foreach ($r in Read-SendLog $lane.FullName 'linkedin') {
             $at = [datetime]$r.time
             if ($at.Date -eq $day) { $liRows = $true; if ($r.result -eq 'sent') { $liSent["$($lane.Name)|$($r.key)|$($r.file)"] = $true } }
             if ($r.result -eq 'sent' -and "$($r.error)" -match 'credits-left:\s*(\d+)' -and $at -ge $creditsAt) { $credits = $Matches[1]; $creditsAt = $at }
+        }
+        # Yesterday's WhatsApp replies recorded by the reply desk: auto-replies are counted apart from human ones.
+        $repFile = Join-Path $lane.FullName 'replies.csv'
+        if (Test-Path -LiteralPath $repFile) {
+            foreach ($rep in Import-Csv -LiteralPath $repFile | Where-Object { ([datetime]$_.time).Date -eq $day }) { if ($rep.class -eq 'auto') { $repAuto++ } else { $repHuman++ } }
         }
         foreach ($ch in $script:Channels) {
             foreach ($r in Read-SendLog $lane.FullName $ch) {
@@ -70,6 +75,7 @@ function Get-MorningReport {
         ''
         "* Emails sent: $emails"
         "* WhatsApps sent: $whatsapps"
+        if ($repHuman + $repAuto) { "* WhatsApp replies: $repHuman human, $repAuto auto" }
         if ($liRows) { "* LinkedIn sent: $($liSent.Count)" }
         if ($liRows -and $null -ne $credits) { "* LinkedIn credits left: $credits" }
     ) -join "`n"

@@ -149,4 +149,16 @@ Set-LastRun -WorkspaceDir $ws7 -Now ([datetime]'2026-11-02T19:50:00')
 $t7 = Get-MorningReport -WorkspaceDir $ws7 -Now $now
 Assert-True (($t7 -match 'LinkedIn sent: 1\b') -and ($t7 -notmatch 'credits')) 'no credits reading means no credits part'
 
+# Reply desk counts: yesterday's replies, human and auto apart; the line is absent without a replies file.
+Assert-True ($t7 -notmatch 'WhatsApp replies') 'no replies.csv means no replies line'
+$ws8 = New-TestLane
+$g = Join-Path $ws8 'lanes/g'; New-Item -ItemType Directory -Path $g | Out-Null
+Add-SendRow $g whatsapp G1 whatsapp.txt "${y}10:00:00"
+Set-LastRun -WorkspaceDir $ws8 -Now ([datetime]'2026-11-02T19:50:00')
+foreach ($rep in @(@('r1', 'refusal', "${y}11:00:00"), @('r2', 'auto', "${y}11:05:00"), @('r3', 'auto', "${y}12:05:00"), @('r4', 'interest', '2026-10-30T09:00:00'))) {
+    Add-Csv (Join-Path $g 'replies.csv') ([pscustomobject]@{ time = $rep[2]; key = 'G1'; folder = 'f'; number = '6591110001'; chat = 'c'; msg_id = $rep[0]; text = 'x'; class = $rep[1] })
+}
+$t8 = Get-MorningReport -WorkspaceDir $ws8 -Now $now
+Assert-True ($t8 -match '\* WhatsApp replies: 1 human, 2 auto') 'yesterday''s replies are counted, human apart from auto, and an older one is left out'
+
 Complete-Test
