@@ -44,7 +44,7 @@ $env:CHASE_SLOT_HOURS = '11:00,15:30'
 $d = New-ChaseDraft -LaneDir $lane -Key 'K1' -Class 'refusal' -Now $tue
 Assert-True ($d.Text -and -not $d.Reason) 'a refusal draft is made'
 Assert-True ($d.Text -notmatch 'Keying and matching|reads supplier invoices') 'it does not repeat the WhatsApp angle'
-Assert-True ($d.Text -match 'profit per project|Profit per project|tag costs') 'it leads with an angle sent on no channel'
+Assert-True ($d.Text -match 'rolling cash forecast' -and $d.Text -notmatch 'tag costs') 'it leads with an angle sent on no channel (the email angle is already used)'
 Assert-True ($d.Text -match 'Wed 18 Nov, 11am' -and $d.Text -match 'Thurs 19 Nov, 3:30pm') 'it carries the two slots'
 Assert-True ($d.Text -match '30-minute') 'it asks for the 30-minute review'
 Assert-True ($d.Text.Length -lt 450) 'it is short'
