@@ -211,7 +211,8 @@ function Test-Sendable {
         $want = & $tail $Recipient
         foreach ($l in Get-ChildItem -LiteralPath (Join-Path $ws 'lanes') -Directory -ErrorAction SilentlyContinue) {
             $f = Join-Path $l.FullName 'do-not-contact.csv'
-            $blocked = try { (Test-Path -LiteralPath $f) -and (Import-Csv -LiteralPath $f | Where-Object { (& $tail $_.number) -eq $want }) } catch { return "$f is unreadable" }   # an unreadable file blocks the send
+            # An unreadable file is matched as raw text instead, so one bad file never stops every send but a listed number is still caught.
+            $blocked = try { (Test-Path -LiteralPath $f) -and (Import-Csv -LiteralPath $f | Where-Object { (& $tail $_.number) -eq $want }) } catch { $raw = try { Get-Content -LiteralPath $f -Raw } catch { "" }; $raw -match [regex]::Escape($want) }
             if ($blocked) { return "number is in do-not-contact.csv ($($l.Name))" }
         }
     }

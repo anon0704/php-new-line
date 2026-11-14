@@ -164,6 +164,15 @@ Assert-Equal 'sent' (@(Import-Csv "$lane5/prospects.csv") | ForEach-Object statu
 Invoke-ReplyCapture -WorkspaceDir $ws5 -Caller $gwl -Session 'test' -Now $now.AddMinutes(5) | Out-Null
 Assert-Equal 'replied' (@(Import-Csv "$lane5/prospects.csv") | ForEach-Object status) 'the next run syncs the status'
 
+# A linked-id chat the gateway does not list is still read on an incremental run, and a persistent read error does not hold the desk in full mode.
+$wsx = New-TestLane
+$lanex = New-ReplyLane $wsx 'k' @(@{ key = 'V1'; name = 'Unlisted Pte'; number = '91110071'; status = 'sent'; sent = $sendAt })
+$tsx = [long]([datetimeoffset]::new($now.AddHours(-8), [timespan]::Zero)).ToUnixTimeSeconds()
+$gwx = New-Gateway @([pscustomobject]@{ id = '6591110071@c.us'; conversationTimestamp = 1 }) @([pscustomobject]@{ lid = '777@lid'; pn = '6591110071@c.us' }) @{ '777@lid' = @(msg 'v1' $false 'No thanks' ($tsx - 20)) }
+Invoke-ReplyCapture -WorkspaceDir $wsx -Caller (New-Gateway @() @() @{}) -Session 'test' -Now $now.AddMinutes(-70) | Out-Null
+Invoke-ReplyCapture -WorkspaceDir $wsx -Caller $gwx -Session 'test' -Now $now | Out-Null
+Assert-Equal 1 @(Import-Csv "$lanex/replies.csv").Count 'a reply under a linked id the chat list omits is found on the next run'
+
 # U4: pings. A lane with chase lines and a notify chat; the post caller records every call.
 $env:CHASE_SLOT_HOURS = '11:00,15:30'
 $ws6 = New-TestLane

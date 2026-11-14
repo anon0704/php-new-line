@@ -41,6 +41,10 @@ Assert-True ((Test-Sendable $lane whatsapp $key $folder '+65 9123 4567') -match 
 Assert-True ((Test-Sendable $lane whatsapp $key $folder '91234567') -match 'do-not-contact') 'the block matches with or without the country code'
 Assert-True ((Test-Sendable $lane whatsapp $key $folder '(65) 9123-4567') -match 'do-not-contact') 'a number written with punctuation is still blocked'
 Assert-Equal '' (Test-Sendable $lane email $key $folder 'boss@example.com' $out) 'an email address is unaffected by the block'
+Set-Content "$other/do-not-contact.csv" "number,number`n91234567,x" -Encoding utf8   # duplicate headers: Import-Csv throws
+Assert-True ((Test-Sendable $lane whatsapp $key $folder '91234567') -match 'do-not-contact') 'a corrupt do-not-contact.csv still blocks a number it lists, by raw text'
+Set-Content "$other/do-not-contact.csv" "number,number`nnothing,x" -Encoding utf8
+Assert-Equal '' (Test-Sendable $lane whatsapp $key $folder '91234567') 'a corrupt do-not-contact.csv that lists nothing does not stop other sends'
 Remove-Item "$other/do-not-contact.csv"
 $noOwner = New-TestSendLane (New-TestLane) 'lane-x' -NoOwner
 Assert-True ((Test-Sendable $noOwner email $key $folder 'boss@example.com') -match 'reply_owner') 'a lane with no reply owner is refused'

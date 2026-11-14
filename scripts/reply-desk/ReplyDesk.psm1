@@ -10,7 +10,7 @@ Import-Module (Join-Path $PSScriptRoot 'ReplyClass.psm1')
 Import-Module (Join-Path $PSScriptRoot 'ReplyDraft.psm1')
 
 $script:PageSize = 100
-$script:MaxPages = 30
+$script:MaxPages = 200
 $script:Stamp = 'reply-desk-last-run'
 $script:Sweep = 'reply-desk-last-sweep'
 
@@ -65,12 +65,14 @@ function Sync-ReplyStatus {
     # Moves each prospect with a human reply from sent to replied, through Set-ProspectStatus and with no positive flag. A busy lane lock leaves it for the next run.
     param([string]$LaneDir)
     $human = Read-Csv (Get-ReplyFiles $LaneDir).Replies | Where-Object { Test-HumanReplyClass $_.class } | Group-Object key
+    $pending = 0
     foreach ($g in $human) {
         $co = Get-Company $LaneDir $g.Name
         if ($co -and $co.status -eq 'sent') {
-            try { Set-ProspectStatus -LaneDir $LaneDir -Key $g.Name -To replied -Actor 'reply-desk' -Reason 'whatsapp reply' } catch { }
+            try { Set-ProspectStatus -LaneDir $LaneDir -Key $g.Name -To replied -Actor 'reply-desk' -Reason 'whatsapp reply' } catch { $pending++ }
         }
     }
+    $pending
 }
 
 function Invoke-ReplyCapture {
@@ -83,10 +85,11 @@ function Invoke-ReplyCapture {
     )
     $nowEpoch = ConvertTo-Epoch $Now
     $lastRun = Get-WorkspaceStamp $WorkspaceDir $script:Stamp
-    $sweep = (Get-WorkspaceStamp $WorkspaceDir $script:Sweep) -ne $Now.ToString('yyyy-MM-dd')
+    $sweepKey = $Now.ToString('yyyy-MM-dd HH')   # one sweep of every messaged prospect's chat per hour, in case the chat list misses new activity
+    $sweep = (Get-WorkspaceStamp $WorkspaceDir $script:Sweep) -ne $sweepKey
     $full = $sweep -or -not $lastRun
     $listed = @{}; $lids = @{}
-    $out = [pscustomobject]@{ New = 0; Errors = 0; Rows = @() }
+    $out = [pscustomobject]@{ New = 0; Errors = 0; SyncPending = 0; Rows = @() }
     try {
         foreach ($c in @(& $Caller "/api/$Session/chats" @{ limit = 5000 } | ForEach-Object { $_ })) { $listed[[string]$c.id] = [long]$c.conversationTimestamp }
         $lids = Get-LidMap $Caller $Session
@@ -101,7 +104,8 @@ function Invoke-ReplyCapture {
             $first = ConvertTo-Epoch $p.FirstSend
             $ids = @("$($p.Number)@c.us"); if ($lids.ContainsKey($p.Number)) { $ids += $lids[$p.Number] }
             foreach ($id in $ids) {
-                if (-not $full -and -not ($listed.ContainsKey($id) -and $listed[$id] -gt [long]$lastRun - 60)) { continue }
+                # A chat the gateway lists with no newer activity is skipped; one it does not list is read, since a linked-id chat may be missing from the list.
+                if (-not $full -and $listed.ContainsKey($id) -and $listed[$id] -le [long]$lastRun - 60) { continue }
                 try { $msgs = Read-Messages $Caller $Session $id } catch { $out.Errors++; continue }
                 foreach ($m in $msgs) {
                     if ($m.fromMe -or [long]$m.timestamp -lt $first - 3600 -or $seen.ContainsKey([string]$m.id)) { continue }
@@ -116,11 +120,11 @@ function Invoke-ReplyCapture {
                 }
             }
         }
-        Sync-ReplyStatus $dir
+        $out.SyncPending += Sync-ReplyStatus $dir
     }
-    if ($out.Errors) { return $out }   # a failed read keeps both stamps, so the next run reads again
-    Set-Content -LiteralPath (Join-Path $WorkspaceDir $script:Stamp) -Value $nowEpoch -Encoding utf8
-    if ($sweep) { Set-Content -LiteralPath (Join-Path $WorkspaceDir $script:Sweep) -Value $Now.ToString('yyyy-MM-dd') -Encoding utf8 }
+    # A sweep that ran is recorded even with a failed read, so one bad chat cannot hold the desk in full mode; a failed read keeps the run stamp, so the next run reads that chat again.
+    if ($sweep) { Set-Content -LiteralPath (Join-Path $WorkspaceDir $script:Sweep) -Value $sweepKey -Encoding utf8 }
+    if (-not $out.Errors) { Set-Content -LiteralPath (Join-Path $WorkspaceDir $script:Stamp) -Value $nowEpoch -Encoding utf8 }
     $out
 }
 
