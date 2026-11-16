@@ -473,6 +473,45 @@ Assert-True ([bool](@($outN) -match '^held: no hook arm: K1 email')) "the held r
 Assert-True ([bool](@(Read-SendQueue $pN.Lane) | Where-Object key -EQ 'K1')) 'and stays queued'
 Assert-Equal 0 @(Read-SendLog $pN.Lane email | Where-Object key -EQ 'K1').Count 'nothing is logged for it'
 
+# A row whose outbox file holds a [placeholder] is held the same way: no room in the plan, no spent send, and it rejoins once the file is clean.
+$sqm = Get-Module SendQueue | Select-Object -First 1
+$wsP = New-TestLane
+$pP = New-PlanLane $wsP 'pf' 28
+Add-ToSendQueue $pP.Lane $pP.Items -Now $planNow | Out-Null
+Add-Content "$($pP.Lane)/prospects/p1/email.txt" 'Hi [Name]'
+& $sqm { param($l) $q = @(Read-SendQueue $l); ($q | Where-Object key -EQ 'K1').due = '2099-01-01T08:00:00'; Write-SendQueue $l $q } $pP.Lane
+Update-SendPlan -WorkspaceDir $wsP -Now $planNow
+$qp = @(Read-SendQueue $pP.Lane)
+Assert-Equal '2099-01-01T08:00:00' ($qp | Where-Object key -EQ 'K1').due 'the plan skips a row whose file has a placeholder'
+Assert-Equal 27 @($qp | Where-Object { $_.key -ne 'K1' -and (Get-DueDay $_) -eq $d0 }).Count 'and the row takes no place from today'
+Set-Content "$($pP.Lane)/prospects/p1/email.txt" "To: p1@example.com`nSubject: Hi`n`nBody 1"
+Update-SendPlan -WorkspaceDir $wsP -Now $planNow
+Assert-True ((Get-DueDay (Read-SendQueue $pP.Lane | Where-Object key -EQ 'K1')) -lt '2099') 'the row rejoins planning once its file is clean, with no queue edit'
+$wsQ = New-TestLane
+$pQ = New-PlanLane $wsQ 'pq' 2
+foreach ($n in 1, 2) { Set-Content "$($pQ.Lane)/prospects/p$n/contacts.md" "- Email: p$n@example.com" }
+Add-ToSendQueue $pQ.Lane $pQ.Items -Now $planNow | Out-Null
+Add-Content "$($pQ.Lane)/prospects/p1/email.txt" 'Hi [Name]'
+& $sqm { param($l) $q = @(Read-SendQueue $l); ($q | Where-Object key -EQ 'K1').due = '2026-11-02T08:00:00'; $k2 = $q | Where-Object key -EQ 'K2'; $k2.due = '2026-11-02T08:30:00'; $k2.note = 'pinned'; Write-SendQueue $l $q } $pQ.Lane
+$script:sent = 0
+$outQ = Invoke-DueSends $wsQ -Now ([datetime]'2026-11-02T09:00:00') -EmailCaller { param($m) $script:sent++ }
+Assert-Equal 1 $script:sent 'a placeholder row first in the queue does not block the next email'
+Assert-True ([bool](@($outQ) -match '^held: pack fault: K1 email')) "the held row is reported ($(@($outQ) -join ' | '))"
+Assert-Equal 0 @(Read-SendLog $pQ.Lane email | Where-Object key -EQ 'K1').Count 'nothing is logged for it'
+$wsW = New-TestLane
+$pW = New-WaQueueLane $wsW 'pw'
+Add-ToSendQueue $pW.Lane @($pW.Item) -Now $planNow | Out-Null
+Add-Content "$($pW.Lane)/prospects/w1/outbox/whatsapp-2.txt" 'Hi [Name]'
+& $sqm { param($l) $q = @(Read-SendQueue $l); $q[0].due = '2099-01-01T08:00:00'; Write-SendQueue $l $q } $pW.Lane
+Update-SendPlan -WorkspaceDir $wsW -Now $planNow
+Assert-Equal '2099-01-01T08:00:00' (Read-SendQueue $pW.Lane)[0].due 'a placeholder only in the second WhatsApp message holds the row'
+$pCap = New-PlanLane (New-TestLane) 'pg' 1
+Add-ToSendQueue $pCap.Lane $pCap.Items -Now $planNow | Out-Null
+$wsG = Split-Path (Split-Path $pCap.Lane -Parent) -Parent
+& $sqm { param($l) $q = @(Read-SendQueue $l); $q[0].due = '2026-11-02T08:00:00'; Write-SendQueue $l $q } $pCap.Lane
+Update-SendPlan -WorkspaceDir $wsG -Now $planNow
+Assert-True (-not (@(Read-SendQueue $pCap.Lane)[0].due -like '2099*')) 'a clean row is planned as before'
+
 # AE3: once 3 B- WhatsApp blocks or reports are on record, a B- WhatsApp is skipped and the B- email still goes.
 function New-HookLane([string]$Ws, [string]$Kind, [int]$Incidents, [string]$Arm = 'B-') {
     $lane = Join-Path $Ws 'lanes/hk'
@@ -520,6 +559,32 @@ foreach ($arm in 'A', 'B+') {
     foreach ($i in 1, 2) { Invoke-DueSends $wsH4 -Now ([datetime]'2026-11-02T19:59:59') -WhatsAppCaller { param($p, $b) $script:wa += $p } -EmailCaller { param($m) $script:sent++ } | Out-Null }
     Assert-True (-not (Get-HookPause $hkLane4).Paused -and $script:wa.Count -ge 1) "3 WhatsApp incidents on $arm companies never pause"
 }
+
+# The day total: capped sends today plus the cap places still queued for today; held rows and later days do not count.
+$wsT = New-TestLane
+$pT = New-PlanLane $wsT 't' 5
+Add-ToSendQueue $pT.Lane $pT.Items -Now $planNow | Out-Null
+Assert-Equal 5 (Get-DayTotal -WorkspaceDir $wsT -Now $planNow) 'five queued for today make a day total of 5'
+Add-Content "$($pT.Lane)/prospects/p1/email.txt" 'Hi [Name]'
+Assert-Equal 4 (Get-DayTotal -WorkspaceDir $wsT -Now $planNow) 'a row with a placeholder is not counted'
+Set-TestHookArm $pT.Lane @{ K2 = '' }
+Assert-Equal 3 (Get-DayTotal -WorkspaceDir $wsT -Now $planNow) 'a row with no hook arm is not counted'
+& $sqm { param($l) $q = @(Read-SendQueue $l); ($q | Where-Object key -EQ 'K3').due = '2026-11-03T09:00:00'; Write-SendQueue $l $q } $pT.Lane
+Assert-Equal 2 (Get-DayTotal -WorkspaceDir $wsT -Now $planNow) 'a row due tomorrow is not counted'
+$tNow = (Get-SgNow).ToString('s')
+1..3 | ForEach-Object { [pscustomobject][ordered]@{ time = $tNow; key = "X$_"; folder = ''; account = ''; recipient = ''; file = 'email.txt'; hash = ''; result = 'attempting'; error = '' } } | Export-Csv "$($pT.Lane)/sends-email.csv" -NoTypeInformation -Encoding utf8
+Assert-Equal 5 (Get-DayTotal -WorkspaceDir $wsT -Now $planNow) 'capped sends logged today are added'
+$wsU = New-TestLane
+$pU = New-WaQueueLane $wsU 'u'
+Add-ToSendQueue $pU.Lane @($pU.Item) -Now $planNow | Out-Null
+Assert-Equal 2 (Get-DayTotal -WorkspaceDir $wsU -Now $planNow) 'a two-message WhatsApp counts two cap places'
+Assert-True ((Test-SendWindowOpen ([datetime]'2026-11-02T19:59:00')) -and (Test-SendWindowOpen ([datetime]'2026-11-02T07:00:00'))) 'the send window is open before the end hour'
+Assert-True (-not (Test-SendWindowOpen ([datetime]'2026-11-02T20:00:00'))) 'the send window is closed from the end hour'
+$ref = @(Get-RefusedItems -WorkspaceDir $wsT)
+Assert-Equal 1 $ref.Count 'one queued row is refused for a pack fault'
+Assert-True ($ref[0].Key -eq 'K1' -and $ref[0].Channel -eq 'email' -and $ref[0].Reason -match 'placeholder \[Name\]' -and $ref[0].Reason -notmatch ' in ') 'the refused item names its key, channel and a reason without the file path'
+$pins = & $sqm { param($w) Get-DayLoad -WorkspaceDir $w -Day ([datetime]'2026-11-02') -Now ([datetime]'2026-11-02T08:00:00') } $wsT
+Assert-True ($pins.W -ge 0) 'the existing Get-DayLoad still answers'
 
 # Queue writes take the lock
 Complete-Test

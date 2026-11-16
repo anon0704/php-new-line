@@ -24,6 +24,11 @@ Assert-Equal '' (Test-Sendable $lane email $key $folder 'boss@example.com' $out)
 Assert-True ((Test-Sendable $lane email $key $folder 'other@example.com' $out) -match 'not in') 'a recipient not in contacts.md is refused'
 Set-Content (Join-Path $lane "prospects/$folder/bad.txt") "Hi [Name]"
 Assert-True ((Test-Sendable $lane email $key $folder 'boss@example.com' (Join-Path $lane "prospects/$folder/bad.txt")) -match 'placeholder') 'a bracket placeholder is refused'
+Assert-True ((Get-PackFault (Join-Path $lane "prospects/$folder/bad.txt")) -match 'placeholder \[Name\]') 'the pack-fault check names the placeholder'
+Assert-Equal '' (Get-PackFault $out) 'a clean text file has no pack fault'
+Set-Content (Join-Path $lane "prospects/$folder/card.pdf") 'binary [Name]'
+Assert-Equal '' (Get-PackFault (Join-Path $lane "prospects/$folder/card.pdf")) 'a PDF is never a pack fault'
+Assert-Equal '' (Get-PackFault (Join-Path $lane 'prospects/missing.txt')) 'a missing file has no pack fault'
 Set-Content "$lane/prospects/$folder/contacts.md" "- Email: boss@example.com.sg`n- Mobile: 91234567"
 Assert-True ((Test-Sendable $lane email $key $folder 'boss@example.com' $out) -match 'not in') 'part of a longer address does not match'
 Set-Content "$lane/prospects/$folder/contacts.md" "- Mobile: 91234567`n- Email: boss@example.com"
