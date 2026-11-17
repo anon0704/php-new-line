@@ -1,13 +1,13 @@
 ---
 name: chain-run
-description: Run a lane's whole first-contact chain for one batch and stop once, at the owner's hook review. Resumes part-way prospects, picks new ones, runs contact discovery and collateral preparation, approves A and B+ items itself, lists B- items in the hook review, then approves those on the owner's `B` answer. Use whenever the user asks to run the chain, run a lane end to end, resume an interrupted run, or answers a hook review ("B yes all", "B yes except ..."), even if they only name the lane. Do not use for one stage alone (use prospect-engine, contact-discovery, collateral-prep or outreach-send).
+description: Run a lane's whole first-contact chain for one batch and stop once, at the owner's hook review. Resumes part-way prospects, picks new ones, runs contact discovery and collateral preparation, approves A and B+ items itself, lists B- items in the hook review. Use whenever the user asks to run the chain, run a lane end to end, resume an interrupted run, or answers a hook review ("B yes all", "B yes except ..."), even if they only name the lane. Do not use for one stage alone (use prospect-engine, contact-discovery, collateral-prep or outreach-send).
 ---
 
 # Chain run
 
 One run per lane batch, stopping at the owner's B- review.
 
-**No owner present** (headless run): skip the stop in step 4, and take one prospect at a time through steps 3 to 5 for its A and B+ items before the next. B- items stay `pack-ready` with the hook review written; at the end ping the owner as in step 5.5: `<n> B- hook(s) waiting in working/hook-review-<lane>.md`. Portal items are not approved or submitted. The run ends when your turn does: subagents in the foreground, never end the turn with a prospect unfinished, and re-review a pack changed after its independent review. Use the one connected browser (retry the browser list 3 times, 20 seconds apart). Log STOP and end when: M: is unavailable; no browser is connected; a guard refusal is not resolved in one step; three prospects in a row fail the same way; a tool error repeats twice; the time limit passes.
+**No owner present** (headless run): skip the stop in step 4, and take one prospect at a time through steps 3 to 5 for its A and B+ items before the next. B- items stay `pack-ready` with the hook review written; at the end ping the owner as in step 5.5: `<n> B- hook(s) waiting in working/hook-review-<lane>.md`. The run ends when your turn does: subagents in the foreground, never end the turn with a prospect unfinished, and re-review a pack changed after its independent review. Use the one connected browser (retry the browser list 3 times, 20 seconds apart). Log STOP and end when: M: is unavailable; no browser is connected; a guard refusal is not resolved in one step; three prospects in a row fail the same way; a tool error repeats twice; the time limit passes.
 
 Work in the lane folder, `<WORKSPACE_DIR>/lanes/<lane>/`. Lane facts (daily target, rotation table, pack items, portal rule) come from `lane.md`.
 
@@ -53,7 +53,7 @@ For each prospect in the batch, one at a time, `Get-RotationRow -LaneDir <lane> 
 
 For each prospect, from its `NextStage`:
 
-1. `contact-discovery` (status `selected`). When it returns with `contacts.md` written, `Set-ProspectStatus <lane> <key> contacts-found -Actor agent`.
+1. `contact-discovery` (status `selected`). When it returns with `contacts.md` written, `Set-ProspectStatus <lane> <key> contacts-found -Actor agent`; with no mobile, email or LinkedIn route found, `Set-ProspectStatus <lane> <key> qualified -Actor agent` skips it.
 2. `collateral-prep` (status `contacts-found`). When it returns with the pack check passed, `Set-ProspectStatus <lane> <key> pack-ready -Actor agent`; if the check failed, the stage failed.
 
 Attended, prospects may run in parallel, one subagent each. After each returns, `Add-ChainTelemetry` for that stage and prospect. A failed stage: record the result, leave the status, report it in the summary.
@@ -74,4 +74,4 @@ Then write one summary: for each of those items, the prospect, arm, channel, fil
 
 ### 6. Return
 
-One line per prospect and item: queued with time, submitted, held back, excepted or failed, with the reason. The telemetry file path. End with `Run complete — <lane>, chain <run id>.`
+One line per prospect and item: queued, submitted, held back, excepted or failed, with the reason. The telemetry file path. End with `Run complete — <lane>, chain <run id>.`

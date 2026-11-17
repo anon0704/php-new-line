@@ -182,12 +182,12 @@ function Add-LoggedSends([string]$LaneDir, [int]$N) {
     1..$N | ForEach-Object { [pscustomobject][ordered]@{ time = $t; key = "S$_"; folder = ''; account = ''; recipient = ''; file = 'email.txt'; hash = ''; result = 'attempting'; error = '' } } | Export-Csv (Join-Path $LaneDir 'sends-email.csv') -NoTypeInformation -Encoding utf8
 }
 function New-LoopWorkspace { $ws = New-TestLane; New-Item -ItemType Directory -Force (Join-Path $ws 'lanes/a') | Out-Null; $ws }
-function Invoke-LoopSmoke([scriptblock]$Runner, [int]$Max, [string]$Ws) {
+function Invoke-LoopSmoke([scriptblock]$Runner, [int]$Max, [string]$Ws, [int]$Target = 150) {
     # $st is shared by reference: the stub blocks are closures over it, so what they record is visible here.
     $st = $script:st = @{ pings = [Collections.ArrayList]::new(); runs = 0; slept = [Collections.ArrayList]::new() }
     $env:WORKSPACE_DIR = $Ws
     $state = Join-Path ([IO.Path]::GetTempPath()) ("loop-" + [guid]::NewGuid().ToString('N'))
-    & (Join-Path $PSScriptRoot '..\scripts\chain\Start-ChainLoop.ps1') -Lanes 'a' -StateDir $state -MaxLoops $Max -Clock { (Get-SgNow).Date.AddHours(10) } `
+    & (Join-Path $PSScriptRoot '..\scripts\chain\Start-ChainLoop.ps1') -Lanes 'a' -QueueTarget $Target -StateDir $state -MaxLoops $Max -Clock { (Get-SgNow).Date.AddHours(10) } `
         -Ping { param($t) $st.pings.Add($t) | Out-Null }.GetNewClosure() -Sleep { param($u) $st.slept.Add($u) | Out-Null }.GetNewClosure() `
         -Runner ([scriptblock]::Create('param($l, $n) $st.runs++; ' + $Runner.ToString())).GetNewClosure() | Out-Null
 }
@@ -199,14 +199,13 @@ Invoke-LoopSmoke { 'working...' } 6 (New-LoopWorkspace)
 Assert-True ($st.runs -eq 1 -and $st.pings[-1] -match 'closing line') 'a run without its closing line stops the loop after one batch'
 Invoke-LoopSmoke { '' } 6 (New-LoopWorkspace)
 Assert-True ($st.runs -eq 1 -and $st.pings[-1] -match 'no output') 'a run that prints nothing stops the loop after one batch'
-$wsR = New-LoopWorkspace; Add-LoggedSends (Join-Path $wsR 'lanes/a') 27
-Invoke-LoopSmoke { "Run complete - bca-contractors, chain x." } 2 $wsR
-Assert-Equal 0 $st.runs 'no run starts when the cap is already met'
+Invoke-LoopSmoke { "Run complete - bca-contractors, chain x." } 2 (New-LoopWorkspace) 0
+Assert-Equal 0 $st.runs 'no run starts when the queue target is already met'
 Assert-Equal (Get-NextWake ((Get-SgNow).Date.AddHours(10)) 7) $st.slept[0] 'the loop rests until the next 07:00'
 Assert-True ($st.pings[0] -match 'Resting') 'and pings when it rests'
 $wsS = New-LoopWorkspace
-Invoke-LoopSmoke ([scriptblock]::Create("Add-LoggedSends '$(Join-Path $wsS 'lanes/a')' 27; 'Run complete - bca-contractors, chain x.'")) 3 $wsS
-Assert-True ($st.runs -eq 1 -and $st.slept.Count -ge 1) 'a batch that reaches the cap is followed by a rest, not another batch'
+Invoke-LoopSmoke ([scriptblock]::Create("Add-LoggedSends '$(Join-Path $wsS 'lanes/a')' 1; 'Run complete - bca-contractors, chain x.'")) 3 $wsS
+Assert-Equal 3 $st.runs 'batches whose queue drains into sends still count as progress'
 $env:WORKSPACE_DIR = $savedWs
 
 Complete-Test
