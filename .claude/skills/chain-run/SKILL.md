@@ -51,12 +51,12 @@ For each prospect in the batch, one at a time, `Get-RotationRow -LaneDir <lane> 
 
 ### 3. Run the stages
 
-For each prospect, from its `NextStage`. A prospect with no mobile, email or LinkedIn route in `contacts.md` is skipped: `Set-ProspectStatus <lane> <key> qualified -Actor agent`.
+For each prospect, from its `NextStage`. Before collateral-prep, skip `contacts-found` or `pack-ready` prospects with no mobile, email or LinkedIn route in `contacts.md`: `Set-ProspectStatus <lane> <key> qualified -Actor agent`.
 
 1. `contact-discovery` (status `selected`). On return with `contacts.md`, `Set-ProspectStatus <lane> <key> contacts-found -Actor agent`.
 2. `collateral-prep` (status `contacts-found`). On return with the pack check passed, `Set-ProspectStatus <lane> <key> pack-ready -Actor agent`; if the check failed, the stage failed.
 
-Attended, prospects may run in parallel, one subagent each. After each returns, `Add-ChainTelemetry` for that stage and prospect. A failed stage: record the result, leave the status, report it in the summary.
+Attended, prospects may run in parallel, one subagent each. After each returns, `Add-ChainTelemetry` for that stage and prospect. A failed stage: record the result, leave the status, report it.
 
 ### 4. Build the review batch
 
