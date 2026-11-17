@@ -1,14 +1,14 @@
 # Runs the chain until -QueueTarget email and WhatsApp messages are queued (Get-DayTotal -Depth): one fresh headless `claude -p` run of -Batch prospects
-# at a time, then rests until the next -WakeHour (07:00 Singapore time by default). Stop it with Ctrl-C; the next run resumes from each prospect's status.
+# (one by default, so each is queued and pinged before the next starts) at a time, then rests until the next -WakeHour (07:00 Singapore time by default). Stop it with Ctrl-C; the next run resumes from each prospect's status.
 # The sender still sends no more than Get-DailyCap a day.
 # -Runner, -Ping, -Sleep and -Clock exist for tests and default to the real thing.
 [CmdletBinding()]
 param(
-    [int]$Batch = 10,
+    [int]$Batch = 1,
     [int]$QueueTarget = 150,
     [Parameter(Mandatory)][string[]]$Lanes,
     [int]$WakeHour = 7,
-    [int]$StallLimit = 2,
+    [int]$StallLimit = 5,
     [string]$RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path,
     [string]$OwnerServices = (Join-Path (Split-Path $RepoRoot -Parent) 'owner-services'),
     [string]$StateDir = (Join-Path $RepoRoot '.local\chain-run'),

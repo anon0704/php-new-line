@@ -189,11 +189,12 @@ function Invoke-LoopSmoke([scriptblock]$Runner, [int]$Max, [string]$Ws, [int]$Ta
     $state = Join-Path ([IO.Path]::GetTempPath()) ("loop-" + [guid]::NewGuid().ToString('N'))
     & (Join-Path $PSScriptRoot '..\scripts\chain\Start-ChainLoop.ps1') -Lanes 'a' -QueueTarget $Target -StateDir $state -MaxLoops $Max -Clock { (Get-SgNow).Date.AddHours(10) } `
         -Ping { param($t) $st.pings.Add($t) | Out-Null }.GetNewClosure() -Sleep { param($u) $st.slept.Add($u) | Out-Null }.GetNewClosure() `
-        -Runner ([scriptblock]::Create('param($l, $n) $st.runs++; ' + $Runner.ToString())).GetNewClosure() | Out-Null
+        -Runner ([scriptblock]::Create('param($l, $n) $st.runs++; $st.batch = $n; ' + $Runner.ToString())).GetNewClosure() | Out-Null
 }
 $savedWs = $env:WORKSPACE_DIR
 Invoke-LoopSmoke { "Run complete - bca-contractors, chain x." } 6 (New-LoopWorkspace)
-Assert-Equal 2 $st.runs 'a loop whose batches add nothing runs two batches and stops'
+Assert-Equal 5 $st.runs 'a loop whose runs add nothing stops after five'
+Assert-Equal 1 $st.batch 'each run takes one prospect, so it is queued and pinged before the next starts'
 Assert-True ($st.pings[-1] -match 'Loop stopped' -and $st.pings[-1] -match 'added nothing') 'and pings why it stopped'
 Invoke-LoopSmoke { 'working...' } 6 (New-LoopWorkspace)
 Assert-True ($st.runs -eq 1 -and $st.pings[-1] -match 'closing line') 'a run without its closing line stops the loop after one batch'
