@@ -205,6 +205,12 @@ function ConvertTo-Digits([string]$Number) { ($Number -replace '[^\d]', '') -rep
 
 function Get-WhatsAppContact([string]$File) { (Get-SendPart whatsapp $File) -replace '-\d+(?=\.txt$)', '' }   # whatsapp-2.txt -> whatsapp.txt; whatsapp2-2.txt -> whatsapp2.txt
 
+function Get-PackFault([string]$File) {
+    # '' or the reason a text outbox file may not go: a leftover [placeholder]. A PDF or image is binary, so its brackets are syntax.
+    if (-not $File -or -not (Test-Path -LiteralPath $File) -or [IO.Path]::GetExtension($File) -in '.pdf', '.png', '.jpg', '.jpeg') { return '' }
+    if ((Get-Content -LiteralPath $File -Raw) -match '\[[^\]\r\n]+\]') { "placeholder $($Matches[0])" } else { '' }
+}
+
 function Test-Sendable {
     # Returns '' when the send may go, otherwise the reason it may not (R6, R8, R10, R13, and R5 for email and WhatsApp).
     # An email, WhatsApp or LinkedIn send whose company has no valid hook arm in the register never goes.
@@ -233,8 +239,7 @@ function Test-Sendable {
     if (-not $found) { return "recipient '$Recipient' is not in $Folder/contacts.md" }
     if ($File) {
         if (-not (Test-Path -LiteralPath $File)) { return "file not found: $File" }
-        # Only a text item can hold a placeholder; a PDF or image is binary and its brackets are syntax.
-        if ([IO.Path]::GetExtension($File) -notin '.pdf', '.png', '.jpg', '.jpeg' -and (Get-Content -LiteralPath $File -Raw) -match '\[[^\]\r\n]+\]') { return "placeholder $($Matches[0]) in $File" }
+        $fault = Get-PackFault $File; if ($fault) { return "$fault in $File" }
     }
     if ($Channel -in 'email', 'whatsapp', 'linkedin') {
         $arm = (Get-Company $LaneDir $Key).hook_arm
@@ -336,4 +341,4 @@ function Invoke-Send {
     $result
 }
 
-Export-ModuleMember -Function Get-WhatsAppContact, Get-SendPart, Get-LastSend, Get-DailyCap, Get-SendSetting, Read-Outbox, Get-SgNow, Read-SendLog, Get-OpenSends, Get-SentToday, Test-AttemptedToday, Get-RetryAt, Get-AttemptStart, Get-LinkedInSettings, Get-ReplyOwner, Get-NotifyMode, Set-NoticeCaller, Test-Sendable, Start-Send, Complete-Send, Invoke-Send
+Export-ModuleMember -Function Get-WhatsAppContact, Get-SendPart, Get-LastSend, Get-DailyCap, Get-SendSetting, Read-Outbox, Get-SgNow, Read-SendLog, Get-OpenSends, Get-SentToday, Test-AttemptedToday, Get-RetryAt, Get-AttemptStart, Get-LinkedInSettings, Get-ReplyOwner, Get-NotifyMode, Set-NoticeCaller, Get-PackFault, Test-Sendable, Start-Send, Complete-Send, Invoke-Send
