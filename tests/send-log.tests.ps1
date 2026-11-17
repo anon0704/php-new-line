@@ -133,6 +133,23 @@ Assert-True ((& $ok $m1 $note1) -match '4 minutes') 'two minutes after the last 
 & $put $m2 @(, @('2026-11-11T09:55:00', 'K7', 'linkedin-open-1.txt', 'sent', ''))
 Assert-Equal '' (& $ok $m1 $note1) 'five minutes after the last send is past the gap minimum of 4'
 
+# Ramp: the day limit rises with the weeks since the first LinkedIn attempt; InMail has its own day limit
+Remove-Item "$m2/sends-linkedin.csv"
+Set-Content $plan "linkedin_ramp: 1, 3`nlinkedin_inmail_day: 1"
+Assert-Equal @(1, 3) (Get-LinkedInSettings $liWs).Ramp 'the ramp is read as one day figure for each of the first weeks'
+Assert-Equal 1 (Get-LinkedInSettings $liWs).InMailDay 'InMail a day is read'
+& $put $m2 @(, @('2026-11-11T08:00:00', 'K1', 'linkedin-note-1.txt', 'sent', ''))
+Assert-True ((& $ok $m1 $note1) -match 'ramp limit of 1 a day') 'in week 1 the ramp caps all LinkedIn items at 1 a day with no other limit set'
+& $put $m2 @(, @('2026-11-04T08:00:00', 'K1', 'linkedin-note-1.txt', 'sent', ''))
+Assert-Equal '' (& $ok $m1 $note1) 'in week 2 the ramp allows 3 a day, and the first attempt was a week ago'
+& $put $m2 @(@('2026-11-04T08:00:00', 'K1', 'linkedin-note-1.txt', 'sent', ''), @('2026-11-11T07:00:00', 'K2', 'linkedin-note-1.txt', 'sent', ''), @('2026-11-11T07:10:00', 'K3', 'linkedin-note-1.txt', 'sent', ''), @('2026-11-11T07:20:00', 'K4', 'linkedin-note-1.txt', 'sent', ''))
+Assert-True ((& $ok $m1 $note1) -match 'ramp limit of 3 a day') 'in week 2 three items today reach the ramp figure'
+$in1 = & $f 'linkedin-inmail-1.txt'
+Set-Content $plan "linkedin_inmail_day: 1"
+& $put $m2 @(, @('2026-11-11T08:00:00', 'K5', 'linkedin-inmail-1.txt', 'sent', 'credits-left: 40'))
+Assert-True ((& $ok $m1 $in1) -match 'InMail limit of 1 a day') 'one InMail today reaches the InMail day limit'
+Remove-Item "$m2/sends-linkedin.csv"
+
 # Per recipient: two files for one prospect are two sends; the same file twice is one
 Remove-Item "$m2/sends-linkedin.csv"
 Set-Content $plan 'nothing here'
