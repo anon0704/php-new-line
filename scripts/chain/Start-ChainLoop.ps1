@@ -1,9 +1,11 @@
-# Runs the chain until each day's cap is met: one fresh headless `claude -p` run of -Batch prospects at a time, then rests until the next
-# -WakeHour (07:00 Singapore time by default). Stop it with Ctrl-C; the next run resumes from each prospect's status. The cap is Get-DailyCap (override included).
+# Runs the chain until -QueueTarget email and WhatsApp messages are queued (Get-DayTotal -Depth): one fresh headless `claude -p` run of -Batch prospects
+# at a time, then rests until the next -WakeHour (07:00 Singapore time by default). Stop it with Ctrl-C; the next run resumes from each prospect's status.
+# The sender still sends no more than Get-DailyCap a day.
 # -Runner, -Ping, -Sleep and -Clock exist for tests and default to the real thing.
 [CmdletBinding()]
 param(
     [int]$Batch = 10,
+    [int]$QueueTarget = 150,
     [Parameter(Mandatory)][string[]]$Lanes,
     [int]$WakeHour = 7,
     [int]$StallLimit = 2,
@@ -45,7 +47,7 @@ Write-LoopLog "loop start: batch $Batch, lanes $($Lanes -join ',')"
         Add-Content $pingedFile $p.Id; Write-LoopLog "refused item pinged: $($p.Text)"
     }
     $now = & $Clock
-    $total = Get-DayTotal -WorkspaceDir $ws -Now $now; $cap = Get-DailyCap $now $ws
+    $total = Get-DayTotal -WorkspaceDir $ws -Now $now -Depth; $cap = $QueueTarget; $made = $total + (Get-SentToday $ws)
     $act = Get-LoopAction -DayTotal $total -Cap $cap -WindowOpen (Test-SendWindowOpen $now) -LastOutput $last -NoProgress $noProgress -StallLimit $StallLimit
     switch ($act.Action) {
         'stop' { Write-LoopLog "stop: $($act.Reason)"; & $Ping "Loop stopped: $($act.Reason)"; break loop }
@@ -58,8 +60,8 @@ Write-LoopLog "loop start: batch $Batch, lanes $($Lanes -join ',')"
             $lane = $Lanes[$i % $Lanes.Count]; $i++
             Write-LoopLog "run $i for ${lane}: $($act.Reason)"
             $last = & $Runner $lane $Batch
-            $after = Get-DayTotal -WorkspaceDir $ws -Now (& $Clock)
-            $noProgress = if ($after -le $total) { $noProgress + 1 } else { 0 }
+            $after = (Get-DayTotal -WorkspaceDir $ws -Now (& $Clock) -Depth) + (Get-SentToday $ws)   # queued plus sent today, so sending does not look like no progress
+            $noProgress = if ($after -le $made) { $noProgress + 1 } else { 0 }
         }
     }
 }

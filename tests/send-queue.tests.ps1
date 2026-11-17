@@ -574,6 +574,7 @@ Assert-Equal 2 (Get-DayTotal -WorkspaceDir $wsT -Now $planNow) 'a row due tomorr
 $tNow = (Get-SgNow).ToString('s')
 1..3 | ForEach-Object { [pscustomobject][ordered]@{ time = $tNow; key = "X$_"; folder = ''; account = ''; recipient = ''; file = 'email.txt'; hash = ''; result = 'attempting'; error = '' } } | Export-Csv "$($pT.Lane)/sends-email.csv" -NoTypeInformation -Encoding utf8
 Assert-Equal 5 (Get-DayTotal -WorkspaceDir $wsT -Now $planNow) 'capped sends logged today are added'
+Assert-Equal 3 (Get-DayTotal -WorkspaceDir $wsT -Now $planNow -Depth) 'the queue depth counts rows due on any day, not held rows, and no sends'
 $wsU = New-TestLane
 $pU = New-WaQueueLane $wsU 'u'
 Add-ToSendQueue $pU.Lane @($pU.Item) -Now $planNow | Out-Null

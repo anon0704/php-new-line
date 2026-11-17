@@ -221,13 +221,14 @@ function Get-DayLoad {
 
 function Get-DayTotal {
     # What the day's cap is measured against: capped sends logged today plus the cap places of the email and WhatsApp rows still queued for today
-    # or earlier. A held row (no arm, hook paused, pack fault) and a row due later take none.
-    param([Parameter(Mandatory)][string]$WorkspaceDir, [datetime]$Now = (Get-SgNow))
-    $n = Get-SentToday $WorkspaceDir; $tomorrow = $Now.Date.AddDays(1)
+    # or earlier. A held row (no arm, hook paused, pack fault) and a row due later take none. -Depth: such rows queued for any day and no
+    # sends, the queue the loop's -QueueTarget is measured against.
+    param([Parameter(Mandatory)][string]$WorkspaceDir, [datetime]$Now = (Get-SgNow), [switch]$Depth)
+    $n = if ($Depth) { 0 } else { Get-SentToday $WorkspaceDir }; $tomorrow = $Now.Date.AddDays(1)
     foreach ($lane in Get-ChildItem -LiteralPath (Join-Path $WorkspaceDir 'lanes') -Directory -ErrorAction SilentlyContinue) {
         $armOf = Get-HookArms $lane.FullName
         foreach ($r in @(Read-SendQueue $lane.FullName)) {
-            if ($r.channel -notin 'email', 'whatsapp' -or ($r.due -and [datetime]$r.due -ge $tomorrow) -or (Test-InLog $lane.FullName $r)) { continue }
+            if ($r.channel -notin 'email', 'whatsapp' -or (-not $Depth -and $r.due -and [datetime]$r.due -ge $tomorrow) -or (Test-InLog $lane.FullName $r)) { continue }
             if ((Test-HookPaused $lane.FullName $r) -or -not (Test-HookArm $armOf[$r.key]) -or (Get-RowPackFault $lane.FullName $r)) { continue }
             $n += Get-RowWeight $lane.FullName $r
         }
