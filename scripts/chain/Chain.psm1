@@ -162,6 +162,15 @@ function Start-ChainRun {
     Set-Content -LiteralPath (Join-Path $LaneDir 'chain-run.active') -Value $RunId
 }
 
+function Clear-ChainRun([string]$LaneDir, [int]$Tries = 5, [int]$WaitSeconds = 3) {
+    # The run is over: remove its marker, retrying a few seconds if the file is briefly locked, and throw if it stays, so the next run never reads it as a live runner.
+    $m = Join-Path $LaneDir 'chain-run.active'; $err = ''
+    for ($i = 0; $i -lt $Tries -and (Test-Path -LiteralPath $m); $i++) {
+        try { Remove-Item -LiteralPath $m -ErrorAction Stop } catch { $err = $_.Exception.Message; Start-Sleep -Seconds $WaitSeconds }
+    }
+    if (Test-Path -LiteralPath $m) { throw "Could not clear $m after the run: $err" }
+}
+
 function Assert-ChainRun([string]$LaneDir) {
     $marker = Join-Path $LaneDir 'chain-run.active'
     if (-not ((Test-Path -LiteralPath $marker) -and (Get-Item -LiteralPath $marker).LastWriteTime -gt (Get-Date).AddHours(-24))) { throw 'Refused: approvals come only from a /chain-run (it starts with Start-ChainRun). Invoke the chain-run skill for this lane.' }
@@ -231,4 +240,4 @@ function Add-HookReviewAnswer {
     [pscustomobject]$out
 }
 
-Export-ModuleMember -Function Start-ChainRun, Get-ChainBatch, Get-LoopAction, Get-NextWake, Get-RefusedPings, Get-RotationRow, Add-ChainTelemetry, Add-Approval, Add-HookReviewAnswer,Get-ApprovalRef, Get-ApprovalPrint, Get-GatedApproved, Get-GatedFolders
+Export-ModuleMember -Function Start-ChainRun, Clear-ChainRun, Get-ChainBatch, Get-LoopAction, Get-NextWake, Get-RefusedPings, Get-RotationRow, Add-ChainTelemetry, Add-Approval, Add-HookReviewAnswer,Get-ApprovalRef, Get-ApprovalPrint, Get-GatedApproved, Get-GatedFolders
