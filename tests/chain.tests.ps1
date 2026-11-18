@@ -143,6 +143,36 @@ $nb = Get-ChainBatch $np
 Assert-Equal 2 $nb.NewPicksNeeded 'a B- prospect at pack-ready does not reduce new picks'
 Assert-Equal 3 @($nb.Prospects).Count 'it is still in the batch for review'
 
+# A pack-ready prospect whose email and WhatsApp items are all approved and queued is settled, not part-way; anything less keeps it part-way.
+$sp = New-ChainLane 4
+Start-ChainRun $sp test
+New-Item -ItemType Directory -Force (Join-Path $sp 'prospects') | Out-Null
+$queueRows = @()
+function New-SettledProspect([string]$K, [string[]]$Files, [string[]]$Queued, [string]$Arm = 'A') {
+    Add-TestCompany $sp @{ key = $K; uen = $K.Substring(4); name = "Co $K"; hook_arm = $Arm }
+    foreach ($st in 'qualified', 'selected', 'contacts-found', 'pack-ready') { Set-ProspectStatus $sp $K $st -Actor agent }
+    $slug = Get-ProspectSlug (Get-Company $sp $K)
+    New-Item -ItemType Directory -Force (Join-Path $sp "prospects/$slug/outbox") | Out-Null
+    foreach ($f in $Files) {
+        $p = Join-Path $sp "prospects/$slug/outbox/$f"
+        Set-Content $p -Value "To: x`n`nbody $f"
+        if ($f -notlike 'linkedin*') { Add-Approval $sp -ItemPath $p -Decision approved -Named }
+        if ($f -in $Queued) { $script:queueRows += [pscustomobject]@{ key = $K; folder = $slug; channel = ($f -replace '\..*$'); file = "outbox/$f"; due = ''; note = '' } }
+    }
+}
+New-SettledProspect 'UEN:T00SET1A' @('email.txt', 'whatsapp.txt', 'linkedin-note-1.txt') @('email.txt', 'whatsapp.txt')
+New-SettledProspect 'UEN:T00SET2A' @('email.txt', 'whatsapp.txt', 'linkedin-note-1.txt') @('email.txt')
+New-SettledProspect 'UEN:T00SET3A' @('linkedin-note-1.txt') @()
+New-SettledProspect 'UEN:T00SET4B' @('email.txt', 'whatsapp.txt') @('email.txt', 'whatsapp.txt') 'B-'
+$queueRows | Export-Csv (Join-Path $sp 'send-queue.csv') -NoTypeInformation -Encoding utf8
+$sb = Get-ChainBatch $sp
+$keys = @($sb.Prospects | ForEach-Object key)
+Assert-True ('UEN:T00SET1A' -notin $keys) 'a pack whose email and WhatsApp are approved and queued is not part-way'
+Assert-True ('UEN:T00SET2A' -in $keys) 'a pack with one unqueued WhatsApp is part-way'
+Assert-True ('UEN:T00SET3A' -in $keys) 'a pack with no email or WhatsApp items is part-way'
+Assert-True ('UEN:T00SET4B' -in $keys) 'a gated B- prospect keeps its handling'
+Assert-Equal 2 $sb.NewPicksNeeded 'settled and B- gated packs take no place: 4 minus the 2 part-way'
+
 # Get-ChainBatch -Batch: part-way prospects first, then new picks up to the batch size (the daily target is not used).
 $lb = New-ChainLane 8
 foreach ($k in 'A', 'B', 'C') { Add-Company $lb @{ key = $k; name = "Co $k" }; Set-ProspectStatus $lb $k 'qualified' -Actor engine; Set-ProspectStatus $lb $k 'selected' -Actor engine; New-Item -ItemType Directory -Force (Join-Path $lb "prospects/co-$($k.ToLower())") | Out-Null }
