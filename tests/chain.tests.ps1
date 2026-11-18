@@ -176,6 +176,15 @@ $p1 = @(Get-RefusedPings $rf @())
 Assert-True ($p1.Count -eq 1 -and $p1[0].Text -match 'ACME' -and $p1[0].Text -match 'email' -and $p1[0].Text -match 'placeholder \[Name\]') 'a new refused item gets one ping naming company, channel and reason'
 Assert-Equal 0 @(Get-RefusedPings $rf @($p1[0].Id)).Count 'an item already pinged is not pinged again'
 
+$cl = New-TestLane; $mk = Join-Path $cl 'chain-run.active'
+Clear-ChainRun $cl
+Assert-True (-not (Test-Path $mk)) 'clearing a lane with no marker is a no-op'
+Set-Content $mk x; Clear-ChainRun $cl
+Assert-True (-not (Test-Path $mk)) 'a run marker is removed when the run ends'
+Set-Content $mk x; $held = [IO.File]::Open($mk, 'Open', 'ReadWrite', 'None')
+try { Assert-Throws { Clear-ChainRun $cl -Tries 2 -WaitSeconds 0 } 'a marker that cannot be removed is reported, not ignored' } finally { $held.Dispose() }
+Clear-ChainRun $cl
+Assert-True (-not (Test-Path $mk)) 'and is removed once the lock is gone'
 # Smoke test of Start-ChainLoop.ps1 with a stub runner, ping, sleep and clock: no claude, no Telegram, no wait.
 function Add-LoggedSends([string]$LaneDir, [int]$N) {
     $t = (Get-SgNow).ToString('s')

@@ -60,7 +60,7 @@ Write-LoopLog "loop start: batch $Batch, lanes $($Lanes -join ',')"
             $lane = $Lanes[$i % $Lanes.Count]; $i++
             Write-LoopLog "run $i for ${lane}: $($act.Reason)"
             $last = & $Runner $lane $Batch
-            Remove-Item (Join-Path $ws "lanes/$lane/chain-run.active") -ErrorAction SilentlyContinue   # the run is over, so its marker must not read as a live runner to the next one
+            try { Clear-ChainRun (Join-Path $ws "lanes/$lane") } catch { Write-LoopLog "stop: $($_.Exception.Message)"; & $Ping "Loop stopped: $($_.Exception.Message)"; break loop }   # the run is over, so its marker must not read as a live runner to the next one
             $after = (Get-DayTotal -WorkspaceDir $ws -Now (& $Clock) -Depth) + (Get-SentToday $ws)   # queued plus sent today, so sending does not look like no progress
             $noProgress = if ($after -le $made) { $noProgress + 1 } else { 0 }
         }
