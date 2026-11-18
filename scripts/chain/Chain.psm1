@@ -44,8 +44,8 @@ function Get-ChainBatch {
 
 function Get-LoopAction {
     # The loop's next move. 'stop' when the last run ended without its closing line or two batches in a row added nothing; 'rest' when the
-    # target is met or today's send window is closed; otherwise 'run'.
-    param([int]$DayTotal, [int]$Cap, [bool]$WindowOpen, $LastOutput = $null, [int]$NoProgress = 0, [int]$StallLimit = 2)   # $LastOutput: $null before any run; a run's output, even empty, is not null
+    # target is met; otherwise 'run'.
+    param([int]$DayTotal, [int]$Cap, $LastOutput = $null, [int]$NoProgress = 0, [int]$StallLimit = 2)   # $LastOutput: $null before any run; a run's output, even empty, is not null
     if ($null -ne $LastOutput) {
         if ("$LastOutput" -notmatch 'Run complete') {
             $tail = @("$LastOutput" -split "\r?\n" | Where-Object { $_.Trim() }) | Select-Object -Last 1
@@ -54,7 +54,6 @@ function Get-LoopAction {
         if ($NoProgress -ge $StallLimit) { return [pscustomobject]@{ Action = 'stop'; Reason = "$NoProgress batches in a row added nothing" } }
     }
     if ($DayTotal -ge $Cap) { return [pscustomobject]@{ Action = 'rest'; Reason = "the target is met ($DayTotal of $Cap)" } }
-    if (-not $WindowOpen) { return [pscustomobject]@{ Action = 'rest'; Reason = "today's send window is closed ($DayTotal of $Cap)" } }
     [pscustomobject]@{ Action = 'run'; Reason = "$DayTotal of $Cap" }
 }
 

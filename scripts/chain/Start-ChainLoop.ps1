@@ -48,7 +48,7 @@ Write-LoopLog "loop start: batch $Batch, lanes $($Lanes -join ',')"
     }
     $now = & $Clock
     $total = Get-DayTotal -WorkspaceDir $ws -Now $now -Depth; $cap = $QueueTarget; $made = $total + (Get-SentToday $ws)
-    $act = Get-LoopAction -DayTotal $total -Cap $cap -WindowOpen (Test-SendWindowOpen $now) -LastOutput $last -NoProgress $noProgress -StallLimit $StallLimit
+    $act = Get-LoopAction -DayTotal $total -Cap $cap -LastOutput $last -NoProgress $noProgress -StallLimit $StallLimit
     switch ($act.Action) {
         'stop' { Write-LoopLog "stop: $($act.Reason)"; & $Ping "Loop stopped: $($act.Reason)"; break loop }
         'rest' {
@@ -60,6 +60,7 @@ Write-LoopLog "loop start: batch $Batch, lanes $($Lanes -join ',')"
             $lane = $Lanes[$i % $Lanes.Count]; $i++
             Write-LoopLog "run $i for ${lane}: $($act.Reason)"
             $last = & $Runner $lane $Batch
+            Remove-Item (Join-Path $ws "lanes/$lane/chain-run.active") -ErrorAction SilentlyContinue   # the run is over, so its marker must not read as a live runner to the next one
             $after = (Get-DayTotal -WorkspaceDir $ws -Now (& $Clock) -Depth) + (Get-SentToday $ws)   # queued plus sent today, so sending does not look like no progress
             $noProgress = if ($after -le $made) { $noProgress + 1 } else { 0 }
         }
