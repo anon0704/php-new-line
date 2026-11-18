@@ -47,7 +47,7 @@ Import-Module ./scripts/chain/Chain.psm1, ./scripts/prospect-engine/Register.psm
 
 ### 2. Assign rotation rows
 
-For each prospect in the batch, one at a time, `Get-RotationRow -LaneDir <lane> -Key <key> -Rows <row count>`. Do all before any stage starts; a prospect with a row keeps it.
+For each prospect in the batch, `Get-RotationRow -LaneDir <lane> -Key <key> -Rows <row count>`. Do all before any stage starts; a prospect with a row keeps it.
 
 ### 3. Run the stages
 
@@ -68,7 +68,7 @@ Then write one summary: for each of those items, the prospect, arm, channel, fil
 
 1. Dispatch outreach-send (same settings) for "after yes", call 1, *copy back*, on the review's email items. Hold back any item it reports as failed.
 2. Apply the `B` lines with `Add-HookReviewAnswer -LaneDir <lane> -Reply <lines>`; `Approved` items go on through steps 3 and 4, `Redraft` ones to collateral-prep with their note.
-3. When every item of a prospect is approved, `Set-ProspectStatus <lane> <key> approved -Actor agent`. A prospect with a held-back or excepted item stays `pack-ready`.
+3. When every item of a prospect is approved or has no route, `Set-ProspectStatus <lane> <key> approved -Actor agent`. A prospect with a held-back or excepted item stays `pack-ready`.
 4. Dispatch outreach-send for "after yes", call 2, *queue and submit*, on the approved items. The sender's cap and order decide when each goes; approved LinkedIn items are sent one at a time.
 5. Ping the owner per prospect from the owner-services repo: `python telegram_send/cli.py "<company>: queued <channels> (<arm>)"` (LinkedIn: "built"), or `"<company>: failed, <reason>"` if any item was held back or failed; on error, log and continue.
 
