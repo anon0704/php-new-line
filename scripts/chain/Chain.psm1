@@ -162,20 +162,18 @@ function Start-ChainRun {
     Set-Content -LiteralPath (Join-Path $LaneDir 'chain-run.active') -Value $RunId
 }
 
-function Clear-ChainRun([string]$LaneDir, [int]$Tries = 5, [int]$WaitSeconds = 3) {
-    # The run is over: remove its marker, retrying a few seconds if the file is briefly locked, and throw if it stays, so the next run never reads it as a live runner.
-    $m = Join-Path $LaneDir 'chain-run.active'; $err = ''
-    for ($i = 0; $i -lt $Tries -and (Test-Path -LiteralPath $m); $i++) {
-        try { Remove-Item -LiteralPath $m -ErrorAction Stop } catch { $err = $_.Exception.Message; Start-Sleep -Seconds $WaitSeconds }
-    }
-    if (Test-Path -LiteralPath $m) { throw "Could not clear $m after the run: $err" }
+function Clear-ChainRun([string]$LaneDir) {
+    # The run is over. Overwriting the marker always works on the synced workspace; deleting it did not always (a deleted marker was still there afterwards), so it is marked ended first and deleted when it can be. Assert-ChainRun refuses an ended marker, and a reader sees "ended", not a live run.
+    $m = Join-Path $LaneDir 'chain-run.active'
+    if (-not (Test-Path -LiteralPath $m)) { return }
+    Set-Content -LiteralPath $m -Value "ended $((Get-Date).ToString('s'))" -ErrorAction Stop
+    Remove-Item -LiteralPath $m -ErrorAction SilentlyContinue
 }
 
 function Assert-ChainRun([string]$LaneDir) {
     $marker = Join-Path $LaneDir 'chain-run.active'
-    if (-not ((Test-Path -LiteralPath $marker) -and (Get-Item -LiteralPath $marker).LastWriteTime -gt (Get-Date).AddHours(-24))) { throw 'Refused: approvals come only from a /chain-run (it starts with Start-ChainRun). Invoke the chain-run skill for this lane.' }
+    if (-not ((Test-Path -LiteralPath $marker) -and (Get-Item -LiteralPath $marker).LastWriteTime -gt (Get-Date).AddHours(-24) -and (Get-Content -LiteralPath $marker -Raw) -notmatch '^ended')) { throw 'Refused: approvals come only from a /chain-run (it starts with Start-ChainRun). Invoke the chain-run skill for this lane.' }
 }
-
 function Add-Approval {
     # -Named says the owner named this item. Without it a B- item is refused until HookFirstN B- items
     # (portal answers apart) already have an approved row; A and B+ items need no name.

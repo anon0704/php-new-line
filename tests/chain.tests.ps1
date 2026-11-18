@@ -65,6 +65,8 @@ New-Item -ItemType Directory (Join-Path $ap 'prospects\x') | Out-Null
 $item = Join-Path $ap 'prospects\x\email.md'
 Set-Content $item -Value 'first draft'
 Assert-Throws { Add-Approval $ap -ItemPath $item -Decision approved } 'an approval outside a chain run is refused'
+Set-Content (Join-Path $ap 'chain-run.active') 'ended 2026-11-18T16:55:00'
+Assert-Throws { Add-Approval $ap -ItemPath $item -Decision approved } 'a marker marked ended does not allow an approval'
 Start-ChainRun $ap test
 Add-Approval $ap -ItemPath $item -Decision approved
 Set-Content $item -Value 'edited draft'
@@ -180,11 +182,9 @@ $cl = New-TestLane; $mk = Join-Path $cl 'chain-run.active'
 Clear-ChainRun $cl
 Assert-True (-not (Test-Path $mk)) 'clearing a lane with no marker is a no-op'
 Set-Content $mk x; Clear-ChainRun $cl
-Assert-True (-not (Test-Path $mk)) 'a run marker is removed when the run ends'
+Assert-True (-not (Test-Path $mk) -or (Get-Content $mk -Raw) -match '^ended') 'a run marker is gone or marked ended when the run ends'
 Set-Content $mk x; $held = [IO.File]::Open($mk, 'Open', 'ReadWrite', 'None')
-try { Assert-Throws { Clear-ChainRun $cl -Tries 2 -WaitSeconds 0 } 'a marker that cannot be removed is reported, not ignored' } finally { $held.Dispose() }
-Clear-ChainRun $cl
-Assert-True (-not (Test-Path $mk)) 'and is removed once the lock is gone'
+try { Assert-Throws { Clear-ChainRun $cl } 'a marker that cannot be written is reported, not ignored' } finally { $held.Dispose() }
 # Smoke test of Start-ChainLoop.ps1 with a stub runner, ping, sleep and clock: no claude, no Telegram, no wait.
 function Add-LoggedSends([string]$LaneDir, [int]$N) {
     $t = (Get-SgNow).ToString('s')
