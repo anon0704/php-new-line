@@ -29,7 +29,7 @@ if (-not $Runner) {
         param($lane, $n)
         Set-Location $RepoRoot; git pull --ff-only origin main | Out-Null
         if ($LASTEXITCODE -ne 0) { return "git pull failed (exit $LASTEXITCODE); no run started" }   # stale engine code never runs; the loop stops and pings
-        $prompt = "Run the chain-run skill headless for lane $lane with a batch of $n prospects. Work unattended and end with the skill's closing line."
+        $prompt = Get-HeadlessPrompt $lane $n
         Remove-Item $outFile -ErrorAction SilentlyContinue   # a failed launch must not leave the last run's closing line behind
         & claude -p $prompt --model sonnet --effort medium --dangerously-skip-permissions --chrome *> $outFile
         "$(Get-Content $outFile -Raw -ErrorAction SilentlyContinue)"

@@ -169,6 +169,9 @@ Assert-Equal 'stop' (Get-LoopAction -DayTotal 40 -Cap 54 -LastOutput $ok -NoProg
 Assert-Equal 'run' (Get-LoopAction -DayTotal 40 -Cap 54 -LastOutput $ok -NoProgress 1).Action 'one such batch does not'
 $stopE = Get-LoopAction -DayTotal 40 -Cap 54 -LastOutput ''
 Assert-True ($stopE.Action -eq 'stop' -and $stopE.Reason -match 'no output') 'a run with no output at all stops the loop'
+$hp = Get-HeadlessPrompt 'bca-contractors' 1
+Assert-True ($hp -match 'lane bca-contractors' -and $hp -match 'batch of 1 prospects' -and $hp -match 'closing line') 'the headless prompt names the lane, the batch and the closing line'
+Assert-True ($hp -match "only runner" -and $hp -match 'chain-run.active' -and $hp -match 'do not stop') 'and says the run is the lane''s only runner, so the last run''s marker is not a reason to stop'
 Assert-Equal '2026-11-14T07:00:00' (Get-NextWake ([datetime]'2026-11-13T15:00:00') 7).ToString('s') 'the next 07:00 after 15:00 is tomorrow'
 Assert-Equal '2026-11-13T07:00:00' (Get-NextWake ([datetime]'2026-11-13T05:00:00') 7).ToString('s') 'the next 07:00 before 07:00 is today'
 Assert-Equal '2026-11-14T07:00:00' (Get-NextWake ([datetime]'2026-11-13T07:00:00') 7).ToString('s') 'at 07:00 sharp it is tomorrow'

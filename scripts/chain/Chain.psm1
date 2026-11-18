@@ -57,6 +57,10 @@ function Get-LoopAction {
     [pscustomobject]@{ Action = 'run'; Reason = "$DayTotal of $Cap" }
 }
 
+function Get-HeadlessPrompt([string]$Lane, [int]$Batch) {
+    # The loop starts a run only after the previous one has ended, so the new run is the lane's only runner; saying so stops the agent reading the last run's marker or fresh lane writes as a second runner.
+    "Run the chain-run skill headless for lane $Lane with a batch of $Batch prospects. You are the lane's only runner: the loop starts one run at a time, so a chain-run.active marker or recent lane writes come from the run that just ended, not a live one; do not stop for them. Work unattended and end with the skill's closing line."
+}
 function Get-NextWake([datetime]$Now, [int]$Hour = 7) {
     $at = $Now.Date.AddHours($Hour)
     if ($at -gt $Now) { $at } else { $at.AddDays(1) }
@@ -238,4 +242,4 @@ function Add-HookReviewAnswer {
     [pscustomobject]$out
 }
 
-Export-ModuleMember -Function Start-ChainRun, Clear-ChainRun, Get-ChainBatch, Get-LoopAction, Get-NextWake, Get-RefusedPings, Get-RotationRow, Add-ChainTelemetry, Add-Approval, Add-HookReviewAnswer,Get-ApprovalRef, Get-ApprovalPrint, Get-GatedApproved, Get-GatedFolders
+Export-ModuleMember -Function Start-ChainRun, Clear-ChainRun, Get-HeadlessPrompt, Get-ChainBatch, Get-LoopAction, Get-NextWake, Get-RefusedPings, Get-RotationRow, Add-ChainTelemetry, Add-Approval, Add-HookReviewAnswer,Get-ApprovalRef, Get-ApprovalPrint, Get-GatedApproved, Get-GatedFolders
