@@ -26,6 +26,19 @@ function Get-ProspectFolder($LaneDir, $Row) {
     if (Test-Path -LiteralPath $dir) { $dir } else { '' }
 }
 
+function Test-PackSettled([string]$LaneDir, [string]$Key, [string]$Folder) {
+    # Settled: the folder has email/WhatsApp outbox items and every one is approved and queued or already sent, so only items that can never go (LinkedIn, portal) remain.
+    Import-Module (Join-Path $PSScriptRoot '..\outreach-send\SendQueue.psm1') -DisableNameChecking   # here, not at the top: SendQueue imports this module
+    $outbox = Join-Path $Folder 'outbox'
+    if (-not (Test-Path -LiteralPath $outbox)) { return $false }
+    $leaf = Split-Path $Folder -Leaf
+    $items = @(Get-ChildItem -LiteralPath $outbox -File -Filter '*.txt' | Where-Object { $_.Name -match '^(email|whatsapp)' -and $_.Name -notmatch '^whatsapp2?-\d+\.txt$' } | ForEach-Object {
+            [pscustomobject]@{ key = $Key; folder = $leaf; channel = ($_.Name -replace '^(email|whatsapp).*$', '$1'); file = "outbox/$($_.Name)" } })
+    if (-not $items) { return $false }
+    $queue = Read-SendQueue $LaneDir
+    -not (Get-UnapprovedItems -LaneDir $LaneDir -Items $items) -and -not ($items | Where-Object { $i = $_; -not ((Test-InLog $LaneDir $i) -or ($queue | Where-Object { $_.key -eq $i.key -and $_.channel -eq $i.channel -and $_.file -eq $i.file })) })
+}
+
 function Get-ChainBatch {
     param([Parameter(Mandatory)][string]$LaneDir, [string[]]$Keys = @(), [int]$Batch = 0)   # -Batch: the run's size, in place of the lane's daily target
     $part = @(Read-Register $LaneDir | Where-Object { $script:NextStage.Contains($_.status) -and (-not $Keys -or $_.key -in $Keys) } | ForEach-Object {
@@ -36,6 +49,7 @@ function Get-ChainBatch {
     # A B- prospect at pack-ready waits on the owner's hook review, so it does not take a new pick's place or a place in a batch.
     $gated = Get-GatedFolders $LaneDir
     $isGated = { param($p) $p.status -eq 'pack-ready' -and $gated[(Split-Path $p.folder -Leaf)] }
+    $part = @($part | Where-Object { (& $isGated $_) -or $_.status -ne 'pack-ready' -or -not (Test-PackSettled $LaneDir $_.key $_.folder) })   # a settled pack is not part-way
     if ($Batch) { $part = @($part | Where-Object { & $isGated $_ }) + @($part | Where-Object { -not (& $isGated $_) } | Select-Object -First $Batch) }   # at most a batch's size of part-way prospects; the rest wait for a later run
     $target = if ($Batch) { $Batch } else { (Read-LaneSettings (Join-Path $LaneDir 'lane.md')).daily_target }
     $working = @($part | Where-Object { -not (& $isGated $_) }).Count
