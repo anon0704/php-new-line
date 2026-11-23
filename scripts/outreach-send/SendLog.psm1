@@ -28,10 +28,15 @@ function Set-NoticeCaller([scriptblock]$Caller) { $script:NoticeCaller = $Caller
 function Get-SgNow { [TimeZoneInfo]::ConvertTimeBySystemTimeZoneId([datetime]::UtcNow, 'Singapore Standard Time') }
 
 function Get-SendSetting {
-    # A sender setting from the environment, else from the env block of ~/.claude/settings.json
-    # (scheduled tasks do not load that file). Throws when it is not set anywhere.
-    param([Parameter(Mandatory)][string]$Name, [string]$SettingsPath = (Join-Path $HOME '.claude/settings.json'))
+    # A sender setting from the environment, else the php-new-line section of the shared secrets file (SECRETS_FILE),
+    # else the env block of ~/.claude/settings.json (scheduled tasks do not load that file). Throws when it is not set anywhere.
+    param([Parameter(Mandatory)][string]$Name, [string]$SettingsPath = (Join-Path $HOME '.claude/settings.json'),
+        [string]$SecretsPath = $(if ($env:SECRETS_FILE) { $env:SECRETS_FILE } else { [Environment]::GetEnvironmentVariable('SECRETS_FILE', 'User') }))
     $v = [Environment]::GetEnvironmentVariable($Name)
+    if (-not $v -and $SecretsPath -and (Test-Path -LiteralPath $SecretsPath)) {
+        $section = (Get-Content -LiteralPath $SecretsPath -Raw | ConvertFrom-Json).'php-new-line'
+        if ($section) { $v = $section.$Name }
+    }
     if (-not $v -and (Test-Path -LiteralPath $SettingsPath)) {
         $envBlock = (Get-Content -LiteralPath $SettingsPath -Raw | ConvertFrom-Json).env
         if ($envBlock) { $v = $envBlock.$Name }

@@ -4,3 +4,4 @@ Import-Module (Join-Path $PSScriptRoot 'SendQueue.psm1')
 Import-Module (Join-Path $PSScriptRoot 'SendLog.psm1')
 if (-not $WorkspaceDir) { $WorkspaceDir = Get-SendSetting WORKSPACE_DIR }
 Invoke-DueSends -WorkspaceDir $WorkspaceDir
+try { & (Join-Path $PSScriptRoot 'Write-OutreachStatus.ps1') -WorkspaceDir $WorkspaceDir } catch { Write-Warning "Status file not written: $_" }

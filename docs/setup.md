@@ -28,6 +28,7 @@ Before you start, you have this repository cloned, a copy of the business's proj
    - `SENDER_*`: the person who signs outreach from this machine.
    - `SENDER_CC` (optional): comma-separated addresses copied on every email sent; unset means `eio@php-cpa.com.sg`.
    - `additionalDirectories`: lets Claude Code read both folders.
+   - Secrets (`SENDER_SMTP_PASSWORD`, `WAHA_API_KEY`, `TELEGRAM_BOT_TOKEN`) go in the `php-new-line` section of the shared secrets file at `SECRETS_FILE`, not here. A setting is read from the environment, then that file, then this `env` block.
 
 2. **Install the external skills** the engine invokes, following each publisher's instructions.
 

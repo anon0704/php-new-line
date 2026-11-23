@@ -181,8 +181,15 @@ Assert-Equal '' (Test-Sendable $i1 linkedin $key $folder 'boss@example.com' $op 
 # Settings for scheduled runs come from the settings file when the environment lacks them
 $sf = Join-Path (New-TestLane) 'settings.json'
 Set-Content $sf '{"env":{"TEST_SEND_SETTING":"from-file"}}'
-Assert-Equal 'from-file' (Get-SendSetting TEST_SEND_SETTING -SettingsPath $sf) 'a missing variable is read from the settings file'
-Assert-Throws { Get-SendSetting TEST_SEND_MISSING -SettingsPath $sf } 'a setting set nowhere throws'
+Assert-Equal 'from-file' (Get-SendSetting TEST_SEND_SETTING -SettingsPath $sf -SecretsPath '') 'a missing variable is read from the settings file'
+Assert-Throws { Get-SendSetting TEST_SEND_MISSING -SettingsPath $sf -SecretsPath '' } 'a setting set nowhere throws'
+$xf = Join-Path (New-TestLane) 'secrets.json'
+Set-Content $xf '{"php-new-line":{"TEST_SEND_SETTING":"from-secrets"},"other":{"TEST_SEND_OTHER":"x"}}'
+Assert-Equal 'from-secrets' (Get-SendSetting TEST_SEND_SETTING -SettingsPath $sf -SecretsPath $xf) 'the secrets file wins over the settings file'
+Assert-Throws { Get-SendSetting TEST_SEND_OTHER -SettingsPath $sf -SecretsPath $xf } 'another project''s section is not read'
+$env:TEST_SEND_SETTING = 'from-env'
+Assert-Equal 'from-env' (Get-SendSetting TEST_SEND_SETTING -SettingsPath $sf -SecretsPath $xf) 'the environment wins over the secrets file'
+Remove-Item Env:TEST_SEND_SETTING
 
 # The lane notify switch (R1): one of four values, else daily
 $nWs = New-TestLane; $nl = New-TestSendLane $nWs 'n'
