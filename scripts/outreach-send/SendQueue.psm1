@@ -349,7 +349,7 @@ function Update-SendPlan {
     # went today; follow-ups first (earliest due first, at most FollowUpCap); then first contacts, equal shares between the lanes
     # with items left (a lane's unused share goes to the others), each lane in the engine's order (pick batch, then rank; no rank
     # row last, then key) taken in turn by hook arm (Get-ArmOrder), as are each day's random times. A row with note 'pinned' keeps
-    # its due and counts toward its day. What does not fit goes to later days.
+    # its due and counts toward its day. What does not fit goes to later days. A row planned earlier keeps its time while it still falls on its day.
     param([Parameter(Mandatory)][string]$WorkspaceDir, [datetime]$Now = (Get-SgNow))
     Invoke-WithQueueLock $WorkspaceDir {
         $laneRows = [ordered]@{}; $plan = [Collections.Generic.List[object]]::new(); $pinW = @{}; $pinFu = @{}
@@ -422,13 +422,16 @@ function Update-SendPlan {
                 foreach ($n in $drop) { $active.Remove($n) | Out-Null }
                 $turn = 0
             }
-            # Times: a logged follow-up already due keeps now, or its own time on its day; a now lane sends today at once; the rest are random, in priority order.
+            # Times: a logged follow-up already due keeps now, or its own time on its day; a now lane sends today at once; a row planned
+            # before (its due is not the provisional start-of-day) keeps its due while that still falls on its day; the rest are random, in priority order.
             $random = [Collections.Generic.List[object]]::new()
             foreach ($x in $placed) {
+                $was = [datetime]::MinValue
+                $planned = [datetime]::TryParse("$($x.Row.due)", [ref]$was) -and $was -ne $day.AddHours($script:StartHour) -and $was.Date -eq $day -and $was -lt $win[1] -and ($i -eq 0 -or $was -ge $win[0])
                 if ($x.Logged -and $i -eq 0 -and $x.Natural -le $win[0]) { $x.Row.due = $win[0].ToString('s') }
                 elseif ($x.Logged -and $x.Natural.Date -eq $day -and $x.Natural -ge $win[0] -and $x.Natural -lt $win[1]) { $x.Row.due = $x.Natural.ToString('s') }
                 elseif ($x.AtOnce -and $i -eq 0) { $x.Row.due = $win[0].ToString('s') }
-                else { $random.Add($x) }
+                elseif (-not $planned) { $random.Add($x) }
             }
             $random = @(Get-ArmOrder $random)
             $times = @(Get-RandomTimes $random.Count $win[0] $win[1])
