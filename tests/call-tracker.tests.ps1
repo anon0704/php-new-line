@@ -85,6 +85,23 @@ Assert-Equal 'no-answer' (Get-Row 'call-tracker' 'Delta Co').outcome "the caller
 Assert-Equal $who (Get-Row 'call-tracker' 'Delta Co').caller 'a row keeps its caller'
 Assert-Equal 1 (Get-Logged 'UEN:444D').Count 'a caller sheet entry is logged once'
 
+# A blank row Excel leaves behind is ignored.
+Add-Content (Join-Path $ws "call-sheet-$who.csv") -Value ',,,,,,,,,,'
+Update-CallTracker -WorkspaceDir $ws | Out-Null
+Assert-Equal 'no-answer' (Get-Row 'call-tracker' 'Delta Co').outcome 'a blank row does not stop the refresh'
+
+# A caller taken off callers.txt keeps what they typed; the row moves to a current caller.
+Set-Row "call-sheet-$who" 'Delta Co' @{ outcome = 'voicemail' }
+Set-Content (Join-Path $ws 'callers.txt') -Value 'Cat'
+Update-CallTracker -WorkspaceDir $ws | Out-Null
+Assert-Equal 'voicemail' (Get-Row 'call-tracker' 'Delta Co').outcome 'a removed caller''s entry is kept'
+Assert-Equal 'Cat' (Get-Row 'call-tracker' 'Delta Co').caller 'the row moves to a current caller'
+Assert-Equal 2 (Get-Logged 'UEN:444D').Count 'and is logged'
+Set-Row 'call-sheet-Cat' 'Delta Co' @{ outcome = 'spoke' }
+Update-CallTracker -WorkspaceDir $ws | Out-Null
+Assert-Equal 'spoke' (Get-Row 'call-tracker' 'Delta Co').outcome 'a current caller wins over an old sheet'
+$who = 'Cat'
+
 # An open sheet changes nothing.
 $fs = [IO.File]::Open((Join-Path $ws "call-sheet-$who.csv"), 'Open', 'ReadWrite', 'None')
 Assert-Throws { Update-CallTracker -WorkspaceDir $ws } 'an open caller sheet stops the refresh'

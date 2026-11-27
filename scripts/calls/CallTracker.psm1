@@ -50,7 +50,11 @@ function Send-CallLog($Row, [string]$LaneDir, [string]$Key) {
     try {
         Start-Send -LaneDir $LaneDir -Channel call -Key $Key -Folder $folder -Recipient $Row.number
         Complete-Send -LaneDir $LaneDir -Channel call -Key $Key -Result sent -Message $msg -Actor owner
-    } catch { return "$($Row.company): call not logged: $_" }
+    } catch {
+        # Complete-Send may write the call and then fail on the status move: then it is logged.
+        $last = (Get-LastCalls $LaneDir)[$folder]
+        if (-not $last -or $last.error -ne $msg) { return "$($Row.company): call not logged: $_" }
+    }
     try {
         if ($Row.outcome -eq 'meeting') { Set-ProspectStatus -LaneDir $LaneDir -Key $Key -To 'meeting-booked' -Actor owner -Reason 'call' }
         if ($Row.outcome -eq 'dnc') { Set-ProspectStatus -LaneDir $LaneDir -Key $Key -To 'closed' -Actor owner -Reason 'dnc' }
@@ -77,7 +81,10 @@ function Get-RowRank($Row) {
 function Update-CallTracker {
     param([Parameter(Mandatory)][string]$WorkspaceDir)
     $callers = Get-Callers $WorkspaceDir
-    $sheets = @(Get-SheetPath $WorkspaceDir '') + @($callers | ForEach-Object { Get-SheetPath $WorkspaceDir $_ })
+    $current = @($callers | ForEach-Object { Get-SheetPath $WorkspaceDir $_ })
+    # Sheets of callers since removed from callers.txt are read too, before current ones so current entries win.
+    $gone = @(Get-ChildItem -LiteralPath $WorkspaceDir -Filter 'call-sheet-*.csv' | ForEach-Object FullName | Where-Object { $_ -notin $current })
+    $sheets = @(Get-SheetPath $WorkspaceDir '') + $gone + $current
     # Check no sheet is open in Excel before anything changes (R9).
     foreach ($s in $sheets) {
         if (-not (Test-Path -LiteralPath $s)) { continue }
@@ -88,7 +95,7 @@ function Update-CallTracker {
     $old = @{}
     foreach ($s in $sheets) {
         $who = if ($s -eq $sheets[0]) { '' } else { (Split-Path $s -LeafBase).Substring(11) }
-        foreach ($r in Read-Csv $s) {
+        foreach ($r in Read-Csv $s | Where-Object { $_.lane -and $_.folder }) {
             $k = "$($r.lane)/$(Split-Path $r.folder -Leaf)"
             if ($who -or -not $old[$k]) { $r | Add-Member -Force NoteProperty caller $(if ($who) { $who } else { "$($r.caller)" }); $old[$k] = $r }
         }
