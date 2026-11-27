@@ -95,6 +95,9 @@ Set-Content (Join-Path $ws 'callers.txt') -Value 'Ann'
 Assert-Throws { Update-CallTracker -WorkspaceDir $ws } 'a removed caller''s sheet stops the refresh'
 Set-Content (Join-Path $ws 'callers.txt') -Value 'Ann', 'Bob'
 
+Update-CallTracker -WorkspaceDir "$ws\" | Out-Null
+Assert-True $true 'a workspace path in another form still matches its caller sheets'
+
 # An open sheet changes nothing.
 $fs = [IO.File]::Open((Join-Path $ws "call-sheet-$who.csv"), 'Open', 'ReadWrite', 'None')
 Assert-Throws { Update-CallTracker -WorkspaceDir $ws } 'an open caller sheet stops the refresh'

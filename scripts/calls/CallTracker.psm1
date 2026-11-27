@@ -87,7 +87,7 @@ function Update-CallTracker {
     $sheets = @(Get-SheetPath $WorkspaceDir '') + $current
     # A sheet whose caller left callers.txt would be dropped, with what was typed on it: stop instead.
     foreach ($f in Get-ChildItem -LiteralPath $WorkspaceDir -Filter 'call-sheet-*.csv') {
-        if ($f.FullName -notin $current) { throw "$($f.Name) is for a caller not in callers.txt: add them back, or move that sheet out of the project folder. Nothing changed." }
+        if ($f.Name -notin @($current | Split-Path -Leaf)) { throw "$($f.Name) is for a caller not in callers.txt: add them back, or move that sheet out of the project folder. Nothing changed." }
     }
     # Check no sheet is open in Excel before anything changes (R9).
     foreach ($s in $sheets) {
