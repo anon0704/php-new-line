@@ -95,7 +95,7 @@ function Get-OpenSends {
         foreach ($g in (Read-SendLog $LaneDir $ch | Group-Object { "$($_.key)|$(Get-SendPart $ch $_.file)" })) {
             $last = $g.Group[-1]
             $stale = $last.result -eq 'attempting' -and ($now - [datetime]$last.time).TotalMinutes -ge $script:StaleMinutes
-            if ($last.result -eq 'unknown' -or $stale) { [pscustomobject]@{ Channel = $ch; Key = $last.key; Folder = $last.folder; Time = $last.time } }
+            if ($last.result -eq 'unknown' -or $stale) { [pscustomobject]@{ Channel = $ch; Key = $last.key; Folder = $last.folder; Time = $last.time; File = $last.file } }
         }
     }
 }
@@ -215,6 +215,8 @@ function Get-PackFault([string]$File) {
     if (-not $File -or -not (Test-Path -LiteralPath $File) -or [IO.Path]::GetExtension($File) -in '.pdf', '.png', '.jpg', '.jpeg') { return '' }
     if ((Get-Content -LiteralPath $File -Raw) -match '\[[^\]\r\n]+\]') { "placeholder $($Matches[0])" } else { '' }
 }
+
+function Get-Rolling30Left([string]$WorkspaceDir) { [Math]::Max(0, $script:Rolling30Limit - (Get-SentToday $WorkspaceDir -Days 30)) }
 
 function Test-Sendable {
     # Returns '' when the send may go, otherwise the reason it may not (R6, R8, R10, R13, and R5 for email and WhatsApp).
@@ -346,4 +348,4 @@ function Invoke-Send {
     $result
 }
 
-Export-ModuleMember -Function Get-WhatsAppContact, Get-SendPart, Get-LastSend, Get-DailyCap, Get-SendSetting, Read-Outbox, Get-SgNow, Read-SendLog, Get-OpenSends, Get-SentToday, Test-AttemptedToday, Get-RetryAt, Get-AttemptStart, Get-LinkedInSettings, Get-ReplyOwner, Get-NotifyMode, Set-NoticeCaller, Get-PackFault, Test-Sendable, Start-Send, Complete-Send, Invoke-Send
+Export-ModuleMember -Function Get-WhatsAppContact, Get-SendPart, Get-LastSend, Get-DailyCap, Get-SendSetting, Read-Outbox, Get-SgNow, Read-SendLog, Get-OpenSends, Get-SentToday, Get-Rolling30Left, Test-AttemptedToday, Get-RetryAt, Get-AttemptStart, Get-LinkedInSettings, Get-ReplyOwner, Get-NotifyMode, Set-NoticeCaller, Get-PackFault, Test-Sendable, Start-Send, Complete-Send, Invoke-Send
