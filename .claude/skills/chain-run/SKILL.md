@@ -74,4 +74,4 @@ Then write one summary: for each of those items, the prospect, arm, channel, fil
 
 ### 6. Return
 
-One line per prospect and item: queued, submitted, held back, excepted or failed, with the reason. The telemetry file path. End with `Run complete — <lane>, chain <run id>.`
+One line per prospect and item: queued, submitted, held back, excepted or failed, with the reason. The telemetry file path. Run `pwsh -File scripts/calls/Update-CallTracker.ps1` and give its first line. End with `Run complete — <lane>, chain <run id>.`

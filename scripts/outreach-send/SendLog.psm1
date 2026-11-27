@@ -269,7 +269,7 @@ function Test-Sendable {
         if (-not (Test-HookArm $arm)) { return "no hook arm ($((Get-HookArmList) -join ', ')) in the register for $Key" }
     }
     $last = Get-LastSend $LaneDir $Channel $Key $File
-    if ($last -and $last.result -ne 'failed') { return "already $($last.result) on $Channel" }
+    if ($Channel -ne 'call' -and $last -and $last.result -ne 'failed') { return "already $($last.result) on $Channel" }
     $part = Get-SendPart $Channel $File
     if ($Channel -eq 'email' -and (Read-SendLog $LaneDir email | Where-Object { $_.key -eq $Key -and $_.recipient -ieq $Recipient -and (Get-SendPart email $_.file) -ne $part })) { return "already emailed $Recipient" }
     # WhatsApp 2 (whatsapp2*.txt) never goes to WhatsApp 1's number (whatsapp*.txt), nor the other way round.
