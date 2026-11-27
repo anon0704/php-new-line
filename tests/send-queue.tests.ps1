@@ -670,6 +670,7 @@ pwsh -NoProfile -File (Join-Path $PSScriptRoot '..\scripts\outreach-send\Watch-S
 Assert-Equal 1 $LASTEXITCODE 'the watcher exits 1 when there is a problem'
 $w = Get-Content $outV -Raw | ConvertFrom-Json
 Assert-True ([bool](@($w.problems) -match '^today can reach only 1 of ') -and [bool](@($w.problems) -match 'sender has not run')) 'and names the shortfall and the silent sender'
+Assert-True (-not [bool](@($w.problems) -match 'expected by now') -or [bool](@($w.problems) -match 'about [0-9] expected')) 'the pace check expects a share of the cap, not all of it, at midday'
 # Catching up never sends a moved or retried (pinned) row before its time.
 $wsPn = New-TestLane
 $pPn = New-PlanLane $wsPn 'pn' 4
