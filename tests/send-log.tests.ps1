@@ -241,6 +241,7 @@ $nw = New-TestLane; $nl = New-TestSendLane $nw 'never'
 Invoke-Send $nl whatsapp $key $folder '91234567' -Sender { throw '500: no LID found for 6591234567@s.whatsapp.net from server' } | Out-Null
 Assert-Equal 0 (Get-SentToday $nw) 'a number not on WhatsApp takes no daily place'
 Assert-Equal 1 (Get-SentToday $nw -Days 30) 'the 30-day count still holds the attempt'
+Assert-True (-not (Test-AttemptedToday $nl whatsapp $key '')) 'so sending it again today needs a place'
 Invoke-Send $nl email $key $folder 'boss@example.com' -Sender { throw 'Connection dropped' } | Out-Null
 Assert-Equal 1 (Get-SentToday $nw) 'any other failure keeps its place'
 # A retried message takes no extra place at the cap

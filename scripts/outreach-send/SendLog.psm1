@@ -109,8 +109,8 @@ function Get-SentToday {
     $n = 0
     foreach ($lane in Get-ChildItem -LiteralPath (Join-Path $WorkspaceDir 'lanes') -Directory -ErrorAction SilentlyContinue) {
         foreach ($ch in $script:Capped) {
-            $n += @(Read-SendLog $lane.FullName $ch | Where-Object { $_.time -ge $since.ToString('s') } | Group-Object key, file | Where-Object {
-                    $_.Group.result -contains 'attempting' -and ($Days -or -not ($_.Group[-1].result -eq 'failed' -and $_.Group[-1].error -match $script:NeverLeft)) }).Count
+            $n += @(Read-SendLog $lane.FullName $ch | Where-Object { $_.time -ge $since.ToString('s') } | Group-Object key, file |
+                    Where-Object { if ($Days) { $_.Group.result -contains 'attempting' } else { Test-HoldsPlace $_.Group } }).Count
         }
     }
     $n
@@ -127,7 +127,16 @@ function Get-AttemptStart([string]$LaneDir, [string]$Channel, [string]$Key, [str
     if ($row) { [datetime]$row.time }
 }
 
-function Test-AttemptedToday([string]$LaneDir, [string]$Channel, [string]$Key, [string]$File) { [bool](Read-ItemToday $LaneDir $Channel $Key $File attempting) }
+function Test-HoldsPlace($Rows) {
+    # One item's log rows for today: attempted, and not one that clearly never left.
+    $Rows.result -contains 'attempting' -and -not ($Rows[-1].result -eq 'failed' -and $Rows[-1].error -match $script:NeverLeft)
+}
+
+function Test-AttemptedToday([string]$LaneDir, [string]$Channel, [string]$Key, [string]$File) {
+    # The item already holds one of today's places, so sending it again takes no other.
+    $part = Get-SendPart $Channel $File; $today = (Get-SgNow).ToString('yyyy-MM-dd')
+    Test-HoldsPlace @(Read-SendLog $LaneDir $Channel | Where-Object { $_.key -eq $Key -and $_.time.StartsWith($today) -and (Get-SendPart $Channel $_.file) -eq $part })
+}
 
 function Get-RetryAt {
     # When a failed WhatsApp send (already in the log) is tried again: 30 minutes on, for a gateway fault or a timeout, up to 3 retries, before 20:00. Otherwise nothing.
