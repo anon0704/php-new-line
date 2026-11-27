@@ -236,6 +236,13 @@ Assert-Equal $null (Get-RetryAt $rw whatsapp $key '' $drop -Now $noon) 'the 4th 
 Assert-Equal 1 (Get-SentToday (Split-Path (Split-Path $rw -Parent) -Parent)) 'four attempts at one item count once'
 Assert-True (Test-AttemptedToday $rw whatsapp $key '') 'the item is marked attempted today'
 
+# A send that clearly never left (the number is not on WhatsApp) gives its daily place back; other failures and the 30-day count keep it.
+$nw = New-TestLane; $nl = New-TestSendLane $nw 'never'
+Invoke-Send $nl whatsapp $key $folder '91234567' -Sender { throw '500: no LID found for 6591234567@s.whatsapp.net from server' } | Out-Null
+Assert-Equal 0 (Get-SentToday $nw) 'a number not on WhatsApp takes no daily place'
+Assert-Equal 1 (Get-SentToday $nw -Days 30) 'the 30-day count still holds the attempt'
+Invoke-Send $nl email $key $folder 'boss@example.com' -Sender { throw 'Connection dropped' } | Out-Null
+Assert-Equal 1 (Get-SentToday $nw) 'any other failure keeps its place'
 # A retried message takes no extra place at the cap
 $cw = New-TestLane; $cl = New-TestSendLane $cw 'one'
 $capRows = foreach ($i in 1..26) { [pscustomobject]@{ time = (Get-SgNow).ToString('s'); key = "K$i"; folder = 'f'; account = ''; recipient = ''; file = ''; hash = ''; result = 'attempting'; error = '' } }
