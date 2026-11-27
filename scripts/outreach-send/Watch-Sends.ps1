@@ -20,7 +20,7 @@ $problems = @(
     }
     if ($open -and $f.Projected -lt $f.Cap) { "today can reach only $($f.Projected) of $($f.Cap)" }
     $expected = [int][Math]::Floor($f.Cap * [Math]::Min(1, [Math]::Max(0, $hours / 12)))
-    if ($f.Sent -lt $expected - 10) { "behind pace: $($f.Sent) sent, about $expected expected by now" }
+    if ($expected -ge 5 -and $f.Sent -lt 0.7 * $expected) { "behind pace: $($f.Sent) sent, about $expected expected by now" }
     foreach ($h in $f.Held | Where-Object Why -Like 'refused:*') { "$($h.Lane) $($h.Key) $($h.Channel) $($h.Why)" }
     if ($f.Queued -lt 2 * $f.Cap) { "the queue holds under two days: $($f.Queued) places (is the chain loop running?)" }
 )

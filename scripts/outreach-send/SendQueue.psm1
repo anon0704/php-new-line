@@ -242,7 +242,7 @@ function Get-DayLoad {
 
 function Get-SendForecast {
     # The one estimate: capped sends logged today, the cap places of rows that can go today (due today or earlier, not held, not
-    # awaiting a first send), those due later, those awaiting a first send, and the held rows. Projected is what today will reach. -Lane limits the queues read.
+    # awaiting a first send), those due later, those awaiting a first send, and the held rows. Projected is what today will reach, within what the runs left can send. -Lane limits the queues read.
     param([Parameter(Mandatory)][string]$WorkspaceDir, [datetime]$Now = (Get-SgNow), [string[]]$Lane)
     $ready = 0; $later = 0; $waiting = 0; $held = [Collections.Generic.List[object]]::new(); $rows = @{}; $tomorrow = $Now.Date.AddDays(1)
     foreach ($dir in Get-ChildItem -LiteralPath (Join-Path $WorkspaceDir 'lanes') -Directory -ErrorAction SilentlyContinue | Where-Object { $null -eq $Lane -or $_.Name -in $Lane }) {
@@ -258,7 +258,8 @@ function Get-SendForecast {
         }
     }
     $sent = Get-SentToday $WorkspaceDir; $cap = Get-DailyCap $Now $WorkspaceDir
-    [pscustomobject]@{ Cap = $cap; Sent = $sent; Ready = $ready; Later = $later; Waiting = $waiting; Queued = $ready + $later + $waiting; Projected = [Math]::Max($sent, [Math]::Min([Math]::Min($cap, $sent + $ready), $sent + (Get-Rolling30Left $WorkspaceDir))); ReadyRows = $rows; Held = $held.ToArray() }
+    $room = if (Test-SendWindowOpen $Now) { (Get-RunsLeft $Now) * $script:MaxPerRun * 2 } else { 0 }   # email and WhatsApp
+    [pscustomobject]@{ Cap = $cap; Sent = $sent; Ready = $ready; Later = $later; Waiting = $waiting; Queued = $ready + $later + $waiting; Projected = [Math]::Max($sent, [Math]::Min([Math]::Min($cap, $sent + [Math]::Min($ready, $room)), $sent + (Get-Rolling30Left $WorkspaceDir))); ReadyRows = $rows; Held = $held.ToArray() }
 }
 
 function Get-DayTotal {
@@ -533,9 +534,10 @@ function Clear-Refusals([string]$WorkspaceDir) {
     }
 }
 
+function Get-RunsLeft([datetime]$Now) { [int][Math]::Max(1, [Math]::Ceiling(($Now.Date.AddHours($script:EndHour) - $Now).TotalMinutes / $script:RunMinutes)) }
+
 function Get-RunQuota([int]$ToGo, [datetime]$Now) {
-    $runs = [Math]::Max(1, [Math]::Ceiling(($Now.Date.AddHours($script:EndHour) - $Now).TotalMinutes / $script:RunMinutes))
-    [int][Math]::Min($script:MaxPerRun, [Math]::Max(1, [Math]::Ceiling($ToGo / $runs)))
+    [int][Math]::Min($script:MaxPerRun, [Math]::Max(1, [Math]::Ceiling($ToGo / (Get-RunsLeft $Now))))
 }
 
 function Invoke-LaneDue($WorkspaceDir, $lane, [datetime]$Now, $EmailCaller, $WhatsAppCaller) {
