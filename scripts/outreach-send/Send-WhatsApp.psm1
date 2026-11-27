@@ -17,7 +17,7 @@ function ConvertTo-ChatTarget([string]$To) {
 }
 
 function Invoke-Waha {
-    param([Parameter(Mandatory)][string]$Path, [Parameter(Mandatory)][hashtable]$Body, [int]$TimeoutSec = 60)
+    param([Parameter(Mandatory)][string]$Path, [Parameter(Mandatory)][hashtable]$Body, [int]$TimeoutSec = 180)
     $Body.session = Get-SendSetting WAHA_SESSION
     Invoke-RestMethod -Method Post -Uri ((Get-SendSetting WAHA_URL).TrimEnd('/') + $Path) -TimeoutSec $TimeoutSec `
         -Headers @{ 'X-Api-Key' = (Get-SendSetting WAHA_API_KEY) } -ContentType 'application/json' -Body ($Body | ConvertTo-Json -Depth 4)
@@ -32,15 +32,20 @@ function Invoke-WahaGet {
 
 function Test-WahaSentMessage {
     # Did this outbox message reach the chat? 'sent' when the chat history lists it from us since $Since; 'missing' when the history
-    # is readable and it is not there; nothing when that cannot be told (no history, an unreadable reply, a message of ours with no text).
-    param([Parameter(Mandatory)][string]$File, [Parameter(Mandatory)][datetime]$Since, [Parameter(Mandatory)][scriptblock]$Caller)
+    # is readable and it is not there, or is empty though the gateway lists a message ten minutes after $After; nothing when that
+    # cannot be told (an unreadable reply, a message of ours with no text).
+    param([Parameter(Mandatory)][string]$File, [Parameter(Mandatory)][datetime]$Since, [Parameter(Mandatory)][scriptblock]$Caller, [datetime]$After = $Since)
     $limit = 20
+    $from = [DateTimeOffset]::new($Since, [TimeSpan]::FromHours(8)).ToUnixTimeSeconds()
     try {
         $o = Read-Outbox $File
         $msgs = @(@(& $Caller "/api/$(Get-SendSetting WAHA_SESSION)/chats/$(ConvertTo-ChatId $o.To)/messages" @{ limit = $limit; downloadMedia = 'false' }) | ForEach-Object { $_ })   # a one-message reply arrives nested
+        if (-not $msgs.Count) {
+            $chats = @(& $Caller "/api/$(Get-SendSetting WAHA_SESSION)/chats/overview" @{ limit = $limit } | ForEach-Object { $_ })
+            if ($chats | Where-Object { [long]@($_.lastMessage.timestamp)[0] -ge [DateTimeOffset]::new($After, [TimeSpan]::FromHours(8)).ToUnixTimeSeconds() + 600 }) { return 'missing' }
+        }
     } catch { return }
     if (-not $msgs.Count -or @($msgs | Where-Object { $null -eq $_ -or $null -eq $_.timestamp }).Count) { return }
-    $from = [DateTimeOffset]::new($Since, [TimeSpan]::FromHours(8)).ToUnixTimeSeconds()
     $want = ($o.Body -replace '\s+', ' ').Trim(); $blind = $false
     foreach ($m in $msgs | Where-Object { $_.fromMe -and [long]$_.timestamp -ge $from }) {
         if ($null -eq $m.ack -or $m.ack -lt 1) { $blind = $blind -or $m.ack -ne -1; continue }   # an errored message did not go; a pending or unmarked one may still
@@ -103,7 +108,7 @@ function Send-OutreachWhatsApp {
     $result = 'sent'; $n = 0
     foreach ($q in $requests) {
         if ($n++) { Start-Sleep -Seconds $PauseSeconds }
-        $verify = if ($VerifyCaller) { { Test-WahaSentMessage $q.File (Get-AttemptStart $LaneDir whatsapp $Key $q.File).AddSeconds(-60) $VerifyCaller } }
+        $verify = if ($VerifyCaller) { { Test-WahaSentMessage $q.File (Get-AttemptStart $LaneDir whatsapp $Key $q.File).AddSeconds(-60) $VerifyCaller -After (Get-AttemptStart $LaneDir whatsapp $Key $q.File -Latest) } }
         if ($verify -and (Get-LastSend $LaneDir whatsapp $Key $q.File).result -eq 'failed') {
             $seen = try { & $verify } catch { }
             if ($seen -ne 'missing') {
