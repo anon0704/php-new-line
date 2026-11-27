@@ -393,12 +393,12 @@ function Update-SendPlan {
             $pick = Get-PickOrder $lane.FullName
             $days = Get-FollowUpDays $lane.FullName
             $atOnce = (Get-SendSchedule $lane.FullName) -eq 'now'
-            $armOf = Get-HookArms $lane.FullName
+            $armOf = Get-HookArms $lane.FullName; $stopped = Get-StoppedChannels $lane.FullName
             $idx = 0
             foreach ($r in $rows) {
                 $idx++
                 if (Test-InLog $lane.FullName $r) { continue }
-                if ((Get-RowHold $lane.FullName $r $armOf (Get-StoppedChannels $lane.FullName)) -or (Test-AwaitingFirst $lane.FullName $r)) { continue }   # waits in the queue, takes no day's room
+                if ((Get-RowHold $lane.FullName $r $armOf $stopped) -or (Test-AwaitingFirst $lane.FullName $r)) { continue }   # waits in the queue, takes no day's room
                 if ($r.channel -eq 'portal' -and -not (Test-PortalOnly $lane.FullName $r.key $rows)) { continue }   # follows its company's first send; no day of its own
                 $w = Get-RowWeight $lane.FullName $r
                 $fu = Get-FirstFile $r.file
