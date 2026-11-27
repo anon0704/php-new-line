@@ -21,7 +21,7 @@ Work in the lane folder, `<WORKSPACE_DIR>/lanes/<lane>/`, resolving every worksp
 
 - Copy pack text exactly. Never rewrite, shorten or fill a placeholder. An item still holding `[Name]` or another bracket placeholder is not sent: report it for collateral-prep.
 - The recipient comes only from the prospect's `contacts.md`, for that channel. A number marked "Read before calling" goes to the caller with that line.
-- Never retry a send whose result is unknown. Only the owner says whether it went.
+- Never retry an unknown send: only the owner or the gateway history settles it.
 - In Chrome, stop at any CAPTCHA, sign-in or unexpected page and hand it to the person; never work around one.
 - Send only through the scripts: they log, check duplicates and enforce the cap.
 
@@ -56,22 +56,22 @@ Run `pwsh -NoProfile -File scripts/outreach-send/Test-SendSetup.ps1`. With no `r
    First check the pack names this posting's company and role, else "not possible: pack does not match posting". Open the posting's `/apply` page if the apply button does not move. Upload the `Attachment:` PDF named in `portal-answers.md`, untick "Make this my default resumé" and confirm it stays unticked; upload that PDF as the cover letter too, and paste the cover-letter text from `portal-answers.md` into the cover-letter box only, never as a screening answer. Before answering any screening question (in a chain run, answer from `portal-answers.md` instead), stop and show the owner the full table, one row per question: question, type, every option offered, and for every question (never blank) the proposed answer most likely to pass screening with the fact it rests on, from `docs/firm/ABOUT-FIRM.md` or the pack, or where no fact fits the answer screening favours labelled "no fact in ABOUT-FIRM or pack — owner to confirm"; where options differ from those facts, pick the one they best support. Ask only "Shall I proceed with these?"; answer after she confirms or corrects, clicking radio buttons and checkboxes, not form_input. With `portal_submit: no` in `lane.md`, stop on the final review page without submitting, leave it open, and log `-Result failed -Message "stopped at review page"`.
 3. Send it in Chrome exactly as written, then `Complete-Send -LaneDir <lane> -Channel <channel> -Key <key> -Result sent`. If it failed, `-Result failed -Message <what happened>`; if you cannot tell whether it went, `-Result unknown`.
 
-**Send LinkedIn items** (in an app session the owner can see; one at a time through the sales-navigator skill):
+**Send LinkedIn items** (one at a time through the sales-navigator skill):
 1. Item file `outbox/linkedin-<type>-<n>.txt` (written as in "Send a prospect's pack" step 1, `To: <profile url>`). Check `Get-UnapprovedItems -LaneDir <lane> -Items <the item>` returns nothing, else ask once as there.
 2. `Invoke-Send -LaneDir <lane> -Channel linkedin -Key <key> -Folder <folder> -Recipient <profile url> -File <full path of the item file> -Sender { <the sales-navigator send of that item> }`. The sender returns `credits-left: <n>`; it is logged.
 3. A refusal from `Test-Sendable` means hold the item and report its reason; never change its type or wording.
-4. Between sends wait a random gap inside `linkedin_gap_minutes`.
+4. Send at most one item a run, at random. Once a day draw a whole number from 1 to the day's figure (`linkedin_ramp` by week since the first LinkedIn attempt, else the day limit for the item's kind) into `<WORKSPACE_DIR>/linkedin-day-YYYY-MM-DD.txt`; with that many sent today send nothing, else send one with probability 1/2 after a random 0-20 minute pause, choosing the item and prospect at random and never the company of the last send. InMail items go only as the owner named them, up to `linkedin_inmail_day`.
 5. On a `stop-signal` from the sales-navigator skill, `Complete-Send -Result unknown`: LinkedIn stops in every lane until the operator resolves it. WhatsApp the operator by the existing notice path.
 
 **Chain run: build review batch.** For each prospect named at `pack-ready`, nothing is sent or queued:
-1. Write the outbox files as in "Send a prospect's pack" step 1, without the approval check, `Add-Approval` or `Add-ToSendQueue`.
-2. `Save-EmailDraft -OutboxPath <file>` for each `outbox/email*.txt`; keep the id it returns.
-3. Job portal: one posting at a time, open it, read the screening questions without answering, write `prospects/<folder>/portal-answers.md`: a first line `Attachment: <pack PDF file in the prospect folder>`, then the cover-letter response text and the proposed-answer table, close it.
-4. Return one item per outbox file and portal posting: prospect, channel, file, version (`Get-ApprovalRef`'s version), draft id for an email, and the route label (`inferred` for an address that is only inferred, `role inbox` for a role inbox); for a LinkedIn item, its type and whether it uses an InMail credit.
+1. Write the outbox files `Get-UnapprovedItems` returns as in "Send a prospect's pack" step 1, without `Add-Approval` or `Add-ToSendQueue`.
+2. `Save-EmailDraft -OutboxPath <file>` for each B- prospect's `outbox/email*.txt`; keep its id.
+3. Job portal: one posting at a time, open it, read the screening questions without answering, write `prospects/<folder>/portal-answers.md` (first line `Attachment: <pack PDF in the prospect folder>`, then the cover-letter text and proposed-answer table), close it.
+4. Run `scripts/outreach-send/Write-HookReview.ps1 -LaneDir <lane>` and return B- items only as its fields. Return every other item with its arm, per outbox file and portal posting: prospect, channel, file, version (`Get-ApprovalRef`'s version), route label (`inferred`, `role inbox`); for a LinkedIn item, its type and whether it uses an InMail credit.
 
-**Chain run: after yes.** For the approved items the caller names, in two calls:
-1. *Copy back:* for each email, `Copy-DraftToOutbox -OutboxPath <file> -Id <id>`. A missing or duplicate draft throws; hold that item back and report it. Return each item's new version (`Get-ApprovalRef`). The caller records approval after this call, so the approved version is the edited file.
-2. *Queue and submit:* `Add-ToSendQueue` for the approved email and WhatsApp items; submit each approved portal item one at a time from `portal-answers.md`, answering the screening questions from it with no "Shall I proceed" prompt, logged as in the portal send; send each approved LinkedIn item as in "Send LinkedIn items"; a guard refusal, CAPTCHA or unexpected page stops that item and is reported.
+**Chain run: after yes.** For the caller's approved items, two calls:
+1. *Copy back:* for each B- email, `Copy-DraftToOutbox -OutboxPath <file> -Id <id>`, the id `Save-EmailDraft` returned. A missing or duplicate draft throws; hold that item back, report it. Return each item's new version (`Get-ApprovalRef`); the caller records approval after this call, so the approved version is the edited file.
+2. *Queue and submit:* `Add-ToSendQueue` for the approved email and WhatsApp items; submit each approved portal item one at a time, answering from `portal-answers.md` with no "Shall I proceed" prompt, logged as in the portal send; send each approved LinkedIn item as in "Send LinkedIn items"; a guard refusal, CAPTCHA or unexpected page stops that item and is reported.
 
 **Show the list:** `Read-SendQueue` for every lane folder under `<WORKSPACE_DIR>/lanes/`, grouped by day (the `due` date), each item with its lane, company (its `folder`), channel and time, pinned items marked. Then state the date the last item is due.
 

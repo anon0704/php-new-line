@@ -14,7 +14,7 @@ Shared rules for every agent come from the user-level AGENTS.md deployed from `a
   - Collateral is made, and a prospect pack is checked complete, only by the production method and pack check in `.claude/skills/collateral-prep/SKILL.md`.
   - Lanes share every workflow stage and differ only by `lane.md` and their lead source. Each lane has one runner at a time, and only the agent writes the lane's CSVs. See `docs/architecture.md`; its Organising principles decide any structure question.
   - Never commit prospect or personal data, client names, contracts, fees, bank or payment details. See `docs/data-boundary.md`.
-  - Outreach sends on an audit basis: the outreach-send skill and its scripts send within the legal daily cap and log every send; the owner audits the logs and can stop sending at any time. Nothing is sent without the owner's approval, given per item or as one "yes" to a chain run's review batch, and nothing buys or replies without a named human approval for that action.
+  - Outreach sends on an audit basis: the outreach-send skill and its scripts send within the legal daily cap and log every send; the owner audits the logs and can stop sending at any time. Nothing is sent unapproved: a chain run approves A and B+ hook-arm items itself after the independent review; B- items need the owner to name them. Nothing buys or replies without a named human approval for that action.
   - Every figure carries its source or is marked as an estimate.
   - `docs/firm/ABOUT-FIRM.md` is a stamped copy of `anon0704/php-layer`; refresh it from there, never edit it here.
 - **Cross-model review:** uses the machine-level Codex rotation wrapper and the cross-model review gate in the shared rules; this repository adds no review setup of its own. A skipped review is recorded, not silent.
@@ -30,4 +30,5 @@ The owner's standing rules, read every session. When she states a new one, add i
 - Fixes replace or remove existing text; never add explanatory prose. Word and line counts against `main` hold or fall.
 - Before creating a new governance doc, folder or organisation structure, get an independent system architect and software engineer to recommend a lean minimal setup.
 - Maximise token efficiency: Haiku or Sonnet agents at the lowest acceptable effort without compromising quality.
+- Sending is autonomous by default: only B- hook-arm items wait for the owner's review. Missed sends are caught up the same day; the send watcher fixes what stops the cap and merges once every review passes, without asking.
 - Claude in Chrome: use one tab per task, reuse it, and close every tab you opened before you finish; never leave unused tabs open.

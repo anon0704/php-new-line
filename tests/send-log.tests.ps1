@@ -8,7 +8,7 @@ function New-TestSendLane([string]$Ws, [string]$Name, [switch]$NoOwner) {
     New-Item -ItemType Directory -Path "$lane/prospects/example-t00test1a" -Force | Out-Null
     Set-Content "$lane/lane.md" -Value $(if ($NoOwner) { '# Lane' } else { "# Lane`nreply_owner: Test Owner" })
     Set-Content "$lane/prospects/example-t00test1a/contacts.md" -Value "- Mobile: 91234567`n- Email: boss@example.com"
-    Add-Company $lane @{ key = 'UEN:T00TEST1A'; uen = 'T00TEST1A'; name = 'EXAMPLE PTE. LTD.' }
+    Add-TestCompany $lane @{ key = 'UEN:T00TEST1A'; uen = 'T00TEST1A'; name = 'EXAMPLE PTE. LTD.'; hook_arm = 'A' }
     foreach ($s in 'qualified', 'selected', 'pack-ready') { Set-ProspectStatus $lane 'UEN:T00TEST1A' $s -Actor engine }
     $lane
 }
@@ -24,6 +24,11 @@ Assert-Equal '' (Test-Sendable $lane email $key $folder 'boss@example.com' $out)
 Assert-True ((Test-Sendable $lane email $key $folder 'other@example.com' $out) -match 'not in') 'a recipient not in contacts.md is refused'
 Set-Content (Join-Path $lane "prospects/$folder/bad.txt") "Hi [Name]"
 Assert-True ((Test-Sendable $lane email $key $folder 'boss@example.com' (Join-Path $lane "prospects/$folder/bad.txt")) -match 'placeholder') 'a bracket placeholder is refused'
+Assert-True ((Get-PackFault (Join-Path $lane "prospects/$folder/bad.txt")) -match 'placeholder \[Name\]') 'the pack-fault check names the placeholder'
+Assert-Equal '' (Get-PackFault $out) 'a clean text file has no pack fault'
+Set-Content (Join-Path $lane "prospects/$folder/card.pdf") 'binary [Name]'
+Assert-Equal '' (Get-PackFault (Join-Path $lane "prospects/$folder/card.pdf")) 'a PDF is never a pack fault'
+Assert-Equal '' (Get-PackFault (Join-Path $lane 'prospects/missing.txt')) 'a missing file has no pack fault'
 Set-Content "$lane/prospects/$folder/contacts.md" "- Email: boss@example.com.sg`n- Mobile: 91234567"
 Assert-True ((Test-Sendable $lane email $key $folder 'boss@example.com' $out) -match 'not in') 'part of a longer address does not match'
 Set-Content "$lane/prospects/$folder/contacts.md" "- Mobile: 91234567`n- Email: boss@example.com"
@@ -128,6 +133,23 @@ Assert-True ((& $ok $m1 $note1) -match '4 minutes') 'two minutes after the last 
 & $put $m2 @(, @('2026-11-11T09:55:00', 'K7', 'linkedin-open-1.txt', 'sent', ''))
 Assert-Equal '' (& $ok $m1 $note1) 'five minutes after the last send is past the gap minimum of 4'
 
+# Ramp: the day limit rises with the weeks since the first LinkedIn attempt; InMail has its own day limit
+Remove-Item "$m2/sends-linkedin.csv"
+Set-Content $plan "linkedin_ramp: 1, 3`nlinkedin_inmail_day: 1"
+Assert-Equal @(1, 3) (Get-LinkedInSettings $liWs).Ramp 'the ramp is read as one day figure for each of the first weeks'
+Assert-Equal 1 (Get-LinkedInSettings $liWs).InMailDay 'InMail a day is read'
+& $put $m2 @(, @('2026-11-11T08:00:00', 'K1', 'linkedin-note-1.txt', 'sent', ''))
+Assert-True ((& $ok $m1 $note1) -match 'ramp limit of 1 a day') 'in week 1 the ramp caps all LinkedIn items at 1 a day with no other limit set'
+& $put $m2 @(, @('2026-11-04T08:00:00', 'K1', 'linkedin-note-1.txt', 'sent', ''))
+Assert-Equal '' (& $ok $m1 $note1) 'in week 2 the ramp allows 3 a day, and the first attempt was a week ago'
+& $put $m2 @(@('2026-11-04T08:00:00', 'K1', 'linkedin-note-1.txt', 'sent', ''), @('2026-11-11T07:00:00', 'K2', 'linkedin-note-1.txt', 'sent', ''), @('2026-11-11T07:10:00', 'K3', 'linkedin-note-1.txt', 'sent', ''), @('2026-11-11T07:20:00', 'K4', 'linkedin-note-1.txt', 'sent', ''))
+Assert-True ((& $ok $m1 $note1) -match 'ramp limit of 3 a day') 'in week 2 three items today reach the ramp figure'
+$in1 = & $f 'linkedin-inmail-1.txt'
+Set-Content $plan "linkedin_inmail_day: 1"
+& $put $m2 @(, @('2026-11-11T08:00:00', 'K5', 'linkedin-inmail-1.txt', 'sent', 'credits-left: 40'))
+Assert-True ((& $ok $m1 $in1) -match 'InMail limit of 1 a day') 'one InMail today reaches the InMail day limit'
+Remove-Item "$m2/sends-linkedin.csv"
+
 # Per recipient: two files for one prospect are two sends; the same file twice is one
 Remove-Item "$m2/sends-linkedin.csv"
 Set-Content $plan 'nothing here'
@@ -159,8 +181,15 @@ Assert-Equal '' (Test-Sendable $i1 linkedin $key $folder 'boss@example.com' $op 
 # Settings for scheduled runs come from the settings file when the environment lacks them
 $sf = Join-Path (New-TestLane) 'settings.json'
 Set-Content $sf '{"env":{"TEST_SEND_SETTING":"from-file"}}'
-Assert-Equal 'from-file' (Get-SendSetting TEST_SEND_SETTING -SettingsPath $sf) 'a missing variable is read from the settings file'
-Assert-Throws { Get-SendSetting TEST_SEND_MISSING -SettingsPath $sf } 'a setting set nowhere throws'
+Assert-Equal 'from-file' (Get-SendSetting TEST_SEND_SETTING -SettingsPath $sf -SecretsPath '') 'a missing variable is read from the settings file'
+Assert-Throws { Get-SendSetting TEST_SEND_MISSING -SettingsPath $sf -SecretsPath '' } 'a setting set nowhere throws'
+$xf = Join-Path (New-TestLane) 'secrets.json'
+Set-Content $xf '{"php-new-line":{"TEST_SEND_SETTING":"from-secrets"},"other":{"TEST_SEND_OTHER":"x"}}'
+Assert-Equal 'from-secrets' (Get-SendSetting TEST_SEND_SETTING -SettingsPath $sf -SecretsPath $xf) 'the secrets file wins over the settings file'
+Assert-Throws { Get-SendSetting TEST_SEND_OTHER -SettingsPath $sf -SecretsPath $xf } 'another project''s section is not read'
+$env:TEST_SEND_SETTING = 'from-env'
+Assert-Equal 'from-env' (Get-SendSetting TEST_SEND_SETTING -SettingsPath $sf -SecretsPath $xf) 'the environment wins over the secrets file'
+Remove-Item Env:TEST_SEND_SETTING
 
 # The lane notify switch (R1): one of four values, else daily
 $nWs = New-TestLane; $nl = New-TestSendLane $nWs 'n'
@@ -207,6 +236,20 @@ Assert-Equal $null (Get-RetryAt $rw whatsapp $key '' $drop -Now $noon) 'the 4th 
 Assert-Equal 1 (Get-SentToday (Split-Path (Split-Path $rw -Parent) -Parent)) 'four attempts at one item count once'
 Assert-True (Test-AttemptedToday $rw whatsapp $key '') 'the item is marked attempted today'
 
+# A send that clearly never left (the number is not on WhatsApp) gives its daily place back; other failures and the 30-day count keep it.
+$nw = New-TestLane; $nl = New-TestSendLane $nw 'never'
+Invoke-Send $nl whatsapp $key $folder '91234567' -Sender { throw '500: no LID found for 6591234567@s.whatsapp.net from server' } | Out-Null
+Assert-Equal 0 (Get-SentToday $nw) 'a number not on WhatsApp takes no daily place'
+Assert-Equal 1 (Get-SentToday $nw -Days 30) 'the 30-day count still holds the attempt'
+Assert-True (-not (Test-AttemptedToday $nl whatsapp $key '')) 'so sending it again today needs a place'
+Invoke-Send $nl email $key $folder 'boss@example.com' -Sender { throw 'Connection dropped' } | Out-Null
+Assert-Equal 1 (Get-SentToday $nw) 'any other failure keeps its place'
+$bw = New-TestLane; $bl = New-TestSendLane $bw 'bad'
+$bad = foreach ($i in 1..12) { foreach ($res in 'attempting', 'failed') { [pscustomobject]@{ time = (Get-SgNow).ToString('s'); key = "K$i"; folder = 'f'; account = ''; recipient = ''; file = 'whatsapp.txt'; hash = ''; result = $res; error = $(if ($res -eq 'failed') { 'no LID found' } else { '' }) } } }
+$bad | Export-Csv "$bl/sends-whatsapp.csv" -NoTypeInformation
+Assert-Equal 2 (Get-SentToday $bw) 'only ten bad numbers a day give their place back'
+$bad | Export-Csv "$bl/sends-email.csv" -NoTypeInformation
+Assert-Equal 14 (Get-SentToday $bw) 'an email failure keeps its place whatever its text'
 # A retried message takes no extra place at the cap
 $cw = New-TestLane; $cl = New-TestSendLane $cw 'one'
 $capRows = foreach ($i in 1..26) { [pscustomobject]@{ time = (Get-SgNow).ToString('s'); key = "K$i"; folder = 'f'; account = ''; recipient = ''; file = ''; hash = ''; result = 'attempting'; error = '' } }

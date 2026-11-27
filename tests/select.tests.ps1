@@ -32,7 +32,7 @@ $reg = Read-Register $lane
 Assert-Equal 'qualified' ($reg | Where-Object key -EQ 'T3').status 'skipped pick returns to qualified'
 Assert-True (Test-Path (Join-Path $lane 'prospects/t2-t2/identity.md')) 'folder created for a kept pick'
 Assert-True (-not (Test-Path (Join-Path $lane 'prospects/t3-t3'))) 'no folder for a skipped pick'
-Assert-True (-not ($reg | Where-Object key -EQ 'T2').hook_arm) 'with the hook test off a confirmed pick gets no arm'
+Assert-True (-not ($reg | Where-Object key -EQ 'T2').hook_arm) 'a confirmed pick gets no arm (collateral-prep assigns it)'
 
 $r = & $select -LaneDir $lane -NoWebsiteKeys 'T4'
 Assert-Equal 'no website' (Read-Register $lane | Where-Object key -EQ 'T4').reasons 'no website found is recorded'
@@ -42,9 +42,7 @@ Assert-Equal 'T1,T5' ($r.Picked -join ',') 'a waiting pick never blocks a new ba
 Assert-Equal 'T2' ($r.AlreadySelected -join ',') 'picks still waiting for their pack are reported, not re-picked'
 $again = & $select -LaneDir $lane -Confirm
 Assert-True (@($again.Existing | Where-Object { $_ -like '*t2-t2' }).Count -eq 1) 'a confirm lists folders that already exist'
-Add-Content (Join-Path $lane 'lane.md') 'hook_test: on'
-& $select -LaneDir $lane -Confirm | Out-Null
-Assert-True ((Read-Register $lane | Where-Object key -EQ 'T2').hook_arm -in 'A', 'B') 'with the hook test on a confirmed pick gets an arm'
+Assert-True (-not @(Read-Register $lane | Where-Object hook_arm).Count) 'picking never assigns an arm'
 
 # Two companies with the same name each get their own folder.
 $twin = New-TestLane

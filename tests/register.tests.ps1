@@ -74,6 +74,9 @@ Assert-Throws { Set-ProspectStatus $cf 'UEN:T00CF2' 'selected' -Actor agent } 'c
 Set-ProspectStatus $cf 'UEN:T00CF2' 'qualified' -Actor runner -Reason 'dropped'
 Assert-Equal 'qualified' (Get-Company $cf 'UEN:T00CF2').status 'contacts-found -> qualified allowed'
 Assert-Equal 'yes' (Get-Company $cf 'UEN:T00CF2').skipped 'a dropped contacts-found pick is marked skipped'
+Set-ProspectStatus $cf 'UEN:T00CF1' 'qualified' -Actor runner -Reason 'no route'
+Assert-Equal 'qualified' (Get-Company $cf 'UEN:T00CF1').status 'pack-ready -> qualified allowed'
+Assert-Equal 'yes' (Get-Company $cf 'UEN:T00CF1').skipped 'a pack-ready pick with no route is marked skipped'
 Remove-Item -Recurse -Force $cf
 
 Remove-Item -Recurse -Force $lane

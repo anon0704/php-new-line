@@ -33,7 +33,8 @@ Assert-Equal 'actual' $r.RateNote 'rate becomes actual once a meeting is held'
 Assert-Equal 'actual' $r.PaceNote 'pace becomes actual once sends exist'
 Assert-True (Test-Path (Join-Path $lane 'control-log.md')) 'control-log.md written'
 
-Assert-Equal $null $r.Arms 'a lane with the hook test off has no per-arm table'
+Assert-Equal 'A,B+,B-' ($r.Arms.Keys -join ',') 'every lane has the per-arm table, with no lane switch'
+Assert-Equal 0 $r.Arms['A'].Reached 'companies with no arm count in no arm'
 Assert-True ($null -eq $r.Renewal) 'no inmail_allowance: no renewal figures'
 Assert-True ((Get-Content (Join-Path $lane 'control-log.md') -Raw) -notmatch 'InMail credits') 'no inmail_allowance: no line'
 
@@ -71,20 +72,21 @@ Assert-Equal 0 $r.Renewal.Meetings 'meetings outside the window ignored'
 
 Remove-Item -Recurse -Force $lane
 
-# Hook A/B test: per-arm counts, incidents and the directional label.
+# Hook arms: per-arm counts, incidents and the directional label, read from the register alone.
 $hk = New-TestLane
 Set-Content (Join-Path $hk 'lane.md') -Encoding utf8 -Value @(
     "${fence}prospect-collection", 'collector: contractors', 'sources: bca=d_x', 'refresh_days: 30',
-    'daily_target: 5', 'meeting_target: 4', 'approved: 2026-10-23 test', $fence, 'hook_test: on')
+    'daily_target: 5', 'meeting_target: 4', 'approved: 2026-10-23 test', $fence)
 function Add-SentCompanies([string]$Lane, [hashtable]$UenArms) {
     Start-RegisterBatch $Lane
     foreach ($u in $UenArms.Keys) {
-        Add-Company $Lane @{ key = "UEN:$u"; uen = $u; name = "Co $u"; hook_arm = $UenArms[$u] }
+        Add-Company $Lane @{ key = "UEN:$u"; uen = $u; name = "Co $u" }
         foreach ($s in 'qualified', 'selected', 'pack-ready', 'approved', 'sent') { Set-ProspectStatus $Lane "UEN:$u" $s -Actor agent }
     }
     Complete-RegisterBatch
+    $arms = @{}; foreach ($u in $UenArms.Keys) { $arms["UEN:$u"] = $UenArms[$u] }; Set-TestHookArm $Lane $arms
 }
-Add-SentCompanies $hk @{ T00TEST4A = 'B'; T00TEST6A = 'B'; T00TEST7A = 'A'; T00TEST3A = 'A'; T00TEST9A = 'A' }
+Add-SentCompanies $hk @{ T00TEST4A = 'B-'; T00TEST6A = 'B-'; T00TEST7A = 'A'; T00TEST3A = 'A'; T00TEST9A = 'A'; T00TEST2A = 'B+' }
 Set-ProspectStatus $hk 'UEN:T00TEST4A' 'replied' -Actor agent -Positive no
 Set-ProspectStatus $hk 'UEN:T00TEST7A' 'replied' -Actor agent -Positive yes
 Set-ProspectStatus $hk 'UEN:T00TEST6A' 'replied' -Actor agent -Positive yes
@@ -92,21 +94,23 @@ Add-HookIncident $hk 'UEN:T00TEST4A' whatsapp blocked
 Add-HookIncident $hk 'UEN:T00TEST6A' email reported
 Add-HookIncident $hk 'UEN:T00TEST7A' whatsapp reported
 $r = & $show -LaneDir $hk -Deadline '2026-12-31'
-Assert-Equal 2 $r.Arms['B'].Reached 'arm B reached counts the even-digit companies'
-Assert-Equal 3 $r.Arms['A'].Reached 'arm A reached counts the odd-digit companies'
-Assert-Equal 2 $r.Arms['B'].Replied 'arm B any reply includes the hostile one'
-Assert-Equal 1 $r.Arms['B'].NotPositive 'a not-positive reply is counted in its arm'
-Assert-Equal 1 $r.Arms['A'].Replied 'arm A any reply'
-Assert-Equal 1 $r.Arms['B'].WhatsAppIncidents 'a WhatsApp incident counts for its arm'
-Assert-Equal 1 $r.Arms['B'].EmailIncidents 'an email incident counts for its arm'
+Assert-Equal 2 $r.Arms['B-'].Reached 'B- reached counts its companies'
+Assert-Equal 3 $r.Arms['A'].Reached 'A reached counts its companies'
+Assert-Equal 1 $r.Arms['B+'].Reached 'B+ reached counts its company'
+Assert-Equal 2 $r.Arms['B-'].Replied 'B- any reply includes the hostile one'
+Assert-Equal 1 $r.Arms['B-'].NotPositive 'a not-positive reply is counted in its arm'
+Assert-Equal 1 $r.Arms['A'].Replied 'A any reply'
+Assert-Equal 1 $r.Arms['B-'].WhatsAppIncidents 'a WhatsApp incident counts for its arm'
+Assert-Equal 1 $r.Arms['B-'].EmailIncidents 'an email incident counts for its arm'
 Assert-Equal 1 $r.Arms['A'].WhatsAppIncidents 'incidents split by arm'
+Assert-Equal 0 $r.Arms['B+'].WhatsAppIncidents 'B+ has none'
 $md = Get-Content (Join-Path $hk 'control-log.md') -Raw
-Assert-True ($md -match 'Directional: no winner until both arms reach 800 companies \(A 3, B 2\)') 'below 800 per arm the read-out says directional'
+Assert-True ($md -match 'Directional: no winner until every arm reaches 800 companies \(A 3, B\+ 1, B- 2\)') 'below 800 per arm the read-out says directional'
 $big = New-TestLane
 Copy-Item (Join-Path $hk 'lane.md') (Join-Path $big 'lane.md')
-$armsBig = @{}; foreach ($n in 1..800) { $armsBig['T{0:D7}A' -f $n] = 'A'; $armsBig['T{0:D7}B' -f $n] = 'B' }
+$armsBig = @{}; foreach ($n in 1..800) { $armsBig['T{0:D7}A' -f $n] = 'A'; $armsBig['T{0:D7}P' -f $n] = 'B+'; $armsBig['T{0:D7}N' -f $n] = 'B-' }
 Add-SentCompanies $big $armsBig
 $r = & $show -LaneDir $big -Deadline '2026-12-31'
-Assert-True ((Get-Content (Join-Path $big 'control-log.md') -Raw) -match 'Read-out point reached') 'with 800 reached in both arms the read-out point is reached'
+Assert-True ((Get-Content (Join-Path $big 'control-log.md') -Raw) -match 'Read-out point reached') 'with 800 reached in every arm the read-out point is reached'
 Remove-Item -Recurse -Force $hk, $big
 Complete-Test

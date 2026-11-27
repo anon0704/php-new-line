@@ -6,6 +6,8 @@ Import-Module (Join-Path $PSScriptRoot '..\prospect-engine\Register.psm1')
 
 $script:Channels = @('email', 'whatsapp', 'linkedin', 'portal', 'call')
 $script:Capped = @('email', 'whatsapp')
+$script:ReplaceLimit = 10   # at most this many never-left sends a day give their place back, so bad numbers cannot lift the cap
+$script:NeverLeft = 'no LID|numberExists'   # the gateway says the number is not on WhatsApp: nothing was sent, and it is never retried
 $script:DailyCap = 27
 $script:StaleMinutes = 15
 $script:Columns = 'time', 'key', 'folder', 'account', 'recipient', 'file', 'hash', 'result', 'error'
@@ -28,10 +30,15 @@ function Set-NoticeCaller([scriptblock]$Caller) { $script:NoticeCaller = $Caller
 function Get-SgNow { [TimeZoneInfo]::ConvertTimeBySystemTimeZoneId([datetime]::UtcNow, 'Singapore Standard Time') }
 
 function Get-SendSetting {
-    # A sender setting from the environment, else from the env block of ~/.claude/settings.json
-    # (scheduled tasks do not load that file). Throws when it is not set anywhere.
-    param([Parameter(Mandatory)][string]$Name, [string]$SettingsPath = (Join-Path $HOME '.claude/settings.json'))
+    # A sender setting from the environment, else the php-new-line section of the shared secrets file (SECRETS_FILE),
+    # else the env block of ~/.claude/settings.json (scheduled tasks do not load that file). Throws when it is not set anywhere.
+    param([Parameter(Mandatory)][string]$Name, [string]$SettingsPath = (Join-Path $HOME '.claude/settings.json'),
+        [string]$SecretsPath = $(if ($env:SECRETS_FILE) { $env:SECRETS_FILE } else { [Environment]::GetEnvironmentVariable('SECRETS_FILE', 'User') }))
     $v = [Environment]::GetEnvironmentVariable($Name)
+    if (-not $v -and $SecretsPath -and (Test-Path -LiteralPath $SecretsPath)) {
+        $section = (Get-Content -LiteralPath $SecretsPath -Raw | ConvertFrom-Json).'php-new-line'
+        if ($section) { $v = $section.$Name }
+    }
     if (-not $v -and (Test-Path -LiteralPath $SettingsPath)) {
         $envBlock = (Get-Content -LiteralPath $SettingsPath -Raw | ConvertFrom-Json).env
         if ($envBlock) { $v = $envBlock.$Name }
@@ -90,21 +97,26 @@ function Get-OpenSends {
         foreach ($g in (Read-SendLog $LaneDir $ch | Group-Object { "$($_.key)|$(Get-SendPart $ch $_.file)" })) {
             $last = $g.Group[-1]
             $stale = $last.result -eq 'attempting' -and ($now - [datetime]$last.time).TotalMinutes -ge $script:StaleMinutes
-            if ($last.result -eq 'unknown' -or $stale) { [pscustomobject]@{ Channel = $ch; Key = $last.key; Folder = $last.folder; Time = $last.time } }
+            if ($last.result -eq 'unknown' -or $stale) { [pscustomobject]@{ Channel = $ch; Key = $last.key; Folder = $last.folder; Time = $last.time; File = $last.file } }
         }
     }
 }
 
 function Get-SentToday {
-    # Email and WhatsApp items attempted today across every lane in the workspace (R5); a retried item counts once.
+    # Email and WhatsApp items attempted today across every lane in the workspace (R5); a retried item counts once. Today's count
+    # leaves out one that clearly never left (up to ReplaceLimit), so another takes its place; the -Days count keeps every attempt.
     param([Parameter(Mandatory)][string]$WorkspaceDir, [int]$Days = 0)
     $since = (Get-SgNow).Date.AddDays(-$Days)   # log times are ISO, so they compare as text and a bad row cannot throw
-    $n = 0
+    $n = 0; $freed = 0
     foreach ($lane in Get-ChildItem -LiteralPath (Join-Path $WorkspaceDir 'lanes') -Directory -ErrorAction SilentlyContinue) {
         foreach ($ch in $script:Capped) {
-            $n += @(Read-SendLog $lane.FullName $ch | Where-Object { $_.result -eq 'attempting' -and $_.time -ge $since.ToString('s') } | Group-Object key, file).Count
+            foreach ($g in Read-SendLog $lane.FullName $ch | Where-Object { $_.time -ge $since.ToString('s') } | Group-Object key, file) {
+                if ($g.Group.result -notcontains 'attempting') { continue }
+                if (-not $Days -and -not (Test-HoldsPlace $g.Group $ch)) { $freed++ } else { $n++ }
+            }
         }
     }
+    $n += [Math]::Max(0, $freed - $script:ReplaceLimit)
     $n
 }
 
@@ -119,12 +131,21 @@ function Get-AttemptStart([string]$LaneDir, [string]$Channel, [string]$Key, [str
     if ($row) { [datetime]$row.time }
 }
 
-function Test-AttemptedToday([string]$LaneDir, [string]$Channel, [string]$Key, [string]$File) { [bool](Read-ItemToday $LaneDir $Channel $Key $File attempting) }
+function Test-HoldsPlace($Rows, [string]$Channel) {
+    # One item's log rows for today: attempted, and not one that clearly never left.
+    $Rows.result -contains 'attempting' -and -not ($Channel -eq 'whatsapp' -and $Rows[-1].result -eq 'failed' -and $Rows[-1].error -match $script:NeverLeft)
+}
+
+function Test-AttemptedToday([string]$LaneDir, [string]$Channel, [string]$Key, [string]$File) {
+    # The item already holds one of today's places, so sending it again takes no other.
+    $part = Get-SendPart $Channel $File; $today = (Get-SgNow).ToString('yyyy-MM-dd')
+    Test-HoldsPlace @(Read-SendLog $LaneDir $Channel | Where-Object { $_.key -eq $Key -and $_.time.StartsWith($today) -and (Get-SendPart $Channel $_.file) -eq $part }) $Channel
+}
 
 function Get-RetryAt {
     # When a failed WhatsApp send (already in the log) is tried again: 30 minutes on, for a gateway fault or a timeout, up to 3 retries, before 20:00. Otherwise nothing.
     param([Parameter(Mandatory)][string]$LaneDir, [Parameter(Mandatory)][string]$Channel, [Parameter(Mandatory)][string]$Key, [string]$File = '', [string]$Message = '', [datetime]$Now = (Get-SgNow))
-    if ($Channel -ne 'whatsapp' -or $Message -match 'no LID|numberExists' -or $Message -notmatch '(?i)connection (dropped|refused|reset)|\b5\d\d\b|timed? ?out') { return }
+    if ($Channel -ne 'whatsapp' -or $Message -match $script:NeverLeft -or $Message -notmatch '(?i)connection (dropped|refused|reset)|\b5\d\d\b|timed? ?out') { return }
     $failed = @(Read-ItemToday $LaneDir $Channel $Key $File failed $Now).Count
     $at = $Now.AddMinutes(30)
     if ($failed -le 3 -and $at.Date -eq $Now.Date -and $at.Hour -lt 20) { $at }
@@ -153,10 +174,11 @@ function Get-LinkedInSettings {
     $t = if (Test-Path -LiteralPath $f) { Get-Content -LiteralPath $f -Raw -Encoding utf8 } else { '' }
     $get = { param($k, $v) if ($t -match "\b$k\b`?\s*:\s*`?$v") { $Matches } }
     $s = @{}
-    foreach ($k in 'messages_day', 'requests_day', 'messages_week', 'requests_week') { $m = & $get "linkedin_$k" '(\d+)'; $s[$k] = if ($m) { [int]$m[1] } }
+    foreach ($k in 'messages_day', 'requests_day', 'messages_week', 'requests_week', 'inmail_day') { $m = & $get "linkedin_$k" '(\d+)'; $s[$k] = if ($m) { [int]$m[1] } }
     $w = & $get 'linkedin_window' '(\d{1,2}:\d{2})\s*-\s*(\d{1,2}:\d{2})'
     $g = & $get 'linkedin_gap_minutes' '(\d+)(?:\s*-\s*\d+)?'
-    [pscustomobject]@{ MessagesDay = $s.messages_day; RequestsDay = $s.requests_day; MessagesWeek = $s.messages_week; RequestsWeek = $s.requests_week
+    $r = & $get 'linkedin_ramp' '(\d+)\s*,\s*(\d+)'
+    [pscustomobject]@{ MessagesDay = $s.messages_day; RequestsDay = $s.requests_day; MessagesWeek = $s.messages_week; RequestsWeek = $s.requests_week; InMailDay = $s.inmail_day; Ramp = $(if ($r) { @([int]$r[1], [int]$r[2]) })
         WindowStart = $(if ($w) { $w[1] }); WindowEnd = $(if ($w) { $w[2] }); GapMinutes = $(if ($g) { [int]$g[1] }) }
 }
 
@@ -172,6 +194,15 @@ function Test-LinkedInSendable([string]$Ws, [string]$Key, [string]$File, [dateti
     if ($set.WindowStart -and ($Now.ToString('HH:mm') -lt $set.WindowStart.PadLeft(5, '0') -or $Now.ToString('HH:mm') -ge $set.WindowEnd.PadLeft(5, '0'))) { return "LinkedIn goes only between $($set.WindowStart) and $($set.WindowEnd)" }
     $last = $tries | Sort-Object time | Select-Object -Last 1
     if ($set.GapMinutes -and $last -and ($Now - [datetime]$last.time).TotalMinutes -lt $set.GapMinutes) { return "LinkedIn needs $($set.GapMinutes) minutes between sends" }
+    if ($set.Ramp) {
+        # The ramp caps all LinkedIn items a day, by week since the first attempt in any lane.
+        $began = ($rows | Where-Object result -EQ 'attempting' | Sort-Object time | Select-Object -First 1).time
+        $wk = if ($began) { [int][Math]::Floor(($Now.Date - ([datetime]$began).Date).TotalDays / 7) } else { 0 }
+        if ($wk -lt $set.Ramp.Count) {
+            $day = @($tries | Where-Object { $_.time -ge $Now.Date.ToString('s') -and -not ($_.key -eq $Key -and $_.file -eq $File) } | Group-Object key, file).Count
+            if ($day + 1 -gt $set.Ramp[$wk]) { return "the LinkedIn ramp limit of $($set.Ramp[$wk]) a day is reached" }
+        }
+    }
     $kind = if ($type -eq 'note') { 'Requests' } else { 'Messages' }
     foreach ($per in @{ Day = $Now.Date; Week = $Now.Date.AddDays(-(([int]$Now.DayOfWeek + 6) % 7)) }.GetEnumerator()) {
         $limit = $set."$kind$($per.Key)"
@@ -184,6 +215,8 @@ function Test-LinkedInSendable([string]$Ws, [string]$Key, [string]$File, [dateti
     if ($type -eq 'inmail') {
         $c = $rows | Where-Object { $_.result -eq 'sent' -and $_.error -match 'credits-left: (\d+)' } | Sort-Object time | Select-Object -Last 1
         if ($c -and [int]($c.error -replace '.*credits-left: (\d+).*', '$1') -eq 0) { return 'no InMail credits are left' }
+        $today = @($tries | Where-Object { $_.time -ge $Now.Date.ToString('s') -and (Get-LinkedInType $_.file) -eq 'inmail' -and -not ($_.key -eq $Key -and $_.file -eq $File) } | Group-Object key, file).Count
+        if ($set.InMailDay -and $today + 1 -gt $set.InMailDay) { return "the LinkedIn InMail limit of $($set.InMailDay) a day is reached" }
         if ($rows | Where-Object { $_.key -eq $Key -and (Get-LinkedInType $_.file) -eq 'inmail' } | Group-Object file | Where-Object { $_.Group[-1].result -ne 'failed' }) { return 'this prospect already has an InMail' }
     }
     ''
@@ -193,8 +226,17 @@ function ConvertTo-Digits([string]$Number) { ($Number -replace '[^\d]', '') -rep
 
 function Get-WhatsAppContact([string]$File) { (Get-SendPart whatsapp $File) -replace '-\d+(?=\.txt$)', '' }   # whatsapp-2.txt -> whatsapp.txt; whatsapp2-2.txt -> whatsapp2.txt
 
+function Get-PackFault([string]$File) {
+    # '' or the reason a text outbox file may not go: a leftover [placeholder]. A PDF or image is binary, so its brackets are syntax.
+    if (-not $File -or -not (Test-Path -LiteralPath $File) -or [IO.Path]::GetExtension($File) -in '.pdf', '.png', '.jpg', '.jpeg') { return '' }
+    if ((Get-Content -LiteralPath $File -Raw) -match '\[[^\]\r\n]+\]') { "placeholder $($Matches[0])" } else { '' }
+}
+
+function Get-Rolling30Left([string]$WorkspaceDir) { [Math]::Max(0, $script:Rolling30Limit - (Get-SentToday $WorkspaceDir -Days 30)) }
+
 function Test-Sendable {
     # Returns '' when the send may go, otherwise the reason it may not (R6, R8, R10, R13, and R5 for email and WhatsApp).
+    # An email, WhatsApp or LinkedIn send whose company has no valid hook arm in the register never goes.
     param(
         [Parameter(Mandatory)][string]$LaneDir, [Parameter(Mandatory)][string]$Channel,
         [Parameter(Mandatory)][string]$Key, [Parameter(Mandatory)][string]$Folder,
@@ -220,8 +262,11 @@ function Test-Sendable {
     if (-not $found) { return "recipient '$Recipient' is not in $Folder/contacts.md" }
     if ($File) {
         if (-not (Test-Path -LiteralPath $File)) { return "file not found: $File" }
-        # Only a text item can hold a placeholder; a PDF or image is binary and its brackets are syntax.
-        if ([IO.Path]::GetExtension($File) -notin '.pdf', '.png', '.jpg', '.jpeg' -and (Get-Content -LiteralPath $File -Raw) -match '\[[^\]\r\n]+\]') { return "placeholder $($Matches[0]) in $File" }
+        $fault = Get-PackFault $File; if ($fault) { return "$fault in $File" }
+    }
+    if ($Channel -in 'email', 'whatsapp', 'linkedin') {
+        $arm = (Get-Company $LaneDir $Key).hook_arm
+        if (-not (Test-HookArm $arm)) { return "no hook arm ($((Get-HookArmList) -join ', ')) in the register for $Key" }
     }
     $last = Get-LastSend $LaneDir $Channel $Key $File
     if ($Channel -ne 'call' -and $last -and $last.result -ne 'failed') { return "already $($last.result) on $Channel" }
@@ -319,4 +364,4 @@ function Invoke-Send {
     $result
 }
 
-Export-ModuleMember -Function Get-WhatsAppContact, Get-SendPart, Get-LastSend, Get-DailyCap, Get-SendSetting, Read-Outbox, Get-SgNow, Read-SendLog, Get-OpenSends, Get-SentToday, Test-AttemptedToday, Get-RetryAt, Get-AttemptStart, Get-LinkedInSettings, Get-ReplyOwner, Get-NotifyMode, Set-NoticeCaller, Test-Sendable, Start-Send, Complete-Send, Invoke-Send
+Export-ModuleMember -Function Get-WhatsAppContact, Get-SendPart, Get-LastSend, Get-DailyCap, Get-SendSetting, Read-Outbox, Get-SgNow, Read-SendLog, Get-OpenSends, Get-SentToday, Get-Rolling30Left, Test-AttemptedToday, Get-RetryAt, Get-AttemptStart, Get-LinkedInSettings, Get-ReplyOwner, Get-NotifyMode, Set-NoticeCaller, Get-PackFault, Test-Sendable, Start-Send, Complete-Send, Invoke-Send
