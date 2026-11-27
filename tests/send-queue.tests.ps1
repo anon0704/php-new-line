@@ -660,6 +660,25 @@ $seen.body = $body
 $outK2 = Invoke-DueSends $wsK2 -Now $planNow -WhatsAppCaller { param($p, $b) } -VerifyCaller { param($p, $q) [pscustomobject]$seen }.GetNewClosure()
 Assert-Equal 0 @(Get-OpenSends $pK2.Lane whatsapp).Count 'an unknown send the gateway lists as sent is recorded sent'
 Assert-True ([bool](@($outK2) -match '^resolved as sent:')) 'and the run says so'
+# One still not listed 15 minutes on is failed, kept queued for a later retry and no longer stops WhatsApp.
+$wsK3 = New-TestLane
+$pK3 = New-WaQueueLane $wsK3 'rf' -One
+Add-ToSendQueue $pK3.Lane @($pK3.Item) -Now $planNow | Out-Null
+$waFile3 = Join-Path $pK3.Lane "prospects/$($pK3.Item.folder)/$($pK3.Item.file)"
+$logK3 = { param($ago) $t = (Get-SgNow).AddMinutes(-$ago).ToString('s'); 'attempting', 'unknown' | ForEach-Object { [pscustomobject][ordered]@{ time = $t; key = $pK3.Item.key; folder = $pK3.Item.folder; account = ''; recipient = ''; file = $waFile3; hash = ''; result = $_; error = '' } } | Export-Csv "$($pK3.Lane)/sends-whatsapp.csv" -NoTypeInformation -Encoding utf8 }
+& $logK3 5
+Invoke-DueSends $wsK3 -Now $planNow -WhatsAppCaller { param($p, $b) } -VerifyCaller { param($p, $q) } | Out-Null
+Assert-Equal 1 @(Read-SendQueue $pK3.Lane).Count 'a run keeps the row of a send still unknown'
+# A run killed mid-send leaves only 'attempting': the row stays until it is old enough to resolve.
+$rowsK3 = Import-Csv "$($pK3.Lane)/sends-whatsapp.csv"; @($rowsK3)[0] | Export-Csv "$($pK3.Lane)/sends-whatsapp.csv" -NoTypeInformation -Encoding utf8
+Invoke-DueSends $wsK3 -Now $planNow -WhatsAppCaller { param($p, $b) } -VerifyCaller { param($p, $q) } | Out-Null
+Assert-Equal 1 @(Read-SendQueue $pK3.Lane).Count 'and the row of a send still being attempted'
+& $logK3 20
+$other = @{ fromMe = $true; ack = 2; body = 'something else'; timestamp = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds() }
+$outK3 = Invoke-DueSends $wsK3 -Now $planNow -WhatsAppCaller { param($p, $b) } -VerifyCaller { param($p, $q) [pscustomobject]$other }.GetNewClosure()
+Assert-True ([bool](@($outK3) -match '^resolved as failed:')) 'an unknown send the gateway still does not list is failed'
+Assert-Equal 0 @(Get-OpenSends $pK3.Lane whatsapp).Count 'and no longer open'
+Assert-Equal 'pinned' (@(Read-SendQueue $pK3.Lane).note -join ',') 'and its row waits for the retry'
 # The watcher names what is wrong and exits 1.
 $wsV = New-TestLane
 $pV = New-PlanLane $wsV 'vw' 1

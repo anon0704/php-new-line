@@ -512,13 +512,25 @@ function Invoke-DueSends {
 }
 
 function Resolve-SentUnknowns([string]$WorkspaceDir, [scriptblock]$Caller) {
-    # An unknown WhatsApp stops the channel. One the gateway's chat history lists as sent is recorded sent; nothing is ever resent.
+    # An unknown WhatsApp stops the channel, so the gateway's chat history settles it: listed is sent; not there 15 minutes on is
+    # failed, and retried as a timeout.
     foreach ($lane in Get-ChildItem -LiteralPath (Join-Path $WorkspaceDir 'lanes') -Directory -ErrorAction SilentlyContinue) {
         foreach ($o in @(Get-OpenSends $lane.FullName whatsapp)) {
             $since = Get-AttemptStart $lane.FullName whatsapp $o.Key $o.File
-            if (-not $since -or (Test-WahaSentMessage $o.File $since.AddSeconds(-60) $Caller) -ne 'sent') { continue }
-            Complete-Send -LaneDir $lane.FullName -Channel whatsapp -Key $o.Key -Result sent -File $o.File -Message 'found in the gateway chat history'
-            "resolved as sent: $($o.Key) whatsapp"
+            if (-not $since) { continue }
+            $seen = Test-WahaSentMessage $o.File $since.AddSeconds(-60) $Caller -After (Get-AttemptStart $lane.FullName whatsapp $o.Key $o.File -Latest)
+            if (-not $seen -or ($seen -eq 'missing' -and ((Get-SgNow) - [datetime]$o.Time).TotalMinutes -lt 15)) { continue }
+            $result, $why = if ($seen -eq 'sent') { 'sent', 'found in the gateway chat history' } else { 'failed', 'timed out: not in the gateway chat history' }
+            Complete-Send -LaneDir $lane.FullName -Channel whatsapp -Key $o.Key -Result $result -File $o.File -Message $why
+            if ($result -eq 'failed') {
+                $at = Get-RetryAt $lane.FullName whatsapp $o.Key $o.File $why
+                if (-not $at) { $at = (Get-SgNow).Date.AddDays(1).AddHours($script:StartHour) }   # no retry left today: tomorrow, never lost
+                $part = Get-SendPart whatsapp $o.File; $done = @{}
+                Read-SendQueue $lane.FullName | Where-Object { $_.key -eq $o.Key -and $_.channel -eq 'whatsapp' -and $part -in @(Get-RowFiles $lane.FullName $_ | ForEach-Object { Get-SendPart whatsapp $_ }) } |
+                    ForEach-Object { $done[(Get-RowId $lane.FullName $_)] = $at }
+                Complete-QueueRows $WorkspaceDir $lane.FullName $done
+            }
+            "resolved as $result`: $($o.Key) whatsapp"
         }
     }
 }
@@ -551,7 +563,11 @@ function Invoke-LaneDue($WorkspaceDir, $lane, [datetime]$Now, $EmailCaller, $Wha
         $armOf = Get-HookArms $lane.FullName; $stopped = Get-StoppedChannels $lane.FullName
         $keep = @(); $lines = @(); $open = @(); $quota = @{}
         foreach ($q in $queue) {
-            if (Test-InLog $lane.FullName $q) { continue }   # already went: drop it from the queue
+            if (Test-InLog $lane.FullName $q) {
+                # Already went: drop it, but keep a WhatsApp still unknown or being sent, which may yet be failed.
+                if ($q.channel -eq 'whatsapp' -and @(Get-RowFiles $lane.FullName $q | Where-Object { (Get-LastSend $lane.FullName whatsapp $q.key $_).result -ne 'sent' }).Count) { $keep += $q }
+                continue
+            }
             $keep += $q
             if ($q.channel -eq 'portal') { continue }   # needs Chrome: the portal runner sends it (Get-DuePortalItems)
             $why = Get-RowHold $lane.FullName $q $armOf $stopped
@@ -600,8 +616,8 @@ function Invoke-LaneDue($WorkspaceDir, $lane, [datetime]$Now, $EmailCaller, $Wha
                 if ($WhatsAppCaller) { $p.Caller = $WhatsAppCaller }; Send-OutreachWhatsApp @p
             }
             if (-not $plan.AtOnce) { $script:SentThisRun[$q.channel]++ }
-            # An unknown WhatsApp of several messages stays queued, so the rest go once it is resolved.
-            if (-not ($r -eq 'unknown' -and $q.channel -eq 'whatsapp' -and @(Get-WhatsAppMessages $file).Count -gt 1)) { $done[(Get-RowId $lane.FullName $q)] = $null }
+            # An unknown WhatsApp stays queued until it is resolved.
+            if (-not ($r -eq 'unknown' -and $q.channel -eq 'whatsapp')) { $done[(Get-RowId $lane.FullName $q)] = $null }
             if ($r -eq 'failed' -and $q.channel -eq 'whatsapp') {
                 $l = Read-SendLog $lane.FullName whatsapp | Where-Object key -EQ $q.key | Select-Object -Last 1
                 $at = Get-RetryAt $lane.FullName whatsapp $q.key $l.file $l.error -Now ([datetime]$l.time)   # both deciders use the failure's own time
@@ -615,16 +631,21 @@ function Invoke-LaneDue($WorkspaceDir, $lane, [datetime]$Now, $EmailCaller, $Wha
             "not sent: $($q.key) $($q.channel): $($_.Exception.Message)"
         }
     }
-    if (-not $done.Count) { return }
-    # Write back under the lock from a fresh read, so a row added or moved meanwhile survives: drop the sent rows, note the failed ones.
+    Complete-QueueRows $WorkspaceDir $lane.FullName $done
+}
+
+function Complete-QueueRows([string]$WorkspaceDir, [string]$LaneDir, [hashtable]$Done) {
+    # Write back under the lock from a fresh read, so a row added or moved meanwhile survives. By row id: $null drops it, a time
+    # moves and pins it, a text notes it.
+    if (-not $Done.Count) { return }
     Invoke-WithQueueLock $WorkspaceDir {
-        $rows = foreach ($row in @(Read-SendQueue $lane.FullName)) {
-            $id = Get-RowId $lane.FullName $row
-            if (-not $done.ContainsKey($id)) { $row; continue }
-            if ($done[$id] -is [datetime]) { $row.due = $done[$id].ToString('s'); $row.note = 'pinned'; $row }
-            elseif ($null -ne $done[$id]) { $row.note = $done[$id]; $row }
+        $rows = foreach ($row in @(Read-SendQueue $LaneDir)) {
+            $id = Get-RowId $LaneDir $row
+            if (-not $Done.ContainsKey($id)) { $row; continue }
+            if ($Done[$id] -is [datetime]) { $row.due = $Done[$id].ToString('s'); $row.note = 'pinned'; $row }
+            elseif ($null -ne $Done[$id]) { $row.note = $Done[$id]; $row }
         }
-        Write-SendQueue $lane.FullName @($rows)
+        Write-SendQueue $LaneDir @($rows)
     }
 }
 
