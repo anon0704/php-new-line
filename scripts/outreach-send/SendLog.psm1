@@ -6,6 +6,8 @@ Import-Module (Join-Path $PSScriptRoot '..\prospect-engine\Register.psm1')
 
 $script:Channels = @('email', 'whatsapp', 'linkedin', 'portal', 'call')
 $script:Capped = @('email', 'whatsapp')
+$script:ReplaceLimit = 10   # at most this many never-left sends a day give their place back, so bad numbers cannot lift the cap
+$script:NeverLeft = 'no LID|numberExists'   # the gateway says the number is not on WhatsApp: nothing was sent, and it is never retried
 $script:DailyCap = 27
 $script:StaleMinutes = 15
 $script:Columns = 'time', 'key', 'folder', 'account', 'recipient', 'file', 'hash', 'result', 'error'
@@ -101,15 +103,20 @@ function Get-OpenSends {
 }
 
 function Get-SentToday {
-    # Email and WhatsApp items attempted today across every lane in the workspace (R5); a retried item counts once.
+    # Email and WhatsApp items attempted today across every lane in the workspace (R5); a retried item counts once. Today's count
+    # leaves out one that clearly never left (up to ReplaceLimit), so another takes its place; the -Days count keeps every attempt.
     param([Parameter(Mandatory)][string]$WorkspaceDir, [int]$Days = 0)
     $since = (Get-SgNow).Date.AddDays(-$Days)   # log times are ISO, so they compare as text and a bad row cannot throw
-    $n = 0
+    $n = 0; $freed = 0
     foreach ($lane in Get-ChildItem -LiteralPath (Join-Path $WorkspaceDir 'lanes') -Directory -ErrorAction SilentlyContinue) {
         foreach ($ch in $script:Capped) {
-            $n += @(Read-SendLog $lane.FullName $ch | Where-Object { $_.result -eq 'attempting' -and $_.time -ge $since.ToString('s') } | Group-Object key, file).Count
+            foreach ($g in Read-SendLog $lane.FullName $ch | Where-Object { $_.time -ge $since.ToString('s') } | Group-Object key, file) {
+                if ($g.Group.result -notcontains 'attempting') { continue }
+                if (-not $Days -and -not (Test-HoldsPlace $g.Group $ch)) { $freed++ } else { $n++ }
+            }
         }
     }
+    $n += [Math]::Max(0, $freed - $script:ReplaceLimit)
     $n
 }
 
@@ -124,12 +131,21 @@ function Get-AttemptStart([string]$LaneDir, [string]$Channel, [string]$Key, [str
     if ($row) { [datetime]$row.time }
 }
 
-function Test-AttemptedToday([string]$LaneDir, [string]$Channel, [string]$Key, [string]$File) { [bool](Read-ItemToday $LaneDir $Channel $Key $File attempting) }
+function Test-HoldsPlace($Rows, [string]$Channel) {
+    # One item's log rows for today: attempted, and not one that clearly never left.
+    $Rows.result -contains 'attempting' -and -not ($Channel -eq 'whatsapp' -and $Rows[-1].result -eq 'failed' -and $Rows[-1].error -match $script:NeverLeft)
+}
+
+function Test-AttemptedToday([string]$LaneDir, [string]$Channel, [string]$Key, [string]$File) {
+    # The item already holds one of today's places, so sending it again takes no other.
+    $part = Get-SendPart $Channel $File; $today = (Get-SgNow).ToString('yyyy-MM-dd')
+    Test-HoldsPlace @(Read-SendLog $LaneDir $Channel | Where-Object { $_.key -eq $Key -and $_.time.StartsWith($today) -and (Get-SendPart $Channel $_.file) -eq $part }) $Channel
+}
 
 function Get-RetryAt {
     # When a failed WhatsApp send (already in the log) is tried again: 30 minutes on, for a gateway fault or a timeout, up to 3 retries, before 20:00. Otherwise nothing.
     param([Parameter(Mandatory)][string]$LaneDir, [Parameter(Mandatory)][string]$Channel, [Parameter(Mandatory)][string]$Key, [string]$File = '', [string]$Message = '', [datetime]$Now = (Get-SgNow))
-    if ($Channel -ne 'whatsapp' -or $Message -match 'no LID|numberExists' -or $Message -notmatch '(?i)connection (dropped|refused|reset)|\b5\d\d\b|timed? ?out') { return }
+    if ($Channel -ne 'whatsapp' -or $Message -match $script:NeverLeft -or $Message -notmatch '(?i)connection (dropped|refused|reset)|\b5\d\d\b|timed? ?out') { return }
     $failed = @(Read-ItemToday $LaneDir $Channel $Key $File failed $Now).Count
     $at = $Now.AddMinutes(30)
     if ($failed -le 3 -and $at.Date -eq $Now.Date -and $at.Hour -lt 20) { $at }
