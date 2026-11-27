@@ -139,6 +139,9 @@ Assert-Equal '/api/test-session/chats/6591234567@c.us/messages' $script:path 'th
 Assert-Equal 'missing' (Test-WahaSentMessage $vf $since { @(@{ fromMe = $false; body = 'Hi, a quick idea.'; timestamp = $nowEpoch }) }) 'a reply is not our message, so it is missing'
 Assert-Equal 'missing' (Test-WahaSentMessage $vf $since { @(& $mine 'Hi, a quick idea.' ($nowEpoch - 3600)) }) 'an older identical message is not this send'
 Assert-Equal $null (Test-WahaSentMessage $vf $since { @() }) 'an empty history cannot tell'
+$quiet = { param($p, $q) if ($p -like '*/overview') { @{ lastMessage = @{ timestamp = $nowEpoch } } } else { @() } }
+Assert-Equal 'missing' (Test-WahaSentMessage $vf $since.AddMinutes(-15) $quiet) 'an empty history is missing once the gateway lists a message ten minutes later'
+Assert-Equal $null (Test-WahaSentMessage $vf $since $quiet) 'a later message too soon after the attempt cannot tell'
 Assert-Equal $null (Test-WahaSentMessage $vf $since { throw 'gateway down' }) 'an unreadable gateway cannot tell'
 Assert-Equal $null (Test-WahaSentMessage $vf $since { @(@{ fromMe = $true; body = ""; timestamp = $nowEpoch }) }) 'a message of ours with no readable text cannot tell'
 $vi = New-WaLane 'verify-img' "To: 91234567`nAttachment: workflow.png`n`nSee the picture."
