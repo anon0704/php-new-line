@@ -3,10 +3,11 @@
 Import-Module (Join-Path $PSScriptRoot '..\prospect-engine\Register.psm1') -DisableNameChecking
 Import-Module (Join-Path $PSScriptRoot '..\outreach-send\SendLog.psm1') -DisableNameChecking
 
-$script:Columns = @('lane', 'company', 'number', 'folder', 'script', 'status', 'outcome', 'note', 'callback', 'called_at', 'logged')
+$script:Columns = @('caller', 'lane', 'company', 'number', 'folder', 'script', 'status', 'outcome', 'note', 'callback', 'called_at', 'logged')
 $script:Outcomes = @('no-answer', 'voicemail', 'gatekeeper', 'spoke', 'callback', 'meeting', 'not-interested', 'wrong-number', 'dnc')
 $script:Skip = @('replied', 'closed', 'not-qualified', 'meeting-booked', 'meeting-held')
 $script:Order = @('sent', 'approved', 'pack-ready')
+$script:Final = @('meeting', 'not-interested', 'wrong-number', 'dnc')
 
 function Get-CallNumber([string]$Text) {
     # The first Singapore number after the first-call script heading, as '+65 XXXX XXXX'.
@@ -32,7 +33,7 @@ function Get-PackNumbers([string]$WorkspaceDir, [string[]]$Paths) {
         [pscustomobject]@{ path = $p; time = $t; number = $num }
     }
     $keep = @($cache.Values | Where-Object { $_.path -notin $Paths })
-    @($keep + $rows) | Export-Csv -LiteralPath $cachePath -NoTypeInformation -Encoding utf8
+    @($keep + $rows) | Export-Csv -LiteralPath $cachePath -Encoding utf8
     $out
 }
 
@@ -57,15 +58,41 @@ function Send-CallLog($Row, [string]$LaneDir, [string]$Key) {
     ''
 }
 
+function Get-Callers([string]$WorkspaceDir) {
+    # callers.txt: one caller name per line. Without it there is one sheet, call-tracker.csv.
+    $f = Join-Path $WorkspaceDir 'callers.txt'
+    if (-not (Test-Path -LiteralPath $f)) { return @() }
+    @(Get-Content -LiteralPath $f | ForEach-Object { ($_.Trim() -replace '[^\w-]+', '-').Trim('-') } | Where-Object { $_ } | Select-Object -Unique)
+}
+
+function Get-SheetPath([string]$WorkspaceDir, [string]$Caller) {
+    if ($Caller) { Join-Path $WorkspaceDir "call-sheet-$Caller.csv" } else { Join-Path $WorkspaceDir 'call-tracker.csv' }
+}
+
+function Get-RowRank($Row) {
+    # Callers work top down: call-backs, then not yet called, then other tries; finished calls last.
+    if ($Row.outcome -eq 'callback') { 0 } elseif (-not $Row.outcome) { 1 } elseif ($Row.outcome -in $script:Final) { 3 } else { 2 }
+}
+
 function Update-CallTracker {
     param([Parameter(Mandatory)][string]$WorkspaceDir)
-    $path = Join-Path $WorkspaceDir 'call-tracker.csv'
-    # Check the file is not open in Excel before anything changes (R9).
-    if (Test-Path -LiteralPath $path) {
-        try { [IO.File]::Open($path, 'Open', 'ReadWrite', 'None').Dispose() }
-        catch { throw 'call-tracker.csv is open (close it in Excel and run again). Nothing changed.' }
+    $callers = Get-Callers $WorkspaceDir
+    $sheets = @(Get-SheetPath $WorkspaceDir '') + @($callers | ForEach-Object { Get-SheetPath $WorkspaceDir $_ })
+    # Check no sheet is open in Excel before anything changes (R9).
+    foreach ($s in $sheets) {
+        if (-not (Test-Path -LiteralPath $s)) { continue }
+        try { [IO.File]::Open($s, 'Open', 'ReadWrite', 'None').Dispose() }
+        catch { throw "$(Split-Path $s -Leaf) is open (close it in Excel and run again). Nothing changed." }
     }
-    $old = @{}; foreach ($r in Read-Csv $path) { $old["$($r.lane)/$(Split-Path $r.folder -Leaf)"] = $r }
+    # What callers typed: a caller's sheet wins over call-tracker.csv, which is view-only once callers.txt exists.
+    $old = @{}
+    foreach ($s in $sheets) {
+        $who = if ($s -eq $sheets[0]) { '' } else { (Split-Path $s -LeafBase).Substring(11) }
+        foreach ($r in Read-Csv $s) {
+            $k = "$($r.lane)/$(Split-Path $r.folder -Leaf)"
+            if ($who -or -not $old[$k]) { $r | Add-Member -Force NoteProperty caller $(if ($who) { $who } else { "$($r.caller)" }); $old[$k] = $r }
+        }
+    }
     $notes = [Collections.Generic.List[string]]::new()
     $rows = foreach ($lane in Get-ChildItem -LiteralPath (Join-Path $WorkspaceDir 'lanes') -Directory) {
         if ($lane.Name -eq 'send-test' -or -not (Test-Path -LiteralPath (Join-Path $lane.FullName 'prospects.csv'))) { continue }
@@ -80,9 +107,9 @@ function Update-CallTracker {
             # A recorded call not yet logged keeps its row whatever happened since.
             $pending = $prev -and $prev.outcome -and $prev.logged -ne $prev.outcome
             if (-not $reg -or (-not $pending -and (-not $numbers[$p] -or $reg.status -in $script:Skip))) { continue }
-            $row = [pscustomobject]@{ lane = $lane.Name; company = $reg.name; number = $(if ($numbers[$p]) { $numbers[$p] } else { $prev.number }); folder = $dir; script = $p
+            $row = [pscustomobject]@{ caller = ''; lane = $lane.Name; company = $reg.name; number = $(if ($numbers[$p]) { $numbers[$p] } else { $prev.number }); folder = $dir; script = $p
                 status = $reg.status; outcome = ''; note = ''; callback = ''; called_at = ''; logged = '' }
-            if ($prev) { foreach ($c in 'outcome', 'note', 'callback', 'called_at', 'logged') { $row.$c = $prev.$c } }
+            if ($prev) { foreach ($c in 'caller', 'outcome', 'note', 'callback', 'called_at', 'logged') { $row.$c = "$($prev.$c)" } }
             elseif ($calls[$slug]) {
                 # Seed from a call already in the lane's call log.
                 $code, $text = $calls[$slug].error -split ': ', 2
@@ -99,9 +126,23 @@ function Update-CallTracker {
             $row
         }
     }
-    $sorted = @($rows | Sort-Object @{ e = { $i = $script:Order.IndexOf($_.status); if ($i -lt 0) { 99 } else { $i } } }, lane, company)
-    $sorted | Select-Object $script:Columns | Export-Csv -LiteralPath $path -NoTypeInformation -Encoding utf8
-    [pscustomobject]@{ Rows = $sorted.Count; ByLane = ($sorted | Group-Object lane | ForEach-Object { "$($_.Name) $($_.Count)" }) -join ', '; Notes = @($notes) }
+    $sorted = @($rows | Sort-Object @{ e = { Get-RowRank $_ } }, @{ e = { $i = $script:Order.IndexOf($_.status); if ($i -lt 0) { 99 } else { $i } } }, lane, company)
+    # A row keeps its caller; a new or orphaned row goes to the caller with the fewest open rows.
+    if ($callers) {
+        $open = @{}; foreach ($c in $callers) { $open[$c] = @($sorted | Where-Object { $_.caller -eq $c -and (Get-RowRank $_) -lt 3 }).Count }
+        foreach ($r in $sorted) {
+            if ($r.caller -in $callers) { continue }
+            $r.caller = ($callers | Sort-Object { $open[$_] }, { [array]::IndexOf($callers, $_) } | Select-Object -First 1)
+            if ((Get-RowRank $r) -lt 3) { $open[$r.caller]++ }
+        }
+        foreach ($c in $callers) {
+            $sorted | Where-Object caller -EQ $c | Select-Object ($script:Columns | Where-Object { $_ -ne 'caller' }) |
+                Export-Csv -LiteralPath (Get-SheetPath $WorkspaceDir $c) -Encoding utf8BOM
+        }
+    }
+    $sorted | Select-Object $script:Columns | Export-Csv -LiteralPath $sheets[0] -Encoding utf8BOM
+    $by = if ($callers) { $sorted | Group-Object caller } else { $sorted | Group-Object lane }
+    [pscustomobject]@{ Rows = $sorted.Count; ByLane = ($by | ForEach-Object { "$($_.Name) $($_.Count)" }) -join ', '; Notes = @($notes) }
 }
 
 Export-ModuleMember -Function Update-CallTracker, Get-CallNumber

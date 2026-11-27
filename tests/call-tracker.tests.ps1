@@ -17,56 +17,79 @@ function New-Prospect([string]$Uen, [string]$Name, [string]$Status, [string]$Num
     Set-Content (Join-Path $dir 'text-pack.md') -Value "# Pack`n`n## First-call script: x`n`nTo: $Number (main line)`n"
     $dir
 }
+function Get-Sheet([string]$Name = 'call-tracker') { @(Import-Csv (Join-Path $ws "$Name.csv")) }
+function Set-Row([string]$Name, [string]$Company, [hashtable]$Values) {
+    $rows = Get-Sheet $Name
+    foreach ($k in $Values.Keys) { ($rows | Where-Object company -EQ $Company).$k = $Values[$k] }
+    $rows | Export-Csv (Join-Path $ws "$Name.csv")
+}
+function Get-Row([string]$Name, [string]$Company) { Get-Sheet $Name | Where-Object company -EQ $Company }
+function Get-Logged([string]$Key) { @(Import-Csv (Join-Path $lane 'sends-call.csv') | Where-Object { $_.result -eq 'sent' -and $_.key -eq $Key }) }
+
 $a = New-Prospect '111A' 'Alpha Co' 'sent' '6111 2222'
-$b = New-Prospect '222B' 'Beta Co' 'approved' '+65 9333 4444'
+New-Prospect '222B' 'Beta Co' 'approved' '+65 9333 4444' | Out-Null
 New-Prospect '333C' 'Gamma Co' 'sent' '6555 6666' | Out-Null
+New-Prospect '444D' 'Delta Co' 'sent' '6777 8888' | Out-Null
 Set-ProspectStatus $lane 'UEN:333C' 'closed' -Actor engine
 
 Assert-Equal '+65 6111 2222' (Get-CallNumber "## First-call script`nTo: 6111 2222") 'number is read after the heading'
 Assert-Equal '' (Get-CallNumber "To: 6111 2222") 'no heading, no number'
 
 $r = Update-CallTracker -WorkspaceDir $ws
-$csv = @(Import-Csv (Join-Path $ws 'call-tracker.csv'))
-Assert-Equal 2 $r.Rows 'closed prospect is left out'
+$csv = Get-Sheet
+Assert-Equal 3 $r.Rows 'closed prospect is left out'
 Assert-Equal $a $csv[0].folder 'sent comes first, with the full folder path'
-Assert-Equal 'Beta Co' $csv[1].company 'approved comes after sent'
+Assert-Equal 'Beta Co' $csv[2].company 'approved comes after sent'
+Assert-True ([IO.File]::ReadAllBytes((Join-Path $ws 'call-tracker.csv'))[0] -eq 0xEF) 'sheet has a BOM so Excel reads it as UTF-8'
 
 # She records a call; the refresh keeps it, logs it once and marks it.
-$csv[0].outcome = 'voicemail'; $csv[0].note = 'left msg'; $csv[1].outcome = 'maybe'
-$csv | Export-Csv (Join-Path $ws 'call-tracker.csv') -NoTypeInformation
+Set-Row 'call-tracker' 'Alpha Co' @{ outcome = 'voicemail'; note = 'left msg' }
+Set-Row 'call-tracker' 'Beta Co' @{ outcome = 'maybe' }
 $r = Update-CallTracker -WorkspaceDir $ws
-$csv = @(Import-Csv (Join-Path $ws 'call-tracker.csv'))
-Assert-Equal 'voicemail' $csv[0].logged 'typed outcome is logged'
-Assert-Equal 'left msg' $csv[0].note 'her note is kept'
+Assert-Equal 'voicemail' (Get-Row 'call-tracker' 'Alpha Co').logged 'typed outcome is logged'
+Assert-Equal 'left msg' (Get-Row 'call-tracker' 'Alpha Co').note 'her note is kept'
 Assert-True ([bool]($r.Notes -match 'not an outcome code')) 'a bad code is reported'
-Assert-Equal '' $csv[1].logged 'a bad code is not logged'
+Assert-Equal '' (Get-Row 'call-tracker' 'Beta Co').logged 'a bad code is not logged'
 Update-CallTracker -WorkspaceDir $ws | Out-Null
-$logged = @(Import-Csv (Join-Path $lane 'sends-call.csv') | Where-Object result -EQ 'sent')
-Assert-Equal 1 $logged.Count 'a call is logged only once'
-Assert-Equal 'voicemail: left msg' $logged[0].error 'log holds code and note'
+Assert-Equal 1 (Get-Logged 'UEN:111A').Count 'a call is logged only once'
+Assert-Equal 'voicemail: left msg' (Get-Logged 'UEN:111A')[0].error 'log holds code and note'
 
-# meeting books the meeting and the row drops off the list.
-$csv = @(Import-Csv (Join-Path $ws 'call-tracker.csv')); $csv[1].outcome = 'meeting'
-$csv | Export-Csv (Join-Path $ws 'call-tracker.csv') -NoTypeInformation
+# A second call on the same company is logged too.
+Set-Row 'call-tracker' 'Alpha Co' @{ outcome = 'callback' }
+Update-CallTracker -WorkspaceDir $ws | Out-Null
+Assert-Equal 2 (Get-Logged 'UEN:111A').Count 'a second call is logged'
+Assert-Equal 'Alpha Co' (Get-Sheet)[0].company 'a call-back goes to the top'
+
+# meeting books the meeting.
+Set-Row 'call-tracker' 'Beta Co' @{ outcome = 'meeting' }
 Update-CallTracker -WorkspaceDir $ws | Out-Null
 Assert-Equal 'meeting-booked' (Get-Company $lane 'UEN:222B').status 'meeting books the meeting'
 
 # A call already in the log seeds a new tracker row.
 Remove-Item (Join-Path $ws 'call-tracker.csv')
 Update-CallTracker -WorkspaceDir $ws | Out-Null
-$csv = @(Import-Csv (Join-Path $ws 'call-tracker.csv'))
-Assert-Equal 'voicemail' $csv[0].outcome 'seeded from the call log'
-Assert-Equal 'voicemail' $csv[0].logged 'seeded row is already logged'
+Assert-Equal 'callback' (Get-Row 'call-tracker' 'Alpha Co').outcome 'seeded from the call log'
 
-# A second call on the same company is logged too.
-$csv[0].outcome = 'spoke'; $csv | Export-Csv (Join-Path $ws 'call-tracker.csv') -NoTypeInformation
+# Two callers: each gets an own sheet, rows split evenly, typed values carried over.
+Set-Content (Join-Path $ws 'callers.txt') -Value 'Ann', 'Bob'
 Update-CallTracker -WorkspaceDir $ws | Out-Null
-Assert-Equal 2 @(Import-Csv (Join-Path $lane 'sends-call.csv') | Where-Object { $_.result -eq 'sent' -and $_.key -eq 'UEN:111A' }).Count 'a second call is logged'
+$ann = Get-Sheet 'call-sheet-Ann'; $bob = Get-Sheet 'call-sheet-Bob'
+Assert-Equal 2 ($ann.Count + $bob.Count) 'every row is on one caller sheet'
+Assert-True ($ann.Count -eq 1 -and $bob.Count -eq 1) 'open rows are split evenly'
+Assert-Equal 'callback' (Get-Row 'call-tracker' 'Alpha Co').outcome 'typed values carry over'
+$who = (Get-Row 'call-tracker' 'Delta Co').caller
+Set-Row "call-sheet-$who" 'Delta Co' @{ outcome = 'no-answer' }
+Set-Row 'call-tracker' 'Delta Co' @{ outcome = 'spoke' }
+Update-CallTracker -WorkspaceDir $ws | Out-Null
+Assert-Equal 'no-answer' (Get-Row 'call-tracker' 'Delta Co').outcome "the caller's sheet wins over the overview"
+Assert-Equal $who (Get-Row 'call-tracker' 'Delta Co').caller 'a row keeps its caller'
+Assert-Equal 1 (Get-Logged 'UEN:444D').Count 'a caller sheet entry is logged once'
 
-# An open file changes nothing.
-$fs = [IO.File]::Open((Join-Path $ws 'call-tracker.csv'), 'Open', 'ReadWrite', 'None')
-Assert-Throws { Update-CallTracker -WorkspaceDir $ws } 'an open tracker stops the refresh'
+# An open sheet changes nothing.
+$fs = [IO.File]::Open((Join-Path $ws "call-sheet-$who.csv"), 'Open', 'ReadWrite', 'None')
+Assert-Throws { Update-CallTracker -WorkspaceDir $ws } 'an open caller sheet stops the refresh'
 $fs.Dispose()
 
 Remove-Item -Recurse -Force $ws
 if ($script:Failures) { exit 1 }
+Write-Host 'All checks passed.'

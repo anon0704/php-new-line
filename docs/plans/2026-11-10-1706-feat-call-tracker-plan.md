@@ -31,6 +31,7 @@ A script builds `call-tracker.csv` in the workspace root from both lanes. Each r
 - **R6.** A refresh keeps every value she typed, matched by lane and prospect key; it adds new rows and updates `number`, `status` and paths on existing ones.
 - **R7.** A refresh stamps `called_at` on a newly filled outcome and logs it once to that lane's call log, then marks `logged`. `meeting` and `dnc` also go to the prospect engine (meeting booked; suppression list).
 - **R8.** Every fill and refresh, the first backlog fill included, is done 100% by one script, with no agent reasoning and no model tokens. The chain run calls it as a plain script step after its last pack is written. She can also run it herself with one command. No scheduled task, and no new agent or session.
+- **R12.** Several callers: `callers.txt` names them; each gets `call-sheet-<name>.csv`; a row keeps its caller; new rows go to the caller with fewest open rows; `call-tracker.csv` is then a read-only overview with a `caller` column. Rows sort call-backs first, then not yet called, finished calls last.
 - **R11.** The first backlog fill is the same script run once; an agent may only start it and report its summary line.
 - **R9.** If the CSV is open and locked, the refresh writes nothing, says so, and changes no lane log.
 - **R10.** A second outcome on the same prospect (a call-back) is recorded by overwriting `outcome` and `note`; the previous call stays in the lane's call log.
