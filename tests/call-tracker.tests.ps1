@@ -100,6 +100,17 @@ Assert-Equal 2 (Get-Logged 'UEN:444D').Count 'and is logged'
 Set-Row 'call-sheet-Cat' 'Delta Co' @{ outcome = 'spoke' }
 Update-CallTracker -WorkspaceDir $ws | Out-Null
 Assert-Equal 'spoke' (Get-Row 'call-tracker' 'Delta Co').outcome 'a current caller wins over an old sheet'
+Update-CallTracker -WorkspaceDir $ws | Out-Null
+Assert-Equal 3 (Get-Logged 'UEN:444D').Count 'an old sheet does not log its call again'
+
+# Back to one sheet: old caller sheets never override the overview.
+Remove-Item (Join-Path $ws 'callers.txt')
+Set-Row 'call-tracker' 'Delta Co' @{ outcome = 'gatekeeper' }
+Update-CallTracker -WorkspaceDir $ws | Out-Null
+Assert-Equal 'gatekeeper' (Get-Row 'call-tracker' 'Delta Co').outcome 'old sheets do not override call-tracker.csv'
+Assert-Equal 4 (Get-Logged 'UEN:444D').Count 'the overview entry is logged'
+Set-Content (Join-Path $ws 'callers.txt') -Value 'Cat'
+Update-CallTracker -WorkspaceDir $ws | Out-Null
 $who = 'Cat'
 
 # An open sheet changes nothing.
