@@ -95,7 +95,7 @@ function Get-OpenSends {
         foreach ($g in (Read-SendLog $LaneDir $ch | Group-Object { "$($_.key)|$(Get-SendPart $ch $_.file)" })) {
             $last = $g.Group[-1]
             $stale = $last.result -eq 'attempting' -and ($now - [datetime]$last.time).TotalMinutes -ge $script:StaleMinutes
-            if ($last.result -eq 'unknown' -or $stale) { [pscustomobject]@{ Channel = $ch; Key = $last.key; Folder = $last.folder; Time = $last.time } }
+            if ($last.result -eq 'unknown' -or $stale) { [pscustomobject]@{ Channel = $ch; Key = $last.key; Folder = $last.folder; Time = $last.time; File = $last.file } }
         }
     }
 }

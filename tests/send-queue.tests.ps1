@@ -63,7 +63,8 @@ $ws2 = New-TestLane
 $b = New-QueueLane $ws2 'b' 2
 Add-ToSendQueue $b.Lane $b.Items -Now ([datetime]'2026-11-02T08:00:00') | Out-Null
 $script:sent = 0
-$lines = Invoke-DueSends $ws2 -Now ([datetime]'2026-11-02T19:59:59') -EmailCaller { param($m) $script:sent++ }
+& (Get-Module SendQueue | Select-Object -First 1) { param($l) $q = @(Read-SendQueue $l); foreach ($r in $q) { $r.due = '2026-11-02T09:00:00' }; Write-SendQueue $l $q } $b.Lane
+$lines = Invoke-DueSends $ws2 -Now ([datetime]'2026-11-02T12:00:00') -EmailCaller { param($m) $script:sent++ }
 Assert-Equal 1 $script:sent 'one send per run, so overdue items stay spread out'
 Invoke-DueSends $ws2 -Now ([datetime]'2026-11-02T19:59:59') -EmailCaller { param($m) $script:sent++ } | Out-Null
 Assert-Equal 2 $script:sent 'the next run sends the second'
@@ -598,5 +599,73 @@ Assert-True ($ref[0].Key -eq 'K1' -and $ref[0].Channel -eq 'email' -and $ref[0].
 $pins = & $sqm { param($w) Get-DayLoad -WorkspaceDir $w -Day ([datetime]'2026-11-02') -Now ([datetime]'2026-11-02T08:00:00') } $wsT
 Assert-True ($pins.W -ge 0) 'the existing Get-DayLoad still answers'
 
+# A row that is refused does not take the run's send, and is not counted in an estimate.
+function Set-Due([string]$Lane, [string]$Due) { & (Get-Module SendQueue | Select-Object -First 1) { param($l, $d) $q = @(Read-SendQueue $l); foreach ($r in $q) { $r.due = $d }; Write-SendQueue $l $q } $Lane $Due }
+$wsR = New-TestLane
+$pR = New-PlanLane $wsR 'rf' 2
+foreach ($n in 1, 2) { Set-Content "$($pR.Lane)/prospects/p$n/contacts.md" "- Email: p$n@example.com" }
+Add-ToSendQueue $pR.Lane $pR.Items -Now $planNow | Out-Null
+Set-Due $pR.Lane '2026-11-02T09:00:00'
+Add-Content "$($pR.Lane)/prospects/p1/email.txt" 'edited after approval'
+$script:sent = 0
+Invoke-DueSends $wsR -Now ([datetime]'2026-11-02T12:00:00') -EmailCaller { param($m) $script:sent++ } | Out-Null
+Assert-Equal 1 $script:sent 'a refused row does not take the run''s send'
+$fR = Get-SendForecast -WorkspaceDir $wsR -Now ([datetime]'2026-11-02T12:00:00')
+Assert-Equal 0 $fR.Ready 'a refused row is not counted as able to go'
+Assert-True (@($fR.Held | Where-Object { $_.Why -like 'refused: Not approved*' }).Count -eq 1) 'and the estimate says why it is held'
+
+# An Email 2 whose Email 1 has not gone takes no place today and is not counted.
+$wsW1 = New-TestLane
+$pW1 = New-TwoEmailLane $wsW1 'aw'
+Add-ToSendQueue $pW1.Lane $pW1.Items -Now $planNow | Out-Null
+Set-Due $pW1.Lane '2026-11-02T09:00:00'
+$fW = Get-SendForecast -WorkspaceDir $wsW1 -Now $planNow
+Assert-Equal 1 $fW.Ready 'only Email 1 can go today'
+Assert-Equal 1 $fW.Waiting 'Email 2 waits for it'
+
+# Too few runs left for the rows still to go: a run sends up to three a channel.
+$wsC = New-TestLane
+$pC = New-PlanLane $wsC 'cu' 5
+foreach ($n in 1..5) { Set-Content "$($pC.Lane)/prospects/p$n/contacts.md" "- Email: p$n@example.com" }
+Add-ToSendQueue $pC.Lane $pC.Items -Now $planNow | Out-Null
+Set-Due $pC.Lane '2026-11-02T09:00:00'
+Set-Content "$wsC/send-plan.day" '2026-11-02'
+$script:sent = 0
+Invoke-DueSends $wsC -Now ([datetime]'2026-11-02T19:40:00') -EmailCaller { param($m) $script:sent++ } | Out-Null
+Assert-Equal 3 $script:sent 'a run catches up when two runs are left for five rows'
+
+# Today short of the cap while later days hold rows: the run pulls them forward.
+$wsF = New-TestLane
+$pF = New-PlanLane $wsF 'fw' 3
+foreach ($n in 1..3) { Set-Content "$($pF.Lane)/prospects/p$n/contacts.md" "- Email: p$n@example.com" }
+Add-ToSendQueue $pF.Lane $pF.Items -Now $planNow | Out-Null
+Set-Due $pF.Lane '2026-11-05T09:00:00'
+Set-Content "$wsF/send-plan.day" '2026-11-02'
+Invoke-DueSends $wsF -Now $planNow -EmailCaller { param($m) } | Out-Null
+Assert-Equal 0 @(Read-SendQueue $pF.Lane | Where-Object { $_.due -like '2026-11-05*' }).Count 'later rows are pulled into a short day'
+# An unknown WhatsApp the gateway's chat history lists as sent is recorded sent; one it does not list stays unknown.
+$wsK2 = New-TestLane
+$pK2 = New-WaQueueLane $wsK2 'rs' -One
+$waFile = Join-Path $pK2.Lane "prospects/$($pK2.Item.folder)/$($pK2.Item.file)"
+$at = (Get-SgNow).AddMinutes(-5).ToString('s')
+'attempting', 'unknown' | ForEach-Object { [pscustomobject][ordered]@{ time = $at; key = $pK2.Item.key; folder = $pK2.Item.folder; account = ''; recipient = ''; file = $waFile; hash = ''; result = $_; error = '' } } | Export-Csv "$($pK2.Lane)/sends-whatsapp.csv" -NoTypeInformation -Encoding utf8
+$body = (Read-Outbox $waFile).Body
+$seen = @{ fromMe = $true; ack = 2; body = 'something else'; timestamp = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds() }
+Invoke-DueSends $wsK2 -Now $planNow -WhatsAppCaller { param($p, $b) } -VerifyCaller { param($p, $q) [pscustomobject]$seen }.GetNewClosure() | Out-Null
+Assert-Equal 1 @(Get-OpenSends $pK2.Lane whatsapp).Count 'an unknown send the gateway does not list stays unknown'
+$seen.body = $body
+$outK2 = Invoke-DueSends $wsK2 -Now $planNow -WhatsAppCaller { param($p, $b) } -VerifyCaller { param($p, $q) [pscustomobject]$seen }.GetNewClosure()
+Assert-Equal 0 @(Get-OpenSends $pK2.Lane whatsapp).Count 'an unknown send the gateway lists as sent is recorded sent'
+Assert-True ([bool](@($outK2) -match '^resolved as sent:')) 'and the run says so'
+# The watcher names what is wrong and exits 1.
+$wsV = New-TestLane
+$pV = New-PlanLane $wsV 'vw' 1
+Set-Content "$($pV.Lane)/prospects/p1/contacts.md" '- Email: p1@example.com'
+Add-ToSendQueue $pV.Lane $pV.Items -Now $planNow | Out-Null
+$outV = Join-Path $wsV 'watch.json'
+pwsh -NoProfile -File (Join-Path $PSScriptRoot '..\scripts\outreach-send\Watch-Sends.ps1') -WorkspaceDir $wsV -Now '2026-11-02T12:00:00' -OutFile $outV | Out-Null
+Assert-Equal 1 $LASTEXITCODE 'the watcher exits 1 when there is a problem'
+$w = Get-Content $outV -Raw | ConvertFrom-Json
+Assert-True ([bool](@($w.problems) -match '^today can reach only 1 of ') -and [bool](@($w.problems) -match 'sender has not run')) 'and names the shortfall and the silent sender'
 # Queue writes take the lock
 Complete-Test
