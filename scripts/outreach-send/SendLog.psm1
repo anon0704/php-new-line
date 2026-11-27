@@ -216,6 +216,8 @@ function Get-PackFault([string]$File) {
     if ((Get-Content -LiteralPath $File -Raw) -match '\[[^\]\r\n]+\]') { "placeholder $($Matches[0])" } else { '' }
 }
 
+function Get-Rolling30Left([string]$WorkspaceDir) { [Math]::Max(0, $script:Rolling30Limit - (Get-SentToday $WorkspaceDir -Days 30)) }
+
 function Test-Sendable {
     # Returns '' when the send may go, otherwise the reason it may not (R6, R8, R10, R13, and R5 for email and WhatsApp).
     # An email, WhatsApp or LinkedIn send whose company has no valid hook arm in the register never goes.
@@ -346,4 +348,4 @@ function Invoke-Send {
     $result
 }
 
-Export-ModuleMember -Function Get-WhatsAppContact, Get-SendPart, Get-LastSend, Get-DailyCap, Get-SendSetting, Read-Outbox, Get-SgNow, Read-SendLog, Get-OpenSends, Get-SentToday, Test-AttemptedToday, Get-RetryAt, Get-AttemptStart, Get-LinkedInSettings, Get-ReplyOwner, Get-NotifyMode, Set-NoticeCaller, Get-PackFault, Test-Sendable, Start-Send, Complete-Send, Invoke-Send
+Export-ModuleMember -Function Get-WhatsAppContact, Get-SendPart, Get-LastSend, Get-DailyCap, Get-SendSetting, Read-Outbox, Get-SgNow, Read-SendLog, Get-OpenSends, Get-SentToday, Get-Rolling30Left, Test-AttemptedToday, Get-RetryAt, Get-AttemptStart, Get-LinkedInSettings, Get-ReplyOwner, Get-NotifyMode, Set-NoticeCaller, Get-PackFault, Test-Sendable, Start-Send, Complete-Send, Invoke-Send

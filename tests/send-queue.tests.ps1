@@ -670,5 +670,27 @@ pwsh -NoProfile -File (Join-Path $PSScriptRoot '..\scripts\outreach-send\Watch-S
 Assert-Equal 1 $LASTEXITCODE 'the watcher exits 1 when there is a problem'
 $w = Get-Content $outV -Raw | ConvertFrom-Json
 Assert-True ([bool](@($w.problems) -match '^today can reach only 1 of ') -and [bool](@($w.problems) -match 'sender has not run')) 'and names the shortfall and the silent sender'
+# Catching up never sends a moved or retried (pinned) row before its time.
+$wsPn = New-TestLane
+$pPn = New-PlanLane $wsPn 'pn' 4
+foreach ($n in 1..4) { Set-Content "$($pPn.Lane)/prospects/p$n/contacts.md" "- Email: p$n@example.com" }
+Add-ToSendQueue $pPn.Lane $pPn.Items -Now $planNow | Out-Null
+& (Get-Module SendQueue | Select-Object -First 1) { param($l) $q = @(Read-SendQueue $l); foreach ($r in $q) { $r.due = '2026-11-02T19:55:00'; $r.note = 'pinned' }; Write-SendQueue $l $q } $pPn.Lane
+Set-Content "$wsPn/send-plan.day" '2026-11-02'
+$script:sent = 0
+Invoke-DueSends $wsPn -Now ([datetime]'2026-11-02T19:40:00') -EmailCaller { param($m) $script:sent++ } | Out-Null
+Assert-Equal 0 $script:sent 'a pinned row is never sent early'
+
+# An unknown email stops the lane's email rows without marking them refused.
+$wsUk = New-TestLane
+$pUk = New-PlanLane $wsUk 'uk' 3
+foreach ($n in 1..3) { Set-Content "$($pUk.Lane)/prospects/p$n/contacts.md" "- Email: p$n@example.com" }
+Add-ToSendQueue $pUk.Lane $pUk.Items -Now $planNow | Out-Null
+Set-Due $pUk.Lane '2026-11-02T09:00:00'
+$tn = (Get-SgNow).ToString('s')
+[pscustomobject][ordered]@{ time = $tn; key = 'ZZ'; folder = ''; account = ''; recipient = ''; file = 'email.txt'; hash = ''; result = 'unknown'; error = '' } | Export-Csv "$($pUk.Lane)/sends-email.csv" -NoTypeInformation -Encoding utf8
+Invoke-DueSends $wsUk -Now ([datetime]'2026-11-02T12:00:00') -EmailCaller { param($m) } | Out-Null
+Assert-Equal 0 @(Read-SendQueue $pUk.Lane | Where-Object note).Count 'rows behind an unknown send are not marked refused'
+Assert-Equal 0 (Get-SendForecast -WorkspaceDir $wsUk -Now ([datetime]'2026-11-02T12:00:00')).Ready 'and are not counted as able to go'
 # Queue writes take the lock
 Complete-Test

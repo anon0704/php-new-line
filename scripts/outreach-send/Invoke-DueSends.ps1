@@ -4,7 +4,7 @@ param([string]$WorkspaceDir)
 $root = Join-Path $PSScriptRoot '..\..'
 if (-not $WorkspaceDir -and (git -C $root branch --show-current) -eq 'main') {
     $env:GIT_TERMINAL_PROMPT = '0'; $env:GCM_INTERACTIVE = 'never'   # a hidden task never waits on a prompt
-    git -C $root pull --ff-only --quiet 2>&1 | ForEach-Object { Write-Warning "$_" }
+    git -C $root -c http.lowSpeedLimit=1000 -c http.lowSpeedTime=30 pull --ff-only --quiet 2>&1 | ForEach-Object { Write-Warning "$_" }
 }
 Import-Module (Join-Path $PSScriptRoot 'SendQueue.psm1')
 Import-Module (Join-Path $PSScriptRoot 'SendLog.psm1')

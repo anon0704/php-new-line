@@ -22,7 +22,7 @@ $problems = @(
     $expected = [int][Math]::Floor($f.Cap * [Math]::Min(1, [Math]::Max(0, $hours / 12)))
     if ($f.Sent -lt $expected - 10) { "behind pace: $($f.Sent) sent, about $expected expected by now" }
     foreach ($h in $f.Held | Where-Object Why -Like 'refused:*') { "$($h.Lane) $($h.Key) $($h.Channel) $($h.Why)" }
-    if (($f.Ready + $f.Later + $f.Waiting) -lt 2 * $f.Cap) { "the queue holds under two days: $($f.Ready + $f.Later + $f.Waiting) places (is the chain loop running?)" }
+    if ($f.Queued -lt 2 * $f.Cap) { "the queue holds under two days: $($f.Queued) places (is the chain loop running?)" }
 )
 $held = [ordered]@{}; foreach ($g in $f.Held | Group-Object { $_.Why -replace ':.*' }) { $held[$g.Name] = $g.Count }
 $report = [ordered]@{

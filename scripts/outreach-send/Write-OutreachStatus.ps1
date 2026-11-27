@@ -4,7 +4,7 @@ Import-Module (Join-Path $PSScriptRoot 'SendQueue.psm1')
 Import-Module (Join-Path $PSScriptRoot 'SendLog.psm1')
 if (-not $WorkspaceDir) { $WorkspaceDir = Get-SendSetting WORKSPACE_DIR }
 $f = Get-SendForecast -WorkspaceDir $WorkspaceDir
-$target = $f.Cap; $queue = $f.Ready + $f.Later + $f.Waiting
+$target = $f.Cap; $queue = $f.Queued
 $short = $f.Projected -lt $f.Cap
 $runway = [math]::Round($queue / $target, 1)
 New-Item -ItemType Directory -Force (Split-Path $OutFile) | Out-Null
