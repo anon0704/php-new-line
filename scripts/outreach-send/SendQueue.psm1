@@ -518,7 +518,7 @@ function Resolve-SentUnknowns([string]$WorkspaceDir, [scriptblock]$Caller) {
         foreach ($o in @(Get-OpenSends $lane.FullName whatsapp)) {
             $since = Get-AttemptStart $lane.FullName whatsapp $o.Key $o.File
             if (-not $since) { continue }
-            $seen = Test-WahaSentMessage $o.File $since.AddSeconds(-60) $Caller -After $o.Time   # a retry is judged from its own time
+            $seen = Test-WahaSentMessage $o.File $since.AddSeconds(-60) $Caller -After (Get-AttemptStart $lane.FullName whatsapp $o.Key $o.File -Latest)
             if (-not $seen -or ($seen -eq 'missing' -and ((Get-SgNow) - [datetime]$o.Time).TotalMinutes -lt 15)) { continue }
             $result, $why = if ($seen -eq 'sent') { 'sent', 'found in the gateway chat history' } else { 'failed', 'timed out: not in the gateway chat history' }
             Complete-Send -LaneDir $lane.FullName -Channel whatsapp -Key $o.Key -Result $result -File $o.File -Message $why
@@ -561,11 +561,13 @@ function Invoke-LaneDue($WorkspaceDir, $lane, [datetime]$Now, $EmailCaller, $Wha
         if (-not $queue.Count) { return }
         $atOnce = (Get-SendSchedule $lane.FullName) -eq 'now'
         $armOf = Get-HookArms $lane.FullName; $stopped = Get-StoppedChannels $lane.FullName
-        $unsure = @(Get-OpenSends $lane.FullName whatsapp | ForEach-Object Key)
         $keep = @(); $lines = @(); $open = @(); $quota = @{}
         foreach ($q in $queue) {
-            # Already went: drop it from the queue, unless its WhatsApp result is still unknown and may yet be failed.
-            if ((Test-InLog $lane.FullName $q) -and -not ($q.channel -eq 'whatsapp' -and $q.key -in $unsure)) { continue }
+            if (Test-InLog $lane.FullName $q) {
+                # Already went: drop it, but keep a WhatsApp still unknown or being sent, which may yet be failed.
+                if ($q.channel -eq 'whatsapp' -and @(Get-RowFiles $lane.FullName $q | Where-Object { (Get-LastSend $lane.FullName whatsapp $q.key $_).result -ne 'sent' }).Count) { $keep += $q }
+                continue
+            }
             $keep += $q
             if ($q.channel -eq 'portal') { continue }   # needs Chrome: the portal runner sends it (Get-DuePortalItems)
             $why = Get-RowHold $lane.FullName $q $armOf $stopped

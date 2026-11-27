@@ -108,7 +108,7 @@ function Send-OutreachWhatsApp {
     $result = 'sent'; $n = 0
     foreach ($q in $requests) {
         if ($n++) { Start-Sleep -Seconds $PauseSeconds }
-        $verify = if ($VerifyCaller) { { Test-WahaSentMessage $q.File (Get-AttemptStart $LaneDir whatsapp $Key $q.File).AddSeconds(-60) $VerifyCaller } }
+        $verify = if ($VerifyCaller) { { Test-WahaSentMessage $q.File (Get-AttemptStart $LaneDir whatsapp $Key $q.File).AddSeconds(-60) $VerifyCaller -After (Get-AttemptStart $LaneDir whatsapp $Key $q.File -Latest) } }
         if ($verify -and (Get-LastSend $LaneDir whatsapp $Key $q.File).result -eq 'failed') {
             $seen = try { & $verify } catch { }
             if ($seen -ne 'missing') {

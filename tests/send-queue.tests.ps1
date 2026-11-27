@@ -669,6 +669,10 @@ $logK3 = { param($ago) $t = (Get-SgNow).AddMinutes(-$ago).ToString('s'); 'attemp
 & $logK3 5
 Invoke-DueSends $wsK3 -Now $planNow -WhatsAppCaller { param($p, $b) } -VerifyCaller { param($p, $q) } | Out-Null
 Assert-Equal 1 @(Read-SendQueue $pK3.Lane).Count 'a run keeps the row of a send still unknown'
+# A run killed mid-send leaves only 'attempting': the row stays until it is old enough to resolve.
+$rowsK3 = Import-Csv "$($pK3.Lane)/sends-whatsapp.csv"; @($rowsK3)[0] | Export-Csv "$($pK3.Lane)/sends-whatsapp.csv" -NoTypeInformation -Encoding utf8
+Invoke-DueSends $wsK3 -Now $planNow -WhatsAppCaller { param($p, $b) } -VerifyCaller { param($p, $q) } | Out-Null
+Assert-Equal 1 @(Read-SendQueue $pK3.Lane).Count 'and the row of a send still being attempted'
 & $logK3 20
 $other = @{ fromMe = $true; ack = 2; body = 'something else'; timestamp = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds() }
 $outK3 = Invoke-DueSends $wsK3 -Now $planNow -WhatsAppCaller { param($p, $b) } -VerifyCaller { param($p, $q) [pscustomobject]$other }.GetNewClosure()
