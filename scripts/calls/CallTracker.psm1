@@ -84,31 +84,24 @@ function Update-CallTracker {
     param([Parameter(Mandatory)][string]$WorkspaceDir)
     $callers = Get-Callers $WorkspaceDir
     $current = @($callers | ForEach-Object { Get-SheetPath $WorkspaceDir $_ })
-    # Sheets of callers since removed from callers.txt, oldest first.
-    $gone = @(Get-ChildItem -LiteralPath $WorkspaceDir -Filter 'call-sheet-*.csv' | Where-Object { $_.FullName -notin $current } |
-        Sort-Object LastWriteTime | ForEach-Object FullName)
-    $sheets = @(Get-SheetPath $WorkspaceDir '') + $gone + $current
+    $sheets = @(Get-SheetPath $WorkspaceDir '') + $current
+    # A sheet whose caller left callers.txt would be dropped, with what was typed on it: stop instead.
+    foreach ($f in Get-ChildItem -LiteralPath $WorkspaceDir -Filter 'call-sheet-*.csv') {
+        if ($f.FullName -notin $current) { throw "$($f.Name) is for a caller not in callers.txt: add them back, or move that sheet out of the project folder. Nothing changed." }
+    }
     # Check no sheet is open in Excel before anything changes (R9).
     foreach ($s in $sheets) {
         if (-not (Test-Path -LiteralPath $s)) { continue }
         try { [IO.File]::Open($s, 'Open', 'ReadWrite', 'None').Dispose() }
         catch { throw "$(Split-Path $s -Leaf) is open (close it in Excel and run again). Nothing changed." }
     }
-    # What callers typed: a current caller's sheet wins over call-tracker.csv, which is view-only once callers.txt exists.
-    # A removed caller's sheet only adds a call that is not in the lane's call log yet.
-    $done = @{}
-    foreach ($l in Get-ChildItem -LiteralPath (Join-Path $WorkspaceDir 'lanes') -Directory) {
-        foreach ($c in Read-Csv (Join-Path $l.FullName 'sends-call.csv')) { if ($c.result -eq 'sent') { $done["$($l.Name)/$($c.folder)|$($c.error)"] = $true } }
-    }
+    # What callers typed: a caller's sheet wins over call-tracker.csv, which is view-only once callers.txt exists.
     $old = @{}
     foreach ($s in $sheets) {
         $who = if ($s -eq $sheets[0]) { '' } else { (Split-Path $s -LeafBase).Substring(11) }
         foreach ($r in Read-Csv $s | Where-Object { $_.lane -and $_.folder }) {
-            $k = "$($r.lane)/$(Split-Path $r.folder -Leaf)"; $had = $old[$k]
-            $msg = if ($r.note) { "$($r.outcome): $($r.note)" } else { $r.outcome }
-            $use = if ($s -in $gone) { $r.outcome -and $r.logged -ne $r.outcome -and -not $done["$k|$msg"] }
-                   else { $who -or -not $had }
-            if ($use) { $r | Add-Member -Force NoteProperty caller $(if ($s -in $current) { $who } else { "$($had.caller)" }); $old[$k] = $r }
+            $k = "$($r.lane)/$(Split-Path $r.folder -Leaf)"
+            if ($who -or -not $old[$k]) { $r | Add-Member -Force NoteProperty caller $(if ($who) { $who } else { "$($r.caller)" }); $old[$k] = $r }
         }
     }
     $notes = [Collections.Generic.List[string]]::new()

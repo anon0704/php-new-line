@@ -90,28 +90,10 @@ Add-Content (Join-Path $ws "call-sheet-$who.csv") -Value ',,,,,,,,,,'
 Update-CallTracker -WorkspaceDir $ws | Out-Null
 Assert-Equal 'no-answer' (Get-Row 'call-tracker' 'Delta Co').outcome 'a blank row does not stop the refresh'
 
-# A caller taken off callers.txt keeps what they typed; the row moves to a current caller.
-Set-Row "call-sheet-$who" 'Delta Co' @{ outcome = 'voicemail' }
-Set-Content (Join-Path $ws 'callers.txt') -Value 'Cat'
-Update-CallTracker -WorkspaceDir $ws | Out-Null
-Assert-Equal 'voicemail' (Get-Row 'call-tracker' 'Delta Co').outcome 'a removed caller''s entry is kept'
-Assert-Equal 'Cat' (Get-Row 'call-tracker' 'Delta Co').caller 'the row moves to a current caller'
-Assert-Equal 2 (Get-Logged 'UEN:444D').Count 'and is logged'
-Set-Row 'call-sheet-Cat' 'Delta Co' @{ outcome = 'spoke' }
-Update-CallTracker -WorkspaceDir $ws | Out-Null
-Assert-Equal 'spoke' (Get-Row 'call-tracker' 'Delta Co').outcome 'a current caller wins over an old sheet'
-Update-CallTracker -WorkspaceDir $ws | Out-Null
-Assert-Equal 3 (Get-Logged 'UEN:444D').Count 'an old sheet does not log its call again'
-
-# Back to one sheet: old caller sheets never override the overview.
-Remove-Item (Join-Path $ws 'callers.txt')
-Set-Row 'call-tracker' 'Delta Co' @{ outcome = 'gatekeeper' }
-Update-CallTracker -WorkspaceDir $ws | Out-Null
-Assert-Equal 'gatekeeper' (Get-Row 'call-tracker' 'Delta Co').outcome 'old sheets do not override call-tracker.csv'
-Assert-Equal 4 (Get-Logged 'UEN:444D').Count 'the overview entry is logged'
-Set-Content (Join-Path $ws 'callers.txt') -Value 'Cat'
-Update-CallTracker -WorkspaceDir $ws | Out-Null
-$who = 'Cat'
+# A sheet whose caller left callers.txt stops the refresh, so nothing typed there is lost.
+Set-Content (Join-Path $ws 'callers.txt') -Value 'Ann'
+Assert-Throws { Update-CallTracker -WorkspaceDir $ws } 'a removed caller''s sheet stops the refresh'
+Set-Content (Join-Path $ws 'callers.txt') -Value 'Ann', 'Bob'
 
 # An open sheet changes nothing.
 $fs = [IO.File]::Open((Join-Path $ws "call-sheet-$who.csv"), 'Open', 'ReadWrite', 'None')
