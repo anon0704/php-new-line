@@ -455,6 +455,17 @@ Assert-True (-not (28..33 | Where-Object { (Get-DueDay $qi["K$_"]) -ne $d0 })) '
 $order = 'K1', 'K28', 'K31', 'K2', 'K29', 'K32', 'K3', 'K30', 'K33', 'K4'
 Assert-True (-not (0..($order.Count - 2) | Where-Object { [datetime]$qi[$order[$_]].due -gt [datetime]$qi[$order[$_ + 1]].due })) 'the day''s times run A, B+, B-, A, B+, B-, ...'
 
+# Queueing more rows later keeps the times already planned; only the new rows get times.
+$wsK = New-TestLane
+$pK = New-PlanLane $wsK 'kd' 6
+foreach ($n in 1..6) { Set-Content "$($pK.Lane)/prospects/p$n/contacts.md" "- Email: p$n@example.com" }
+Add-ToSendQueue $pK.Lane @($pK.Items[0..2]) -Now $planNow | Out-Null
+$before = @(Read-SendQueue $pK.Lane | Sort-Object key | ForEach-Object { "$($_.key)=$($_.due)" }) -join ' '
+Add-ToSendQueue $pK.Lane @($pK.Items[3..5]) -Now $planNow | Out-Null
+$after = @(Read-SendQueue $pK.Lane | Where-Object { $_.key -in @($pK.Items[0..2].key) } | Sort-Object key | ForEach-Object { "$($_.key)=$($_.due)" }) -join ' '
+Assert-Equal $before $after 'rows queued earlier keep their planned times when more rows are queued'
+Assert-Equal 6 @(Read-SendQueue $pK.Lane | Where-Object { Get-DueDay $_ }).Count 'and every row has a due'
+
 # A queued row whose company has no valid arm is held before it takes the run's one email, and the plan gives it no room.
 $wsN = New-TestLane
 $pN = New-PlanLane $wsN 'n' 2
