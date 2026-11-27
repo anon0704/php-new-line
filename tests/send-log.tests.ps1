@@ -244,6 +244,12 @@ Assert-Equal 1 (Get-SentToday $nw -Days 30) 'the 30-day count still holds the at
 Assert-True (-not (Test-AttemptedToday $nl whatsapp $key '')) 'so sending it again today needs a place'
 Invoke-Send $nl email $key $folder 'boss@example.com' -Sender { throw 'Connection dropped' } | Out-Null
 Assert-Equal 1 (Get-SentToday $nw) 'any other failure keeps its place'
+$bw = New-TestLane; $bl = New-TestSendLane $bw 'bad'
+$bad = foreach ($i in 1..12) { foreach ($res in 'attempting', 'failed') { [pscustomobject]@{ time = (Get-SgNow).ToString('s'); key = "K$i"; folder = 'f'; account = ''; recipient = ''; file = 'whatsapp.txt'; hash = ''; result = $res; error = $(if ($res -eq 'failed') { 'no LID found' } else { '' }) } } }
+$bad | Export-Csv "$bl/sends-whatsapp.csv" -NoTypeInformation
+Assert-Equal 2 (Get-SentToday $bw) 'only ten bad numbers a day give their place back'
+$bad | Export-Csv "$bl/sends-email.csv" -NoTypeInformation
+Assert-Equal 14 (Get-SentToday $bw) 'an email failure keeps its place whatever its text'
 # A retried message takes no extra place at the cap
 $cw = New-TestLane; $cl = New-TestSendLane $cw 'one'
 $capRows = foreach ($i in 1..26) { [pscustomobject]@{ time = (Get-SgNow).ToString('s'); key = "K$i"; folder = 'f'; account = ''; recipient = ''; file = ''; hash = ''; result = 'attempting'; error = '' } }
