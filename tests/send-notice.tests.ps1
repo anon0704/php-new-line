@@ -206,6 +206,6 @@ $dw = New-TestLane; $dl = New-NoticeLane $dw 'lane-d' 'both'
 Send-SendNotice -LaneDir $dl -Channel email -Key $key -Result sent -Last @{ file = 'email.txt'; recipient = 'boss@example.com' }
 Assert-Equal 10 $global:gwTimeouts[0] 'the notice default route times out at 10 s'
 Invoke-Waha '/x' @{}
-Assert-Equal 60 $global:gwTimeouts[-1] 'a real send keeps the 60 s timeout'
+Assert-Equal 180 $global:gwTimeouts[-1] 'a real send waits 180 s for the gateway'
 
 Complete-Test

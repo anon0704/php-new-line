@@ -32,9 +32,9 @@ function Invoke-WahaGet {
 
 function Test-WahaSentMessage {
     # Did this outbox message reach the chat? 'sent' when the chat history lists it from us since $Since; 'missing' when the history
-    # is readable and it is not there, or is empty though the gateway lists a message ten minutes after $Since; nothing when that
+    # is readable and it is not there, or is empty though the gateway lists a message ten minutes after $After; nothing when that
     # cannot be told (an unreadable reply, a message of ours with no text).
-    param([Parameter(Mandatory)][string]$File, [Parameter(Mandatory)][datetime]$Since, [Parameter(Mandatory)][scriptblock]$Caller)
+    param([Parameter(Mandatory)][string]$File, [Parameter(Mandatory)][datetime]$Since, [Parameter(Mandatory)][scriptblock]$Caller, [datetime]$After = $Since)
     $limit = 20
     $from = [DateTimeOffset]::new($Since, [TimeSpan]::FromHours(8)).ToUnixTimeSeconds()
     try {
@@ -42,7 +42,7 @@ function Test-WahaSentMessage {
         $msgs = @(@(& $Caller "/api/$(Get-SendSetting WAHA_SESSION)/chats/$(ConvertTo-ChatId $o.To)/messages" @{ limit = $limit; downloadMedia = 'false' }) | ForEach-Object { $_ })   # a one-message reply arrives nested
         if (-not $msgs.Count) {
             $chats = @(& $Caller "/api/$(Get-SendSetting WAHA_SESSION)/chats/overview" @{ limit = $limit } | ForEach-Object { $_ })
-            if ($chats | Where-Object { [long]@($_.lastMessage.timestamp)[0] -ge $from + 600 }) { return 'missing' }
+            if ($chats | Where-Object { [long]@($_.lastMessage.timestamp)[0] -ge [DateTimeOffset]::new($After, [TimeSpan]::FromHours(8)).ToUnixTimeSeconds() + 600 }) { return 'missing' }
         }
     } catch { return }
     if (-not $msgs.Count -or @($msgs | Where-Object { $null -eq $_ -or $null -eq $_.timestamp }).Count) { return }

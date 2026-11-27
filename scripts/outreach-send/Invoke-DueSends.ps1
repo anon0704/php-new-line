@@ -10,5 +10,5 @@ try { & (Join-Path $PSScriptRoot 'Write-OutreachStatus.ps1') -WorkspaceDir $Work
 $root = Join-Path $PSScriptRoot '..\..'
 if ($scheduled -and (git -C $root branch --show-current) -eq 'main') {
     $env:GIT_TERMINAL_PROMPT = '0'; $env:GCM_INTERACTIVE = 'never'   # a hidden task never waits on a prompt
-    Start-Process git -ArgumentList '-C', "`"$root`"", 'pull', '--ff-only', '--quiet' -WindowStyle Hidden
+    Start-Process git -ArgumentList '-C', "`"$root`"", '-c', 'http.lowSpeedLimit=1000', '-c', 'http.lowSpeedTime=30', 'pull', '--ff-only', '--quiet' -WindowStyle Hidden
 }

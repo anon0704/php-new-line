@@ -518,14 +518,15 @@ function Resolve-SentUnknowns([string]$WorkspaceDir, [scriptblock]$Caller) {
         foreach ($o in @(Get-OpenSends $lane.FullName whatsapp)) {
             $since = Get-AttemptStart $lane.FullName whatsapp $o.Key $o.File
             if (-not $since) { continue }
-            $seen = Test-WahaSentMessage $o.File $since.AddSeconds(-60) $Caller
+            $seen = Test-WahaSentMessage $o.File $since.AddSeconds(-60) $Caller -After $o.Time   # a retry is judged from its own time
             if (-not $seen -or ($seen -eq 'missing' -and ((Get-SgNow) - [datetime]$o.Time).TotalMinutes -lt 15)) { continue }
             $result, $why = if ($seen -eq 'sent') { 'sent', 'found in the gateway chat history' } else { 'failed', 'timed out: not in the gateway chat history' }
             Complete-Send -LaneDir $lane.FullName -Channel whatsapp -Key $o.Key -Result $result -File $o.File -Message $why
             if ($result -eq 'failed') {
                 $at = Get-RetryAt $lane.FullName whatsapp $o.Key $o.File $why
-                $done = @{}
-                Read-SendQueue $lane.FullName | Where-Object { $_.key -eq $o.Key -and $_.channel -eq 'whatsapp' -and (Get-SendPart whatsapp $_.file) -eq (Get-SendPart whatsapp $o.File) } |
+                if (-not $at) { $at = (Get-SgNow).Date.AddDays(1).AddHours($script:StartHour) }   # no retry left today: tomorrow, never lost
+                $part = Get-SendPart whatsapp $o.File; $done = @{}
+                Read-SendQueue $lane.FullName | Where-Object { $_.key -eq $o.Key -and $_.channel -eq 'whatsapp' -and $part -in @(Get-RowFiles $lane.FullName $_ | ForEach-Object { Get-SendPart whatsapp $_ }) } |
                     ForEach-Object { $done[(Get-RowId $lane.FullName $_)] = $at }
                 Complete-QueueRows $WorkspaceDir $lane.FullName $done
             }
@@ -560,9 +561,11 @@ function Invoke-LaneDue($WorkspaceDir, $lane, [datetime]$Now, $EmailCaller, $Wha
         if (-not $queue.Count) { return }
         $atOnce = (Get-SendSchedule $lane.FullName) -eq 'now'
         $armOf = Get-HookArms $lane.FullName; $stopped = Get-StoppedChannels $lane.FullName
+        $unsure = @(Get-OpenSends $lane.FullName whatsapp | ForEach-Object Key)
         $keep = @(); $lines = @(); $open = @(); $quota = @{}
         foreach ($q in $queue) {
-            if (Test-InLog $lane.FullName $q) { continue }   # already went: drop it from the queue
+            # Already went: drop it from the queue, unless its WhatsApp result is still unknown and may yet be failed.
+            if ((Test-InLog $lane.FullName $q) -and -not ($q.channel -eq 'whatsapp' -and $q.key -in $unsure)) { continue }
             $keep += $q
             if ($q.channel -eq 'portal') { continue }   # needs Chrome: the portal runner sends it (Get-DuePortalItems)
             $why = Get-RowHold $lane.FullName $q $armOf $stopped
