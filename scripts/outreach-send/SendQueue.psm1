@@ -483,7 +483,7 @@ function Invoke-DueSends {
         [Parameter(Mandatory)][string]$WorkspaceDir, [datetime]$Now = (Get-SgNow),
         [scriptblock]$EmailCaller, [scriptblock]$WhatsAppCaller, [scriptblock]$VerifyCaller
     )
-    if (-not $VerifyCaller -and -not $WhatsAppCaller) { $VerifyCaller = { param($path, $query) Invoke-WahaGet $path $query } }
+    if (-not $VerifyCaller -and -not $WhatsAppCaller -and -not $EmailCaller) { $VerifyCaller = { param($path, $query) Invoke-WahaGet $path $query } }
     Import-Module (Join-Path $PSScriptRoot 'MorningReport.psm1')   # here, not at load: it imports this module
     if (Test-Path -LiteralPath (Join-Path $WorkspaceDir 'send-stop')) { return 'stopped: send-stop file is present' }
     Set-LastRun -WorkspaceDir $WorkspaceDir -Now $Now
@@ -492,6 +492,7 @@ function Invoke-DueSends {
     $marker = Join-Path $WorkspaceDir 'send-plan.day'; $today = $Now.ToString('yyyy-MM-dd')
     $new = -not (Test-Path -LiteralPath $marker) -or (Get-Content -LiteralPath $marker -Raw).Trim() -ne $today
     $short = if (-not $new -and (Test-SendWindowOpen $Now)) { $f = Get-SendForecast -WorkspaceDir $WorkspaceDir -Now $Now; $f.Projected -lt $f.Cap -and $f.Later }
+    if ($new) { Clear-Refusals $WorkspaceDir }   # each refused row gets a fresh try a day
     if ($new -or $short) {
         Update-SendPlan -WorkspaceDir $WorkspaceDir -Now $Now
         Set-Content -LiteralPath $marker -Value $today
@@ -512,6 +513,17 @@ function Resolve-SentUnknowns([string]$WorkspaceDir, [scriptblock]$Caller) {
             if (-not $since -or (Test-WahaSentMessage $o.File $since.AddSeconds(-60) $Caller) -ne 'sent') { continue }
             Complete-Send -LaneDir $lane.FullName -Channel whatsapp -Key $o.Key -Result sent -File $o.File -Message 'found in the gateway chat history'
             "resolved as sent: $($o.Key) whatsapp"
+        }
+    }
+}
+
+function Clear-Refusals([string]$WorkspaceDir) {
+    Invoke-WithQueueLock $WorkspaceDir {
+        foreach ($lane in Get-ChildItem -LiteralPath (Join-Path $WorkspaceDir 'lanes') -Directory -ErrorAction SilentlyContinue) {
+            $rows = @(Read-SendQueue $lane.FullName)
+            if (-not @($rows | Where-Object { $_.note -and $_.note -ne 'pinned' }).Count) { continue }
+            foreach ($r in $rows) { if ($r.note -ne 'pinned') { $r.note = '' } }
+            Write-SendQueue $lane.FullName $rows
         }
     }
 }

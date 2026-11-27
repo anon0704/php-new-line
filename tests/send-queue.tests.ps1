@@ -614,6 +614,9 @@ $fR = Get-SendForecast -WorkspaceDir $wsR -Now ([datetime]'2026-11-02T12:00:00')
 Assert-Equal 0 $fR.Ready 'a refused row is not counted as able to go'
 Assert-True (@($fR.Held | Where-Object { $_.Why -like 'refused: Not approved*' }).Count -eq 1) 'and the estimate says why it is held'
 
+# A refused row gets a fresh try at the next day's first run.
+Invoke-DueSends $wsR -Now ([datetime]'2026-11-03T19:59:00') -EmailCaller { param($m) } | Out-Null
+Assert-True ([bool](@(Read-SendQueue $pR.Lane) | Where-Object { $_.note -like 'Not approved*' })) 'the new day tries a refused row again'
 # An Email 2 whose Email 1 has not gone takes no place today and is not counted.
 $wsW1 = New-TestLane
 $pW1 = New-TwoEmailLane $wsW1 'aw'
