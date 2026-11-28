@@ -28,6 +28,7 @@ Before you start, you have this repository cloned, a copy of the business's proj
    - `SENDER_*`: the person who signs outreach from this machine.
    - `SENDER_CC` (optional): comma-separated addresses copied on every email sent; unset means `eio@php-cpa.com.sg`.
    - `additionalDirectories`: lets Claude Code read both folders.
+   - Secrets (`SENDER_SMTP_PASSWORD`, `WAHA_API_KEY`, `TELEGRAM_BOT_TOKEN`) go in the `php-new-line` section of the shared secrets file at `SECRETS_FILE`, not here. A setting is read from the environment, then that file, then this `env` block.
 
 2. **Install the external skills** the engine invokes, following each publisher's instructions.
 
@@ -55,4 +56,8 @@ Before you start, you have this repository cloned, a copy of the business's proj
 
 Start every engine session by opening Claude Code in the repository clone; it reads the project folder through the settings above. Anyone may also open Claude Code on the project folder to read files, correct facts and record approvals; the folder's `CLAUDE.md` says how.
 
+To keep the sends supplied unattended, run `pwsh -File scripts/chain/Start-ChainLoop.ps1 -Lanes <lane>` from the main clone in a terminal where the Claude CLI is signed in. It runs fresh headless chain runs, one prospect each, until `-QueueTarget` (150) messages are queued, rests until 07:00 Singapore time, and pings the owner on Telegram when it rests or stops. Ctrl-C stops it; the next run resumes from each prospect's status.
+
 The prospect engine (component 3) keeps a small cache of live ACRA companies on each machine, in `%LOCALAPPDATA%/prospect-engine/`, outside git and the project folder. The prospect-engine skill builds and refreshes it; nothing needs setting up by hand.
+
+The call list is `call-tracker.csv` in the project folder. With several callers, list their names one per line in `callers.txt` there: each gets `call-sheet-<name>.csv`, their rows stay theirs, new rows go to whoever has fewest open, and `call-tracker.csv` becomes a read-only overview. Work top down (call-backs, then not yet called). Record each call (an outcome code: no-answer, voicemail, gatekeeper, spoke, callback, meeting, not-interested, wrong-number or dnc; a note; a call-back date), save, close the sheet, then run `pwsh -File scripts/calls/Update-CallTracker.ps1`. Each chain run also runs it. To log the same code twice, clear `logged`.

@@ -2,6 +2,7 @@
 . (Join-Path $PSScriptRoot 'TestHelpers.ps1')
 Import-Module (Join-Path $PSScriptRoot '..\scripts\outreach-send\MorningReport.psm1') -Force
 Import-Module (Join-Path $PSScriptRoot '..\scripts\outreach-send\SendLog.psm1') -Force
+Import-Module (Join-Path $PSScriptRoot '..\scripts\prospect-engine\Register.psm1') -Force
 
 $env:OWNER_MOBILE = '91234567'
 $env:REPORT_TO = '120363000000000000@g.us'
@@ -36,6 +37,8 @@ Add-Csv (Join-Path $a 'send-queue.csv') ([pscustomobject]@{ key = 'K8'; folder =
 Add-Csv (Join-Path $a 'send-queue.csv') ([pscustomobject]@{ key = 'K9'; folder = 'f9'; channel = 'email'; file = 'email.txt'; due = '2026-11-09T10:00:00'; note = '' })
 Add-Csv (Join-Path $b 'send-queue.csv') ([pscustomobject]@{ key = 'K10'; folder = 'f10'; channel = 'whatsapp'; file = 'whatsapp.txt'; due = '2026-11-03T11:00:00'; note = '' })
 
+Add-TestCompany $a @{ key = 'K8'; name = 'EXAMPLE 8'; hook_arm = 'A' }
+Add-TestCompany $b @{ key = 'K10'; name = 'EXAMPLE 10'; hook_arm = 'A' }
 Set-LastRun -WorkspaceDir $ws -Now ([datetime]'2026-11-02T19:50:00')
 $t = Get-MorningReport -WorkspaceDir $ws -Now $now
 # 4 companies: K1, K2, K5 first contacts and K7's portal application; 3 emails and 3 WhatsApps include the two follow-ups; 2 of 27 places due today (K8, K10)

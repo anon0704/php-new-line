@@ -21,7 +21,7 @@ Work in the lane folder, `<WORKSPACE_DIR>/lanes/<lane>/`, resolving every worksp
 
 - Copy pack text exactly. Never rewrite, shorten or fill a placeholder. An item still holding `[Name]` or another bracket placeholder is not sent: report it for collateral-prep.
 - The recipient comes only from the prospect's `contacts.md`, for that channel. A number marked "Read before calling" goes to the caller with that line.
-- Never retry a send whose result is unknown. Only the owner says whether it went.
+- Never retry an unknown send until the owner or the gateway history settles it.
 - In Chrome, stop at any CAPTCHA, sign-in or unexpected page and hand it to the person; never work around one.
 - Send only through the scripts: they log, check duplicates and enforce the cap.
 
@@ -60,7 +60,7 @@ Run `pwsh -NoProfile -File scripts/outreach-send/Test-SendSetup.ps1`. With no `r
 1. Item file `outbox/linkedin-<type>-<n>.txt` (written as in "Send a prospect's pack" step 1, `To: <profile url>`). Check `Get-UnapprovedItems -LaneDir <lane> -Items <the item>` returns nothing, else ask once as there.
 2. `Invoke-Send -LaneDir <lane> -Channel linkedin -Key <key> -Folder <folder> -Recipient <profile url> -File <full path of the item file> -Sender { <the sales-navigator send of that item> }`. The sender returns `credits-left: <n>`; it is logged.
 3. A refusal from `Test-Sendable` means hold the item and report its reason; never change its type or wording.
-4. Between sends wait a random gap inside `linkedin_gap_minutes`.
+4. Send at most one item a run, at random. Once a day draw a whole number from 1 to the day's figure (`linkedin_ramp` by week since the first LinkedIn attempt, else the day limit for the item's kind) into `<WORKSPACE_DIR>/linkedin-day-YYYY-MM-DD.txt`; with that many sent today send nothing, else send one with probability 1/2 after a random 0-20 minute pause, choosing the item and prospect at random and never the company of the last send. InMail items go only as the owner named them, up to `linkedin_inmail_day`.
 5. On a `stop-signal` from the sales-navigator skill, `Complete-Send -Result unknown`: LinkedIn stops in every lane until the operator resolves it. WhatsApp the operator by the existing notice path.
 
 **Chain run: build review batch.** For each prospect named at `pack-ready`, nothing is sent or queued:

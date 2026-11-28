@@ -117,7 +117,7 @@ function Test-StatusMove {
     if ($To -eq 'not-qualified') { return $From -in @('found', 'qualified', 'selected') }
     if ($From -eq 'not-qualified') { return $To -eq 'qualified' }
     # Two returns the plan allows: a skipped pick, and a rejected pack.
-    if ($From -in @('selected', 'contacts-found') -and $To -eq 'qualified') { return $true }
+    if ($From -in @('selected', 'contacts-found', 'pack-ready') -and $To -eq 'qualified') { return $true }
     if ($From -eq 'approved' -and $To -eq 'pack-ready') { return $true }
     if ($To -eq 'contacts-found') { return $From -eq 'selected' }
     $script:MainPath.IndexOf($To) -gt $script:MainPath.IndexOf($From)
@@ -250,7 +250,7 @@ function Set-ProspectStatus {
         }
         $row.status = $To
         if ($To -eq 'not-qualified') { $row.reasons = $Reason } elseif ($To -eq 'qualified') { $row.reasons = '' }
-        if ($from -in @('selected', 'contacts-found') -and $To -eq 'qualified') { $row.skipped = 'yes' }
+        if ($from -in @('selected', 'contacts-found', 'pack-ready') -and $To -eq 'qualified') { $row.skipped = 'yes' }
         $script:Batch.Dirty = $true
         Add-Row $log ([pscustomobject]@{ time = $now; key = $Key; from = $from; to = $To; actor = $Actor; reason = $Reason; positive = $Positive })
     }

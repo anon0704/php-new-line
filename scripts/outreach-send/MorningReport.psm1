@@ -42,7 +42,7 @@ function Get-MorningReport {
     $lanes = @($allLanes | Where-Object { (Get-NotifyMode $_.FullName) -in 'daily', 'both' })
     if ($allLanes.Count -and -not $lanes.Count) { return }
 
-    $reached = @{}; $emails = 0; $whatsapps = 0; $going = 0; $repHuman = 0; $repAuto = 0
+    $reached = @{}; $emails = 0; $whatsapps = 0; $repHuman = 0; $repAuto = 0; $forecast = Get-SendForecast -WorkspaceDir $WorkspaceDir -Now $Now -Lane @($lanes.Name)
     $liRows = $false; $liSent = @{}; $credits = $null; $creditsAt = [datetime]::MinValue
     foreach ($lane in $lanes) {
         foreach ($r in Read-SendLog $lane.FullName 'linkedin') {
@@ -63,11 +63,10 @@ function Get-MorningReport {
                 switch ($ch) { 'email' { $emails++ } 'whatsapp' { $whatsapps++ } }
             }
         }
-        foreach ($q in Read-SendQueue $lane.FullName | Where-Object { $_.channel -in 'email', 'whatsapp' -and ($_.due -as [datetime]).Date -eq $Now.Date }) { $going += Get-RowWeight $lane.FullName $q }
     }
 
     @(
-        "*Scheduled today, $(Get-DayLabel $Now.Date): $going of $(Get-DailyCap $Now $WorkspaceDir)*"
+        "*Scheduled today, $(Get-DayLabel $Now.Date): $($forecast.Projected) of $($forecast.Cap)*"
         ''
         $heading
         "Companies reached: $($reached.Count)"

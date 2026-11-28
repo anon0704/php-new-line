@@ -11,6 +11,8 @@ $script:FollowUpCap = 7   # of the daily cap, at most this many are follow-ups (
 $script:HeldLocks = @{}
 $script:StartHour = 8
 $script:EndHour = 20
+$script:RunMinutes = 10   # the scheduled task's interval
+$script:MaxPerRun = 3     # per channel, when catching up
 $script:FollowUp = @{ 'email-\d+\.txt$' = 'email.txt'; 'whatsapp2\.txt$' = 'whatsapp.txt' }   # Email 2 / WhatsApp 2: due follow_up_days after the first's logged send
 
 function Get-QueuePath([string]$LaneDir) { Join-Path $LaneDir 'send-queue.csv' }
@@ -72,6 +74,18 @@ function Get-FirstFile([string]$File) {
 
 function Get-RowFile([string]$LaneDir, $Row) { Join-Path $LaneDir "prospects/$($Row.folder)/$($Row.file)" }
 
+function Get-RowFiles([string]$LaneDir, $Row) {
+    # The row's outbox file; for a WhatsApp, every one of its messages.
+    if ($Row.channel -eq 'whatsapp') { Get-WhatsAppMessages (Get-RowFile $LaneDir $Row) } else { @(Get-RowFile $LaneDir $Row) }
+}
+
+function Get-RowPackFault([string]$LaneDir, $Row) {
+    # '' or the first pack fault in the row's outbox file(s). Such a row waits like a no-arm row until the file is fixed.
+    if ($Row.channel -notin 'email', 'whatsapp') { return '' }
+    foreach ($f in Get-RowFiles $LaneDir $Row) { $fault = Get-PackFault $f; if ($fault) { return $fault } }
+    ''
+}
+
 function Get-RowWeight([string]$LaneDir, $Row) {
     # Places in the daily cap the row will use: 1, or a WhatsApp's unsent messages not yet attempted today (a retry uses none).
     if ($Row.channel -eq 'portal') { return 0 }   # portal items are not capped
@@ -83,8 +97,7 @@ function Get-RowWeight([string]$LaneDir, $Row) {
 
 function Test-InLog([string]$LaneDir, $Row) {
     # Already went: a log row that did not fail, for every one of a WhatsApp's messages.
-    $files = if ($Row.channel -eq 'whatsapp') { Get-WhatsAppMessages (Get-RowFile $LaneDir $Row) } else { @(Get-RowFile $LaneDir $Row) }
-    foreach ($f in $files) {
+    foreach ($f in Get-RowFiles $LaneDir $Row) {
         $last = Get-LastSend $LaneDir $Row.channel $Row.key $f
         if (-not $last -or $last.result -eq 'failed') { return $false }
     }
@@ -100,8 +113,7 @@ function Get-LatestApprovals([string]$LaneDir) {
 
 function Test-Approved([string]$LaneDir, $Row, [hashtable]$Latest) {
     # Approved to send: for the row's file (every message of a WhatsApp), the latest approvals.csv row is 'approved' at the file's current version.
-    $files = if ($Row.channel -eq 'whatsapp') { Get-WhatsAppMessages (Get-RowFile $LaneDir $Row) } else { @(Get-RowFile $LaneDir $Row) }
-    foreach ($f in $files) {
+    foreach ($f in Get-RowFiles $LaneDir $Row) {
         if (-not (Test-Path -LiteralPath $f)) { return $false }
         $ref = try { Get-ApprovalRef $LaneDir $f } catch { return $false }
         $last = $Latest[$ref.item]
@@ -119,9 +131,28 @@ function Get-HookPause([string]$LaneDir) {
     [pscustomobject]@{ Count = $n; Limit = $script:HookPauseAt; Paused = $n -ge $script:HookPauseAt }
 }
 
-function Test-HookPaused([string]$LaneDir, $Row) {
+function Test-HookPaused([string]$LaneDir, $Row, [hashtable]$ArmOf) {
     # A B- WhatsApp row waits while Get-HookPause says paused.
-    $Row.channel -eq 'whatsapp' -and (Get-HookArms $LaneDir)[$Row.key] -ceq 'B-' -and (Get-HookPause $LaneDir).Paused
+    $Row.channel -eq 'whatsapp' -and $ArmOf[$Row.key] -ceq 'B-' -and (Get-HookPause $LaneDir).Paused
+}
+
+function Get-StoppedChannels([string]$LaneDir) { @(Get-OpenSends $LaneDir email, whatsapp | ForEach-Object Channel) }   # an unknown send stops its lane's channel
+
+function Get-RowHold([string]$LaneDir, $Row, [hashtable]$ArmOf, [string[]]$Stopped) {
+    # '' or why the row cannot be counted on to go. A held row waits in the queue: no room in the plan, no place in an estimate.
+    if (Test-HookPaused $LaneDir $Row $ArmOf) { return 'hook paused' }
+    if ($Row.channel -ne 'portal' -and -not (Test-HookArm $ArmOf[$Row.key])) { return 'no hook arm' }
+    if ($Row.channel -in $Stopped) { return 'unresolved send' }
+    $fault = Get-RowPackFault $LaneDir $Row
+    if ($fault) { return "pack fault: $fault" }
+    if ($Row.channel -ne 'portal' -and $Row.note -and $Row.note -ne 'pinned') { return "refused: $($Row.note)" }
+    ''
+}
+
+function Test-AwaitingFirst([string]$LaneDir, $Row) {
+    # An Email 2 or WhatsApp 2 whose first has not gone: not due yet.
+    $first = Get-FirstFile $Row.file
+    $first -and (Get-LastSend $LaneDir $Row.channel $Row.key $first).result -ne 'sent'
 }
 
 function Get-ArmOrder($Items) {
@@ -207,6 +238,48 @@ function Get-DayLoad {
     }
     if ($Day -eq $today) { $w += Get-SentToday $WorkspaceDir; $fu += Get-SentFollowUpsToday $WorkspaceDir }
     @{ W = $w; Fu = $fu }
+}
+
+function Get-SendForecast {
+    # The one estimate: capped sends logged today, the cap places of rows that can go today (due today or earlier, not held, not
+    # awaiting a first send), those due later, those awaiting a first send, and the held rows. Projected is what today will reach, within what the runs left can send. -Lane limits the queues read.
+    param([Parameter(Mandatory)][string]$WorkspaceDir, [datetime]$Now = (Get-SgNow), [string[]]$Lane)
+    $ready = 0; $later = 0; $waiting = 0; $held = [Collections.Generic.List[object]]::new(); $rows = @{}; $tomorrow = $Now.Date.AddDays(1)
+    foreach ($dir in Get-ChildItem -LiteralPath (Join-Path $WorkspaceDir 'lanes') -Directory -ErrorAction SilentlyContinue | Where-Object { $null -eq $Lane -or $_.Name -in $Lane }) {
+        $armOf = Get-HookArms $dir.FullName; $stopped = Get-StoppedChannels $dir.FullName
+        foreach ($r in @(Read-SendQueue $dir.FullName)) {
+            if ($r.channel -notin 'email', 'whatsapp' -or (Test-InLog $dir.FullName $r)) { continue }
+            $why = Get-RowHold $dir.FullName $r $armOf $stopped
+            if ($why) { $held.Add([pscustomobject]@{ Lane = $dir.Name; Key = $r.key; Channel = $r.channel; Why = $why }); continue }
+            $w = Get-RowWeight $dir.FullName $r
+            if (Test-AwaitingFirst $dir.FullName $r) { $waiting += $w }
+            elseif ($r.due -and [datetime]$r.due -ge $tomorrow) { $later += $w }
+            else { $ready += $w; $rows[$r.channel]++ }
+        }
+    }
+    $sent = Get-SentToday $WorkspaceDir; $cap = Get-DailyCap $Now $WorkspaceDir
+    $room = if (Test-SendWindowOpen $Now) { (Get-RunsLeft $Now) * $script:MaxPerRun * 2 } else { 0 }   # email and WhatsApp
+    [pscustomobject]@{ Cap = $cap; Sent = $sent; Ready = $ready; Later = $later; Waiting = $waiting; Queued = $ready + $later + $waiting; Projected = [Math]::Max($sent, [Math]::Min([Math]::Min($cap, $sent + [Math]::Min($ready, $room)), $sent + (Get-Rolling30Left $WorkspaceDir))); ReadyRows = $rows; Held = $held.ToArray() }
+}
+
+function Get-DayTotal {
+    # Sent today plus the rows that can go today. -Depth: the rows queued for any day that are not held, and no sends: the queue the
+    # loop's -QueueTarget is measured against.
+    param([Parameter(Mandatory)][string]$WorkspaceDir, [datetime]$Now = (Get-SgNow), [switch]$Depth)
+    $f = Get-SendForecast -WorkspaceDir $WorkspaceDir -Now $Now
+    if ($Depth) { $f.Queued } else { $f.Sent + $f.Ready }
+}
+function Test-SendWindowOpen([datetime]$Now = (Get-SgNow)) { $Now.Hour -lt $script:EndHour }   # today's end hour is still ahead
+
+function Get-RefusedItems {
+    # Queued email and WhatsApp rows held for a pack fault, for the owner's ping: company, channel and the reason without the file path.
+    param([Parameter(Mandatory)][string]$WorkspaceDir)
+    foreach ($lane in Get-ChildItem -LiteralPath (Join-Path $WorkspaceDir 'lanes') -Directory -ErrorAction SilentlyContinue) {
+        foreach ($r in @(Read-SendQueue $lane.FullName)) {
+            $fault = Get-RowPackFault $lane.FullName $r
+            if ($fault) { [pscustomobject]@{ Lane = $lane.Name; Key = $r.key; Company = (Get-Company $lane.FullName $r.key).name; Channel = $r.channel; Reason = $fault } }
+        }
+    }
 }
 
 function Assert-DayHasRoom([string]$WorkspaceDir, [datetime]$Day, [datetime]$Now, [string[]]$Exclude, [int]$AddW, [int]$AddFu) {
@@ -309,7 +382,7 @@ function Update-SendPlan {
     # went today; follow-ups first (earliest due first, at most FollowUpCap); then first contacts, equal shares between the lanes
     # with items left (a lane's unused share goes to the others), each lane in the engine's order (pick batch, then rank; no rank
     # row last, then key) taken in turn by hook arm (Get-ArmOrder), as are each day's random times. A row with note 'pinned' keeps
-    # its due and counts toward its day. What does not fit goes to later days.
+    # its due and counts toward its day. What does not fit goes to later days. A row planned earlier keeps its time while it still falls on its day.
     param([Parameter(Mandatory)][string]$WorkspaceDir, [datetime]$Now = (Get-SgNow))
     Invoke-WithQueueLock $WorkspaceDir {
         $laneRows = [ordered]@{}; $plan = [Collections.Generic.List[object]]::new(); $pinW = @{}; $pinFu = @{}
@@ -321,12 +394,12 @@ function Update-SendPlan {
             $pick = Get-PickOrder $lane.FullName
             $days = Get-FollowUpDays $lane.FullName
             $atOnce = (Get-SendSchedule $lane.FullName) -eq 'now'
-            $armOf = Get-HookArms $lane.FullName
+            $armOf = Get-HookArms $lane.FullName; $stopped = Get-StoppedChannels $lane.FullName
             $idx = 0
             foreach ($r in $rows) {
                 $idx++
                 if (Test-InLog $lane.FullName $r) { continue }
-                if ((Test-HookPaused $lane.FullName $r) -or ($r.channel -ne 'portal' -and -not (Test-HookArm $armOf[$r.key]))) { continue }   # waits in the queue, takes no day's room
+                if ((Get-RowHold $lane.FullName $r $armOf $stopped) -or (Test-AwaitingFirst $lane.FullName $r)) { continue }   # waits in the queue, takes no day's room
                 if ($r.channel -eq 'portal' -and -not (Test-PortalOnly $lane.FullName $r.key $rows)) { continue }   # follows its company's first send; no day of its own
                 $w = Get-RowWeight $lane.FullName $r
                 $fu = Get-FirstFile $r.file
@@ -381,13 +454,23 @@ function Update-SendPlan {
                 foreach ($n in $drop) { $active.Remove($n) | Out-Null }
                 $turn = 0
             }
-            # Times: a logged follow-up already due keeps now, or its own time on its day; a now lane sends today at once; the rest are random, in priority order.
+            # A place too small for the next in line (a two-message WhatsApp) goes to the first later item that fits.
+            foreach ($n in @($perLane.Keys)) {
+                while ($free -gt 0 -and ($x = $perLane[$n] | Where-Object { $_.W -le $free } | Select-Object -First 1)) {
+                    $placed.Add($x); $free -= $x.W
+                    $perLane[$n] = [Collections.Generic.Queue[object]]::new([object[]]@($perLane[$n] | Where-Object { -not [object]::ReferenceEquals($_, $x) }))
+                }
+            }
+            # Times: a logged follow-up already due keeps now, or its own time on its day; a now lane sends today at once; a row planned
+            # before (its due is not the provisional start-of-day) keeps its due while that still falls on its day; the rest are random, in priority order.
             $random = [Collections.Generic.List[object]]::new()
             foreach ($x in $placed) {
+                $was = [datetime]::MinValue
+                $planned = [datetime]::TryParse("$($x.Row.due)", [ref]$was) -and $was -ne $day.AddHours($script:StartHour) -and $was.Date -eq $day -and $was -lt $win[1] -and ($i -eq 0 -or $was -ge $win[0])
                 if ($x.Logged -and $i -eq 0 -and $x.Natural -le $win[0]) { $x.Row.due = $win[0].ToString('s') }
                 elseif ($x.Logged -and $x.Natural.Date -eq $day -and $x.Natural -ge $win[0] -and $x.Natural -lt $win[1]) { $x.Row.due = $x.Natural.ToString('s') }
                 elseif ($x.AtOnce -and $i -eq 0) { $x.Row.due = $win[0].ToString('s') }
-                else { $random.Add($x) }
+                elseif (-not $planned) { $random.Add($x) }
             }
             $random = @(Get-ArmOrder $random)
             $times = @(Get-RandomTimes $random.Count $win[0] $win[1])
@@ -402,63 +485,127 @@ function Invoke-DueSends {
     # scheduled task. A send-stop file in the workspace sends nothing (R4). Returns one line per item handled.
     param(
         [Parameter(Mandatory)][string]$WorkspaceDir, [datetime]$Now = (Get-SgNow),
-        [scriptblock]$EmailCaller, [scriptblock]$WhatsAppCaller
+        [scriptblock]$EmailCaller, [scriptblock]$WhatsAppCaller, [scriptblock]$VerifyCaller
     )
+    if (-not $VerifyCaller -and -not $WhatsAppCaller -and -not $EmailCaller) { $VerifyCaller = { param($path, $query) Invoke-WahaGet $path $query } }
     Import-Module (Join-Path $PSScriptRoot 'MorningReport.psm1')   # here, not at load: it imports this module
     if (Test-Path -LiteralPath (Join-Path $WorkspaceDir 'send-stop')) { return 'stopped: send-stop file is present' }
     Set-LastRun -WorkspaceDir $WorkspaceDir -Now $Now
-    # Re-plan once a day, before the first send of the day.
+    if ($VerifyCaller) { Resolve-SentUnknowns $WorkspaceDir $VerifyCaller }
+    # Re-plan before the day's first send, and whenever today has fewer rows that can go than the cap allows while later days hold some.
     $marker = Join-Path $WorkspaceDir 'send-plan.day'; $today = $Now.ToString('yyyy-MM-dd')
-    if (-not (Test-Path -LiteralPath $marker) -or (Get-Content -LiteralPath $marker -Raw).Trim() -ne $today) {
+    $new = -not (Test-Path -LiteralPath $marker) -or (Get-Content -LiteralPath $marker -Raw).Trim() -ne $today
+    $short = if (-not $new -and (Test-SendWindowOpen $Now)) { $f = Get-SendForecast -WorkspaceDir $WorkspaceDir -Now $Now; $f.Projected -lt $f.Cap -and $f.Later }
+    if ($new) { Clear-Refusals $WorkspaceDir }   # each refused row gets a fresh try a day
+    if ($new -or $short) {
         Update-SendPlan -WorkspaceDir $WorkspaceDir -Now $Now
         Set-Content -LiteralPath $marker -Value $today
     }
-    # At most one email and one WhatsApp per run (every 10 minutes), from any lane, so overdue items still go out spread apart; now lanes send all due.
+    # Per channel, from any lane: one send a run (every 10 minutes) so sends go out spread apart, more (up to MaxPerRun) when the runs
+    # left today are too few for the rows still to go; now lanes send all due.
     $script:SentThisRun = @{}
+    $toGo = (Get-SendForecast -WorkspaceDir $WorkspaceDir -Now $Now).ReadyRows
+    $script:Quota = @{}; foreach ($ch in 'email', 'whatsapp') { $script:Quota[$ch] = Get-RunQuota ([int]$toGo[$ch]) $Now }
     foreach ($lane in Get-ChildItem -LiteralPath (Join-Path $WorkspaceDir 'lanes') -Directory -ErrorAction SilentlyContinue) {
         Invoke-LaneDue $WorkspaceDir $lane $Now $EmailCaller $WhatsAppCaller
     }
 }
 
+function Resolve-SentUnknowns([string]$WorkspaceDir, [scriptblock]$Caller) {
+    # An unknown WhatsApp stops the channel, so the gateway's chat history settles it: listed is sent; not there 15 minutes on is
+    # failed, and retried as a timeout.
+    foreach ($lane in Get-ChildItem -LiteralPath (Join-Path $WorkspaceDir 'lanes') -Directory -ErrorAction SilentlyContinue) {
+        foreach ($o in @(Get-OpenSends $lane.FullName whatsapp)) {
+            $since = Get-AttemptStart $lane.FullName whatsapp $o.Key $o.File
+            if (-not $since) { continue }
+            $seen = Test-WahaSentMessage $o.File $since.AddSeconds(-60) $Caller -After (Get-AttemptStart $lane.FullName whatsapp $o.Key $o.File -Latest)
+            if (-not $seen -or ($seen -eq 'missing' -and ((Get-SgNow) - [datetime]$o.Time).TotalMinutes -lt 15)) { continue }
+            $result, $why = if ($seen -eq 'sent') { 'sent', 'found in the gateway chat history' } else { 'failed', 'timed out: not in the gateway chat history' }
+            Complete-Send -LaneDir $lane.FullName -Channel whatsapp -Key $o.Key -Result $result -File $o.File -Message $why
+            if ($result -eq 'failed') {
+                $at = Get-RetryAt $lane.FullName whatsapp $o.Key $o.File $why
+                if (-not $at) { $at = (Get-SgNow).Date.AddDays(1).AddHours($script:StartHour) }   # no retry left today: tomorrow, never lost
+                $part = Get-SendPart whatsapp $o.File; $done = @{}
+                Read-SendQueue $lane.FullName | Where-Object { $_.key -eq $o.Key -and $_.channel -eq 'whatsapp' -and $part -in @(Get-RowFiles $lane.FullName $_ | ForEach-Object { Get-SendPart whatsapp $_ }) } |
+                    ForEach-Object { $done[(Get-RowId $lane.FullName $_)] = $at }
+                Complete-QueueRows $WorkspaceDir $lane.FullName $done
+            }
+            "resolved as $result`: $($o.Key) whatsapp"
+        }
+    }
+}
+
+function Clear-Refusals([string]$WorkspaceDir) {
+    Invoke-WithQueueLock $WorkspaceDir {
+        foreach ($lane in Get-ChildItem -LiteralPath (Join-Path $WorkspaceDir 'lanes') -Directory -ErrorAction SilentlyContinue) {
+            $rows = @(Read-SendQueue $lane.FullName)
+            if (-not @($rows | Where-Object { $_.note -and $_.note -ne 'pinned' }).Count) { continue }
+            foreach ($r in $rows) { if ($r.note -ne 'pinned') { $r.note = '' } }
+            Write-SendQueue $lane.FullName $rows
+        }
+    }
+}
+
+function Get-RunsLeft([datetime]$Now) { [int][Math]::Max(1, [Math]::Ceiling(($Now.Date.AddHours($script:EndHour) - $Now).TotalMinutes / $script:RunMinutes)) }
+
+function Get-RunQuota([int]$ToGo, [datetime]$Now) {
+    [int][Math]::Min($script:MaxPerRun, [Math]::Max(1, [Math]::Ceiling($ToGo / (Get-RunsLeft $Now))))
+}
+
 function Invoke-LaneDue($WorkspaceDir, $lane, [datetime]$Now, $EmailCaller, $WhatsAppCaller) {
-    # One lane's due sends. The queue lock covers only deciding what is due and writing the queue back; the network sends run
+    # One lane's due sends. The queue lock covers only deciding what may go and writing the queue back; the network sends run
     # outside it (send.lock and the send log still stop a double send), so an owner move never waits on a send. Returns one line per item handled.
+    # Rows go by due time, a row refused before after the rest; a refusal sends nothing, so the next row takes its turn.
     $plan = Invoke-WithQueueLock $WorkspaceDir {
         $queue = @(Read-SendQueue $lane.FullName)
         if (-not $queue.Count) { return }
         $atOnce = (Get-SendSchedule $lane.FullName) -eq 'now'
-        $armOf = Get-HookArms $lane.FullName
-        $keep = @(); $lines = @(); $send = @(); $pending = 0
+        $armOf = Get-HookArms $lane.FullName; $stopped = Get-StoppedChannels $lane.FullName
+        $keep = @(); $lines = @(); $open = @(); $quota = @{}
         foreach ($q in $queue) {
-            if (Test-InLog $lane.FullName $q) { continue }   # already went: drop it from the queue
-            if ($q.channel -eq 'portal') { $keep += $q; continue }   # needs Chrome: the portal runner sends it (Get-DuePortalItems)
-            if (Test-HookPaused $lane.FullName $q) { $keep += $q; continue }
-            if (-not (Test-HookArm $armOf[$q.key])) { $keep += $q; $lines += "held: no hook arm: $($q.key) $($q.channel)"; continue }   # before the run's one send per channel
-            if ($q.channel -eq 'whatsapp' -and @(Get-OpenSends $lane.FullName whatsapp).Count) { $keep += $q; continue }   # stopped by an unknown send: it would be refused, so it must not take the run's one send
+            if (Test-InLog $lane.FullName $q) {
+                # Already went: drop it, but keep a WhatsApp still unknown or being sent, which may yet be failed.
+                if ($q.channel -eq 'whatsapp' -and @(Get-RowFiles $lane.FullName $q | Where-Object { (Get-LastSend $lane.FullName whatsapp $q.key $_).result -ne 'sent' }).Count) { $keep += $q }
+                continue
+            }
+            $keep += $q
+            if ($q.channel -eq 'portal') { continue }   # needs Chrome: the portal runner sends it (Get-DuePortalItems)
+            $why = Get-RowHold $lane.FullName $q $armOf $stopped
+            if ($why -and $why -notlike 'refused:*') { if ($why -notin 'hook paused', 'unresolved send') { $lines += "held: $($why -replace ':.*'): $($q.key) $($q.channel)" }; continue }
             $firstFile = Get-FirstFile $q.file
             if ($firstFile) {
-                # Email 2 (WhatsApp 2) is due follow_up_days after Email 1's (WhatsApp 1's) logged send; with no such row it is not due yet.
+                # Email 2 (WhatsApp 2) is due follow_up_days after Email 1's (WhatsApp 1's) send; until that has gone it is not due.
                 $first = Get-LastSend $lane.FullName $q.channel $q.key $firstFile; $days = Get-FollowUpDays $lane.FullName
-                if (-not $first -or $null -eq $days) { $keep += $q; continue }
+                if ($first.result -ne 'sent' -or $null -eq $days) { continue }
                 $at = ([datetime]$first.time).AddDays($days)
                 if ($at -gt [datetime]$q.due) { $q.due = $at.ToString('s') }
             }
-            if ([datetime]$q.due -gt $Now -or ($script:SentThisRun[$q.channel] -and -not $atOnce)) { $keep += $q; continue }
-            $weight = Get-RowWeight $lane.FullName $q
-            if ((Get-SentToday $WorkspaceDir) + $pending + $weight -gt (Get-DailyCap $Now $WorkspaceDir) -or $Now.Hour -ge $script:EndHour) {
+            if (([datetime]$q.due).Date -gt $Now.Date) { continue }
+            $open += $q
+        }
+        $ready = @($open | Sort-Object { [bool]($_.note -and $_.note -ne 'pinned') }, { [datetime]$_.due })
+        foreach ($ch in 'email', 'whatsapp') { $quota[$ch] = if ($atOnce) { [int]::MaxValue } else { $script:Quota[$ch] } }
+        $send = @()
+        foreach ($q in $ready) {
+            $future = [datetime]$q.due -gt $Now
+            # Early only to catch up, and never a retry or moved item (pinned), a follow-up, a now lane or before the window.
+            if ($future -and ($atOnce -or $quota[$q.channel] -le 1 -or $q.note -eq 'pinned' -or (Get-FirstFile $q.file) -or $Now.Hour -lt $script:StartHour -or $Now.Hour -ge $script:EndHour)) { continue }
+            if (-not $future -and ($Now.Hour -ge $script:EndHour -or (Get-SentToday $WorkspaceDir) + (Get-RowWeight $lane.FullName $q) -gt (Get-DailyCap $Now $WorkspaceDir))) {
                 $w = Get-Window $Now.Date.AddDays(1) $Now
-                $q.due = (Get-RandomTimes 1 $w[0] $w[1])[0].ToString('s'); $keep += $q; $lines += "moved to tomorrow: $($q.key) $($q.channel)"; continue
+                $q.due = (Get-RandomTimes 1 $w[0] $w[1])[0].ToString('s'); $lines += "moved to tomorrow: $($q.key) $($q.channel)"; continue
             }
-            $keep += $q; $send += $q; $pending += $weight
-            if (-not $atOnce) { $script:SentThisRun[$q.channel] = $true }
+            $send += $q
         }
         Write-SendQueue $lane.FullName $keep
-        @{ Lines = $lines; Send = $send }
+        @{ Lines = $lines; Send = $send; Quota = $quota; AtOnce = $atOnce }
     }
     if (-not $plan) { return }
     $plan.Lines
-    $done = @{}
+    $done = @{}; $halted = @{}
     foreach ($q in $plan.Send) {
+        if ($halted[$q.channel]) { continue }
+        if (-not $plan.AtOnce -and [int]$script:SentThisRun[$q.channel] -ge $plan.Quota[$q.channel]) { continue }
+        if ((Get-SentToday $WorkspaceDir) + (Get-RowWeight $lane.FullName $q) -gt (Get-DailyCap $Now $WorkspaceDir)) { continue }
         $file = Join-Path $lane.FullName "prospects/$($q.folder)/$($q.file)"
         try {
             if (-not (Test-Approved $lane.FullName $q (Get-LatestApprovals $lane.FullName))) { throw "Not approved in approvals.csv as it now stands: $($q.folder)/$($q.file)" }
@@ -468,7 +615,9 @@ function Invoke-LaneDue($WorkspaceDir, $lane, [datetime]$Now, $EmailCaller, $Wha
             } else {
                 if ($WhatsAppCaller) { $p.Caller = $WhatsAppCaller }; Send-OutreachWhatsApp @p
             }
-            $done[(Get-RowId $lane.FullName $q)] = $null
+            if (-not $plan.AtOnce) { $script:SentThisRun[$q.channel]++ }
+            # An unknown WhatsApp stays queued until it is resolved.
+            if (-not ($r -eq 'unknown' -and $q.channel -eq 'whatsapp')) { $done[(Get-RowId $lane.FullName $q)] = $null }
             if ($r -eq 'failed' -and $q.channel -eq 'whatsapp') {
                 $l = Read-SendLog $lane.FullName whatsapp | Where-Object key -EQ $q.key | Select-Object -Last 1
                 $at = Get-RetryAt $lane.FullName whatsapp $q.key $l.file $l.error -Now ([datetime]$l.time)   # both deciders use the failure's own time
@@ -476,21 +625,28 @@ function Invoke-LaneDue($WorkspaceDir, $lane, [datetime]$Now, $EmailCaller, $Wha
             }
             "$r`: $($q.key) $($q.channel)"
         } catch {
-            $done[(Get-RowId $lane.FullName $q)] = $_.Exception.Message
+            # A refusal of the whole channel (a limit, a stop, a held lock) is not this row's fault: no note, no more tries this run.
+            if ($_.Exception.Message -match 'cap of|30-day limit|sending is stopped|stopped until|reply_owner|send\.lock') { $halted[$q.channel] = $true }
+            else { $done[(Get-RowId $lane.FullName $q)] = $_.Exception.Message }
             "not sent: $($q.key) $($q.channel): $($_.Exception.Message)"
         }
     }
-    if (-not $done.Count) { return }
-    # Write back under the lock from a fresh read, so a row added or moved meanwhile survives: drop the sent rows, note the failed ones.
+    Complete-QueueRows $WorkspaceDir $lane.FullName $done
+}
+
+function Complete-QueueRows([string]$WorkspaceDir, [string]$LaneDir, [hashtable]$Done) {
+    # Write back under the lock from a fresh read, so a row added or moved meanwhile survives. By row id: $null drops it, a time
+    # moves and pins it, a text notes it.
+    if (-not $Done.Count) { return }
     Invoke-WithQueueLock $WorkspaceDir {
-        $rows = foreach ($row in @(Read-SendQueue $lane.FullName)) {
-            $id = Get-RowId $lane.FullName $row
-            if (-not $done.ContainsKey($id)) { $row; continue }
-            if ($done[$id] -is [datetime]) { $row.due = $done[$id].ToString('s'); $row.note = 'pinned'; $row }
-            elseif ($null -ne $done[$id]) { $row.note = $done[$id]; $row }
+        $rows = foreach ($row in @(Read-SendQueue $LaneDir)) {
+            $id = Get-RowId $LaneDir $row
+            if (-not $Done.ContainsKey($id)) { $row; continue }
+            if ($Done[$id] -is [datetime]) { $row.due = $Done[$id].ToString('s'); $row.note = 'pinned'; $row }
+            elseif ($null -ne $Done[$id]) { $row.note = $Done[$id]; $row }
         }
-        Write-SendQueue $lane.FullName @($rows)
+        Write-SendQueue $LaneDir @($rows)
     }
 }
 
-Export-ModuleMember -Function Get-HookPause, Get-LatestApprovals, Get-UnapprovedItems, Read-SendQueue, Add-ToSendQueue, Invoke-DueSends, Update-SendPlan, Move-SendItem, Switch-SendItems, Get-DuePortalItems, Get-RowWeight
+Export-ModuleMember -Function Get-HookPause, Get-LatestApprovals, Get-UnapprovedItems, Test-InLog, Read-SendQueue, Add-ToSendQueue, Invoke-DueSends, Update-SendPlan, Move-SendItem, Switch-SendItems, Get-DuePortalItems, Get-RowWeight, Get-SendForecast, Get-DayTotal, Test-SendWindowOpen, Get-RefusedItems
