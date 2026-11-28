@@ -4,7 +4,7 @@
 
 $script:MainPath = @('found', 'qualified', 'selected', 'contacts-found', 'pack-ready', 'approved', 'sent', 'replied', 'meeting-booked', 'meeting-held')
 $script:OffPath = @('not-qualified', 'closed')
-$script:RegisterColumns = @('key', 'uen', 'name', 'status', 'reasons', 'first_seen', 'last_seen', 'phone', 'website', 'grade', 'sources', 'other_lanes', 'rank_reason', 'skipped', 'digital', 'agency', 'staff')
+$script:RegisterColumns = @('key', 'uen', 'name', 'status', 'reasons', 'first_seen', 'last_seen', 'phone', 'website', 'grade', 'sources', 'other_lanes', 'rank_reason', 'skipped', 'digital', 'agency', 'staff', 'hook_arm')
 
 function Get-LaneFiles {
     param([Parameter(Mandatory)][string]$LaneDir)
@@ -14,6 +14,7 @@ function Get-LaneFiles {
         Evidence   = Join-Path $LaneDir 'evidence.csv'
         Matches    = Join-Path $LaneDir 'match-answers.csv'
         Unresolved = Join-Path $LaneDir 'unresolved-ads.csv'
+        Incidents  = Join-Path $LaneDir 'hook-incidents.csv'
     }
 }
 
@@ -116,7 +117,7 @@ function Test-StatusMove {
     if ($To -eq 'not-qualified') { return $From -in @('found', 'qualified', 'selected') }
     if ($From -eq 'not-qualified') { return $To -eq 'qualified' }
     # Two returns the plan allows: a skipped pick, and a rejected pack.
-    if ($From -in @('selected', 'contacts-found') -and $To -eq 'qualified') { return $true }
+    if ($From -in @('selected', 'contacts-found', 'pack-ready') -and $To -eq 'qualified') { return $true }
     if ($From -eq 'approved' -and $To -eq 'pack-ready') { return $true }
     if ($To -eq 'contacts-found') { return $From -eq 'selected' }
     $script:MainPath.IndexOf($To) -gt $script:MainPath.IndexOf($From)
@@ -127,6 +128,102 @@ function Get-ProspectSlug($Row) {
     $namePart = ("$($Row.name)".ToLowerInvariant() -replace '\b(pte|ltd|private|limited)\b', '' -replace '[^a-z0-9]+', '-').Trim('-')
     $keyPart = ($Row.key.Substring($Row.key.IndexOf(':') + 1).ToLowerInvariant() -replace '[^a-z0-9]+', '-').Trim('-')
     if ($Row.uen) { "$namePart-$keyPart".Trim('-') } elseif ($namePart) { $namePart } else { $keyPart }
+}
+
+$script:HookArmWeights = [ordered]@{ 'A' = 1; 'B+' = 1; 'B-' = 1 }   # A ordinary (control), B+ positive fact, B- negative public pattern; the value is the arm's places per turn. A new arm is one more entry; sends take turns in this order.
+$script:HookArms = @($script:HookArmWeights.Keys)
+$script:SourceArm = 'B-'                 # given only when a negative public source was found; the others take turns
+
+function Get-HookArmList { $script:HookArms }
+
+function Get-HookArmWeight([string]$Arm) { [Math]::Max(1, [int]$script:HookArmWeights[$Arm]) }   # at least 1, so an arm can never stall the rotation
+
+function Test-HookArm([string]$Arm) { $Arm -cin $script:HookArms }
+
+function Assert-HookArmField([hashtable]$Fields) {
+    if ($Fields.ContainsKey('hook_arm')) { throw 'hook_arm is written only by scripts/prospect-engine/Set-HookArm.ps1.' }
+}
+
+function Write-HookArm($Row, [string]$Arm) {
+    if ($Row.PSObject.Properties.Name -notcontains 'hook_arm') { $Row | Add-Member -NotePropertyName hook_arm -NotePropertyValue '' }
+    $Row.hook_arm = $Arm; $script:Batch.Dirty = $true
+}
+
+function Test-ApprovedCompany([string]$LaneDir, $Row) {
+    # Past pack-ready, or any approved approvals.csv row for its folder: an old approval must never cover a B- send.
+    if ($script:MainPath.IndexOf($Row.status) -gt $script:MainPath.IndexOf('pack-ready') -or $Row.status -eq 'closed') { return $true }
+    $slug = Get-ProspectSlug $Row
+    [bool]@(Read-Rows (Join-Path $LaneDir 'approvals.csv') | Where-Object { $_.decision -eq 'approved' -and ($_.item -split '/')[1] -eq $slug }).Count
+}
+
+function Set-HookArm {
+    # A company keeps a valid arm. Otherwise B- when a negative public source was found (refused once the company has an approval
+    # or is past pack-ready), else, with a positive fact found, the turn-taking arm of A and B+ with fewest companies in the register (ties go
+    # to A), else A. Returns the arm.
+    param([Parameter(Mandatory)][string]$LaneDir, [Parameter(Mandatory)][string]$Key, [switch]$NegativeSourceFound, [switch]$PositiveFactFound)
+    $own = -not (Test-InBatch $LaneDir)
+    for ($try = 1; $own; $try++) {   # parallel collateral-prep runs: wait up to ~5 s for the lane lock
+        try { Start-RegisterBatch $LaneDir; break } catch { if ($try -ge 50 -or $_.Exception.Message -notmatch 'is in use') { throw }; Start-Sleep -Milliseconds 100 }
+    }
+    try { $arm = Set-HookArmInBatch $LaneDir $Key $NegativeSourceFound $PositiveFactFound } catch { if ($own) { Stop-RegisterBatch }; throw }
+    if ($own) { Complete-RegisterBatch }
+    $arm
+}
+
+function Set-HookArmInBatch([string]$LaneDir, [string]$Key, [bool]$NegativeSourceFound, [bool]$PositiveFactFound) {
+    & {
+        $row = Get-Company $LaneDir $Key
+        if (-not $row) { throw "No company with key '$Key'." }
+        if (Test-HookArm $row.hook_arm) { return $row.hook_arm }
+        $arm = if ($NegativeSourceFound) {
+            if (Test-ApprovedCompany $LaneDir $row) { throw "Refused: $Key already has an approval or is past pack-ready, so it cannot take $($script:SourceArm)." }
+            $script:SourceArm
+        } elseif (-not $PositiveFactFound) { 'A' } else {
+            $rows = @(Read-Register $LaneDir)
+            $script:HookArms | Where-Object { $_ -ne $script:SourceArm } | Sort-Object -Stable { $a = $_; @($rows | Where-Object { $_.hook_arm -ceq $a }).Count } | Select-Object -First 1
+        }
+        Write-HookArm $row $arm
+        $arm
+    }
+}
+
+function Update-LegacyHookArms {
+    # One-off migration: a legacy 'B' becomes 'B+'; a company with no valid arm that is pack-ready or further, or has a send-queue or
+    # send-log row, gets 'A' (never B-). Everything else stays blank. Returns the counts.
+    param([Parameter(Mandatory)][string]$LaneDir)
+    $touched = @{}
+    foreach ($f in @('send-queue.csv') + @(Get-ChildItem -LiteralPath $LaneDir -Filter 'sends-*.csv' -Name -ErrorAction SilentlyContinue)) {
+        foreach ($r in Read-Rows (Join-Path $LaneDir $f)) { $touched[$r.key] = $true }
+    }
+    Invoke-InBatch $LaneDir {
+        $n = [ordered]@{ BToBPlus = 0; BlankToA = 0; LeftBlank = 0 }
+        foreach ($row in @(Read-Register $LaneDir)) {
+            if ($row.hook_arm -ceq 'B') { Write-HookArm $row 'B+'; $n.BToBPlus++ }
+            elseif (Test-HookArm $row.hook_arm) { continue }
+            elseif ($script:MainPath.IndexOf($row.status) -ge $script:MainPath.IndexOf('pack-ready') -or $touched[$row.key]) { Write-HookArm $row 'A'; $n.BlankToA++ }
+            else { $n.LeftBlank++ }
+        }
+        [pscustomobject]$n
+    }
+}
+
+function Get-HookArms {
+    # Company key -> arm, for the companies that have a valid one.
+    param([Parameter(Mandatory)][string]$LaneDir)
+    $m = @{}
+    foreach ($r in Read-Register $LaneDir) { if (Test-HookArm $r.hook_arm) { $m[$r.key] = $r.hook_arm } }
+    $m
+}
+
+function Add-HookIncident {
+    # A reported block or report of a sent message, on the owner's word. Kept apart from the status log, which cannot hold it.
+    param([Parameter(Mandatory)][string]$LaneDir, [Parameter(Mandatory)][string]$Key, [Parameter(Mandatory)][ValidateSet('whatsapp', 'email')][string]$Channel, [Parameter(Mandatory)][ValidateSet('blocked', 'reported')][string]$Kind)
+    Add-Row (Get-LaneFiles $LaneDir).Incidents ([pscustomobject]@{ time = (Get-Date).ToString('s'); key = $Key; channel = $Channel; kind = $Kind })
+}
+
+function Get-HookIncident {
+    param([Parameter(Mandatory)][string]$LaneDir)
+    Read-Rows (Get-LaneFiles $LaneDir).Incidents
 }
 
 function Get-MainPath { $script:MainPath }
@@ -153,7 +250,7 @@ function Set-ProspectStatus {
         }
         $row.status = $To
         if ($To -eq 'not-qualified') { $row.reasons = $Reason } elseif ($To -eq 'qualified') { $row.reasons = '' }
-        if ($from -in @('selected', 'contacts-found') -and $To -eq 'qualified') { $row.skipped = 'yes' }
+        if ($from -in @('selected', 'contacts-found', 'pack-ready') -and $To -eq 'qualified') { $row.skipped = 'yes' }
         $script:Batch.Dirty = $true
         Add-Row $log ([pscustomobject]@{ time = $now; key = $Key; from = $from; to = $To; actor = $Actor; reason = $Reason; positive = $Positive })
     }
@@ -162,6 +259,7 @@ function Set-ProspectStatus {
 function Add-Company {
     # Adds a new company as found. Status moves after this go through Set-ProspectStatus.
     param([Parameter(Mandatory)][string]$LaneDir, [Parameter(Mandatory)][hashtable]$Company, [string]$Actor = 'engine')
+    Assert-HookArmField $Company
     Invoke-InBatch $LaneDir {
         if (Get-Company $LaneDir $Company.key) { throw "Company '$($Company.key)' already exists." }
         $today = (Get-Date).ToString('yyyy-MM-dd')
@@ -179,6 +277,7 @@ function Update-Company {
     # Changes non-status fields (last seen, phone, website, grade, sources, overlap, rank reason, reasons, digital presence).
     param([Parameter(Mandatory)][string]$LaneDir, [Parameter(Mandatory)][string]$Key, [Parameter(Mandatory)][hashtable]$Fields)
     if ($Fields.ContainsKey('status')) { throw 'Use Set-ProspectStatus to change status.' }
+    Assert-HookArmField $Fields
     Invoke-InBatch $LaneDir {
         $row = Get-Company $LaneDir $Key
         if (-not $row) { throw "No company with key '$Key'." }
@@ -198,12 +297,13 @@ function Merge-Company {
         $keep = Get-Company $LaneDir $KeepKey
         $drop = Get-Company $LaneDir $DropKey
         if (-not $keep -or -not $drop) { throw "Both '$KeepKey' and '$DropKey' must exist." }
+        $blockSource = (Test-ApprovedCompany $LaneDir $keep) -and -not (Test-ApprovedCompany $LaneDir $drop)   # before the status lift
         $rankOf = { param($s) if ($s -eq 'closed') { 100 } elseif ($s -eq 'not-qualified') { -1 } else { $script:MainPath.IndexOf($s) } }
         if ((& $rankOf $drop.status) -gt (& $rankOf $keep.status)) { $keep.status = $drop.status; $keep.reasons = $drop.reasons }
         $keep.sources = (@($keep.sources -split ';') + @($drop.sources -split ';') | Where-Object { $_ } | Select-Object -Unique) -join ';'
-        foreach ($f in 'uen', 'phone', 'website', 'grade', 'digital', 'agency', 'staff') {
+        foreach ($f in 'uen', 'phone', 'website', 'grade', 'digital', 'agency', 'staff', 'hook_arm') {
             if ($keep.PSObject.Properties.Name -notcontains $f) { $keep | Add-Member -NotePropertyName $f -NotePropertyValue '' }
-            if (-not $keep.$f) { $keep.$f = $drop.$f }
+            if (-not $keep.$f -and -not ($f -eq 'hook_arm' -and $drop.$f -ceq $script:SourceArm -and $blockSource)) { $keep.$f = $drop.$f }   # never B- onto an approved row from an unapproved one
         }
         [void]$script:Batch.Rows.Remove($drop); $script:Batch.Index.Remove($DropKey); $script:Batch.Dirty = $true
         # The dropped key now points at the kept one, so its evidence follows and a refresh never re-adds it.
@@ -273,4 +373,4 @@ function Resolve-UnresolvedAd {
     Add-Row (Get-LaneFiles $LaneDir).Unresolved $copy
 }
 
-Export-ModuleMember -Function Get-MergedInto, Get-LaneFiles, Start-RegisterBatch, Complete-RegisterBatch, Stop-RegisterBatch, Read-Register, Get-Company, Get-MainPath, Get-ProspectSlug, Test-StatusMove, Set-ProspectStatus, Add-Company, Update-Company, Merge-Company, Add-Evidence, Get-Evidence, Get-StatusLog, Add-MatchAnswer, Get-MatchAnswer, Add-UnresolvedAd, Get-UnresolvedAd, Resolve-UnresolvedAd
+Export-ModuleMember -Function Get-MergedInto, Get-LaneFiles, Start-RegisterBatch, Complete-RegisterBatch, Stop-RegisterBatch, Read-Register, Get-Company, Get-MainPath, Get-ProspectSlug, Get-HookArmList, Get-HookArmWeight, Test-HookArm, Set-HookArm, Update-LegacyHookArms, Get-HookArms, Add-HookIncident, Get-HookIncident, Test-StatusMove, Set-ProspectStatus, Add-Company, Update-Company, Merge-Company, Add-Evidence, Get-Evidence, Get-StatusLog, Add-MatchAnswer, Get-MatchAnswer, Add-UnresolvedAd, Get-UnresolvedAd, Resolve-UnresolvedAd

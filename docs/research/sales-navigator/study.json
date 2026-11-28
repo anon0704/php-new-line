@@ -1,0 +1,16 @@
+{
+  "study_id": "sales-navigator-2026-11",
+  "as_of": "2026-11-10",
+  "owner": "php-new-line",
+  "dispatch_context": "LinkedIn Sales Navigator Core (SGD 146.78/month + 9% GST, bought 2026-11-10 on the PHP Letitia LinkedIn account) for PHP, a Singapore accounting firm reaching local owner-led non-construction SMEs found via job-portal ads",
+  "decision_questions": [
+    "Q1 What does Core do (onboarding settings, search filters, Boolean, saved searches, alerts, lists, spotlights, signals, TeamLink) and what does it not do versus Advanced?",
+    "Q2 What are the hard limits (InMail credits, carry-over, refunds, Open Profile, connection requests and notes, exports/CRM) and the automation/ToS risks?",
+    "Q3 How should PHP use it: Singapore SME coverage, message practice and response evidence, cancellation?"
+  ],
+  "lanes": [
+    {"lane_id": "direct-a-mechanics", "provider": "claude-subagent", "mode": "web-direct", "prompt": "Q1 for: LinkedIn Sales Navigator Core (SGD 146.78/month + 9% GST, bought 2026-11-10 on the PHP Letitia LinkedIn account) for PHP, a Singapore accounting firm reaching local owner-led non-construction SMEs found via job-portal ads"},
+    {"lane_id": "direct-b-limits-risk", "provider": "claude-subagent", "mode": "web-direct", "prompt": "Q2+Q3 for: LinkedIn Sales Navigator Core (SGD 146.78/month + 9% GST, bought 2026-11-10 on the PHP Letitia LinkedIn account) for PHP, a Singapore accounting firm reaching local owner-led non-construction SMEs found via job-portal ads"}
+  ],
+  "deviations": ["research_assets.py and provider_runs.py not run: they import fcntl, unavailable on Windows; asset files kept by hand"]
+}

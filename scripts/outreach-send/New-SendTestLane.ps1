@@ -15,13 +15,14 @@ $lane = Join-Path $WorkspaceDir 'lanes/send-test'
 if (Test-Path -LiteralPath $lane) { throw "Lane already exists: $lane (not overwritten)." }
 $key = 'TEST:SEND-TEST-1'; $name = 'SEND TEST COMPANY (TEST ONLY)'
 $d = Join-Path $lane 'prospects/send-test-company'
-New-Item -ItemType Directory -Force $d, (Join-Path $lane 'reports') | Out-Null
+New-Item -ItemType Directory -Force $d, (Join-Path $d 'outbox'), (Join-Path $lane 'reports') | Out-Null
 
 Set-Content (Join-Path $lane 'lane.md') -Encoding utf8 -Value @(
     '# send-test (test lane: every channel goes to the owner''s own test routes)', '',
     'First-contact pack: email, WhatsApp, LinkedIn note, job-portal PDF and the image.', '',
     "reply_owner: $ReplyOwner")
 Add-Company $lane @{ key = $key; name = $name }
+Set-HookArm $lane $key | Out-Null   # the lane's only company: A
 foreach ($s in 'qualified', 'selected', 'pack-ready') { Set-ProspectStatus $lane $key $s -Actor engine }
 
 Set-Content (Join-Path $d 'contacts.md') -Encoding utf8 -Value @(
@@ -30,7 +31,7 @@ Set-Content (Join-Path $d 'email.md') -Encoding utf8 -Value @(
     '# First outreach email (TEST)', '', 'Subject: TEST ONLY - outreach send test', '',
     'This is a test of the outreach send. Please ignore.')
 Set-Content (Join-Path $d 'whatsapp.md') -Encoding utf8 -Value @('# First cold WhatsApp (TEST)', '', 'TEST ONLY: outreach send test. Please ignore.')
-Set-Content (Join-Path $d 'linkedin.md') -Encoding utf8 -Value @('# LinkedIn connection note (TEST)', '', 'TEST ONLY: outreach send test. Please ignore.')
+Set-Content (Join-Path $d 'outbox/linkedin-note-1.txt') -Encoding utf8 -Value @("To: $LinkedIn", '', 'TEST ONLY: outreach send test. Please ignore.')
 
 function Get-Crc32([byte[]]$Bytes) {
     [long]$c = 0xFFFFFFFFL

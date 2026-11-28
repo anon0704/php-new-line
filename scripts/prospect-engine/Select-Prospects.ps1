@@ -12,12 +12,12 @@
 param(
     [Parameter(Mandatory)][string]$LaneDir,
     [switch]$Confirm,
-    [string[]]$Skip = @(),
+    [int]$Count = 0, [string[]]$Keys = @(), [string[]]$Skip = @(), # Count overrides the daily target; Keys hand-picks qualified companies.
     [string[]]$NoWebsiteKeys = @()
 )
 $ErrorActionPreference = 'Stop'
 # pwsh -File passes a list as one comma-joined string.
-$Skip = @($Skip -split ',' | ForEach-Object Trim | Where-Object { $_ }); $NoWebsiteKeys = @($NoWebsiteKeys -split ',' | ForEach-Object Trim | Where-Object { $_ })
+$Skip = @($Skip -split ',' | ForEach-Object Trim | Where-Object { $_ }); $Keys = @($Keys -split ',' | ForEach-Object Trim | Where-Object { $_ }); $NoWebsiteKeys = @($NoWebsiteKeys -split ',' | ForEach-Object Trim | Where-Object { $_ })
 Import-Module (Join-Path $PSScriptRoot 'Register.psm1') -Force
 Import-Module (Join-Path $PSScriptRoot 'LaneSettings.psm1') -Force
 $settings = Read-LaneSettings (Join-Path $LaneDir 'lane.md')
@@ -82,9 +82,9 @@ $ranked = foreach ($r in Read-Register $LaneDir | Where-Object status -EQ 'quali
 }
 $ranked = @($ranked | Sort-Object @{ Expression = 'Skipped' }, @{ Expression = 'Sort'; Descending = $true })
 
-$needWebsite = 'website' -in $settings.require
+if ($Keys) { $ranked = @($ranked | Where-Object { $_.Row.key -in $Keys }) }; $needWebsite = 'website' -in $settings.require -and -not $Keys
 $waiting = @(Read-Register $LaneDir | Where-Object status -EQ 'selected' | ForEach-Object key)
-$open = $settings.daily_target
+$open = if ($Keys) { $Keys.Count } elseif ($Count) { $Count } else { $settings.daily_target }
 $picked = @(); $needsWebsite = @()
 foreach ($c in $ranked) {
     if ($picked.Count -ge $open) { break }

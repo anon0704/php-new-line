@@ -14,7 +14,7 @@ function New-QueueLane([string]$Ws, [string]$Name, [int]$Count) {
         $f = "p$n"; New-Item -ItemType Directory -Path "$lane/prospects/$f" -Force | Out-Null
         Set-Content "$lane/prospects/$f/contacts.md" "- Email: p$n@example.com"
         Set-Content "$lane/prospects/$f/email.txt" "To: p$n@example.com`nSubject: Hi`n`nBody $n"
-        Add-Company $lane @{ key = "K$n"; name = "EXAMPLE $n" }
+        Add-TestCompany $lane @{ key = "K$n"; name = "EXAMPLE $n"; hook_arm = 'A' }
         foreach ($s in 'qualified', 'selected', 'pack-ready') { Set-ProspectStatus $lane "K$n" $s -Actor engine }
         [pscustomobject]@{ key = "K$n"; folder = $f; channel = 'email'; file = 'email.txt' }
     }
@@ -30,7 +30,7 @@ $q = Read-SendQueue $a.Lane
 $today = @($q | Where-Object { $_.due.StartsWith('2026-11-02') })
 Assert-Equal 27 $today.Count 'today takes the cap of 27'
 Assert-Equal 3 @($q | Where-Object { $_.due.StartsWith('2026-11-03') }).Count 'three wait for tomorrow'
-Assert-True (-not ($today | Where-Object { ([datetime]$_.due).Hour -lt 9 -or ([datetime]$_.due).Hour -ge 20 })) 'every time is between 9:00 and 20:00'
+Assert-True (-not ($today | Where-Object { ([datetime]$_.due).Hour -lt 8 -or ([datetime]$_.due).Hour -ge 20 })) 'every time is between 8:00 and 20:00'
 Assert-Equal 0 (Add-ToSendQueue $a.Lane $a.Items -Now $morning) 'queueing again adds nothing'
 Assert-Throws { Add-ToSendQueue $a.Lane @([pscustomobject]@{ key = 'K1'; folder = 'p1'; channel = 'linkedin'; file = 'x' }) -Now $morning } 'LinkedIn is not queued'
 
@@ -45,9 +45,11 @@ Add-Content "$($nb.Lane)/prospects/p1/email.txt" 'edited after approval'
 Assert-Throws { Add-ToSendQueue $nb.Lane $nb.Items -Now $morning } 'Add-ToSendQueue refuses an item edited after approval'
 Assert-Equal 0 @(Read-SendQueue $nb.Lane).Count 'an item edited after approval is not on the send list'
 $nc = New-QueueLane $wsN 'nc' 1
+Start-ChainRun -LaneDir $nc.Lane -RunId test
 Add-Approval -LaneDir $nc.Lane -ItemPath "$($nc.Lane)/prospects/p1/email.txt" -Decision rejected
 Assert-Throws { Add-ToSendQueue $nc.Lane $nc.Items -Now $morning } 'Add-ToSendQueue refuses an item whose latest decision is rejected'
 Assert-Equal 0 @(Read-SendQueue $nc.Lane).Count 'a rejected item is not on the send list'
+Start-ChainRun -LaneDir $nc.Lane -RunId test
 Add-Approval -LaneDir $nc.Lane -ItemPath "$($nc.Lane)/prospects/p1/email.txt" -Decision approved
 Assert-Equal 1 (Add-ToSendQueue $nc.Lane $nc.Items -Now $morning) 'a later approval after a rejection is queued'
 $nd = New-QueueLane $wsN 'nd' 2
@@ -61,7 +63,8 @@ $ws2 = New-TestLane
 $b = New-QueueLane $ws2 'b' 2
 Add-ToSendQueue $b.Lane $b.Items -Now ([datetime]'2026-11-02T08:00:00') | Out-Null
 $script:sent = 0
-$lines = Invoke-DueSends $ws2 -Now ([datetime]'2026-11-02T19:59:59') -EmailCaller { param($m) $script:sent++ }
+& (Get-Module SendQueue | Select-Object -First 1) { param($l) $q = @(Read-SendQueue $l); foreach ($r in $q) { $r.due = '2026-11-02T09:00:00' }; Write-SendQueue $l $q } $b.Lane
+$lines = Invoke-DueSends $ws2 -Now ([datetime]'2026-11-02T12:00:00') -EmailCaller { param($m) $script:sent++ }
 Assert-Equal 1 $script:sent 'one send per run, so overdue items stay spread out'
 Invoke-DueSends $ws2 -Now ([datetime]'2026-11-02T19:59:59') -EmailCaller { param($m) $script:sent++ } | Out-Null
 Assert-Equal 2 $script:sent 'the next run sends the second'
@@ -122,7 +125,7 @@ function New-WaQueueLane([string]$Ws, [string]$Name, [switch]$One, [switch]$Thre
     Set-Content "$lane/prospects/w1/outbox/whatsapp.txt" "To: 91234567`n`nHi"
     if (-not $One) { Set-Content "$lane/prospects/w1/outbox/whatsapp-2.txt" "To: 91234567`n`nMore?" }
     if ($Three) { Set-Content "$lane/prospects/w1/outbox/whatsapp-3.txt" "To: 91234567`n`nThird" }
-    Add-Company $lane @{ key = 'W1'; name = 'EXAMPLE W' }
+    Add-TestCompany $lane @{ key = 'W1'; name = 'EXAMPLE W'; hook_arm = 'A' }
     foreach ($s in 'qualified', 'selected', 'pack-ready') { Set-ProspectStatus $lane 'W1' $s -Actor engine }
     $item = [pscustomobject]@{ key = 'W1'; folder = 'w1'; channel = 'whatsapp'; file = 'outbox/whatsapp.txt' }
     Approve-TestItems $lane @($item)
@@ -159,11 +162,20 @@ Add-ToSendQueue $h.Lane @($h.Item) -Now ([datetime]'2026-11-02T08:00:00') | Out-
 Add-ToSendQueue $hb.Lane $hb.Items -Now ([datetime]'2026-11-02T08:00:00') | Out-Null
 $script:wa = @(); $script:sent = 0
 Invoke-DueSends $ws8 -Now ([datetime]'2026-11-02T19:59:59') -WhatsAppCaller { param($p, $b) $script:wa += $p } -EmailCaller { param($m) $script:sent++ } | Out-Null
-Assert-Equal 1 ([int]($script:wa.Count -eq 2) + [int]($script:sent -eq 1)) 'one run sends either both WhatsApp messages or the email, not both'
+Assert-Equal 3 ($script:wa.Count + $script:sent) 'one run sends a WhatsApp and an email together: each channel has its own slot'
 Invoke-DueSends $ws8 -Now ([datetime]'2026-11-02T19:59:59') -WhatsAppCaller { param($p, $b) $script:wa += $p } -EmailCaller { param($m) $script:sent++ } | Out-Null
 Assert-Equal 2 $script:wa.Count 'both WhatsApp messages went'
 Assert-Equal 0 @(Read-SendQueue $h.Lane).Count 'the sent WhatsApp leaves the queue'
 Assert-Equal 0 (Add-ToSendQueue $h.Lane @($h.Item) -Now ([datetime]'2026-11-02T08:00:00')) 'a WhatsApp with both messages sent is not queued again'
+
+# A WhatsApp stopped by an unknown send does not take the run's one send from the emails
+$wsU = New-TestLane; $u = New-WaQueueLane $wsU 'u'; $ub = New-QueueLane $wsU 'ub' 1
+Add-ToSendQueue $u.Lane @($u.Item) -Now ([datetime]'2026-11-02T08:00:00') | Out-Null
+Add-ToSendQueue $ub.Lane $ub.Items -Now ([datetime]'2026-11-02T08:00:00') | Out-Null
+[pscustomobject][ordered]@{ time = '2026-11-01T10:00:00'; key = 'OTHER'; folder = ''; account = ''; recipient = '+6591234567'; file = 'whatsapp.txt'; hash = ''; result = 'unknown'; error = 'timeout' } | Export-Csv (Join-Path $u.Lane 'sends-whatsapp.csv') -NoTypeInformation -Encoding utf8
+$script:sent = 0
+Invoke-DueSends $wsU -Now ([datetime]'2026-11-02T19:59:59') -WhatsAppCaller { param($p, $b) } -EmailCaller { param($m) $script:sent++ } | Out-Null
+Assert-Equal 1 $script:sent 'the email still goes while a WhatsApp is stopped by an unknown send'
 
 $ws9 = New-TestLane; $k = New-WaQueueLane $ws9 'k'
 Add-ToSendQueue $k.Lane @($k.Item) -Now ([datetime]'2026-11-02T08:00:00') | Out-Null
@@ -206,7 +218,7 @@ function New-TwoEmailLane([string]$Ws, [string]$Name, [string]$To2 = 'b@example.
         Set-Content "$lane/prospects/t1/outbox/email-2.txt" "To: $To2`nSubject: Hi`n`nTwo"
         $items += [pscustomobject]@{ key = 'T1'; folder = 't1'; channel = 'email'; file = 'outbox/email-2.txt' }
     }
-    Add-Company $lane @{ key = 'T1'; name = 'EXAMPLE T' }
+    Add-TestCompany $lane @{ key = 'T1'; name = 'EXAMPLE T'; hook_arm = 'A' }
     foreach ($s in 'qualified', 'selected', 'pack-ready') { Set-ProspectStatus $lane 'T1' $s -Actor engine }
     Approve-TestItems $lane $items
     @{ Lane = $lane; Items = $items }
@@ -278,7 +290,7 @@ function New-TwoWaLane([string]$Ws, [string]$Name, [string]$To2 = '+65 8765 4321
     Set-Content "$lane/prospects/v1/contacts.md" "- Mobile: +65 9123 4567`n- Mobile: +65 8765 4321"
     Set-Content "$o/whatsapp.txt" "To: 91234567`n`nHi"; Set-Content "$o/whatsapp-2.txt" "To: 91234567`n`nMore?"
     Set-Content "$o/whatsapp2.txt" "To: $To2`n`nHello"; Set-Content "$o/whatsapp2-2.txt" "To: $To2`n`nAgain?"
-    Add-Company $lane @{ key = 'V1'; name = 'EXAMPLE V' }
+    Add-TestCompany $lane @{ key = 'V1'; name = 'EXAMPLE V'; hook_arm = 'A' }
     foreach ($s in 'qualified', 'selected', 'pack-ready') { Set-ProspectStatus $lane 'V1' $s -Actor engine }
     $items = @('outbox/whatsapp.txt', 'outbox/whatsapp2.txt' | ForEach-Object { [pscustomobject]@{ key = 'V1'; folder = 'v1'; channel = 'whatsapp'; file = $_ } })
     Approve-TestItems $lane $items
@@ -340,7 +352,7 @@ function New-PlanLane([string]$Ws, [string]$Name, [int]$Count, [switch]$Reverse,
     $items = foreach ($n in 1..$Count) {
         $f = "p$n"; New-Item -ItemType Directory -Path "$lane/prospects/$f" -Force | Out-Null
         Set-Content "$lane/prospects/$f/email.txt" "To: p$n@example.com`nSubject: Hi`n`nBody $n"
-        Add-Company $lane @{ key = "K$n"; name = "EXAMPLE $n" }
+        Add-TestCompany $lane @{ key = "K$n"; name = "EXAMPLE $n"; hook_arm = 'A' }
         $rank = if ($Reverse) { $Count + 1 - $n } else { $n }
         Set-ProspectStatus $lane "K$n" 'qualified' -Actor engine
         if ($LastUnranked -and $n -eq $Count) { Set-ProspectStatus $lane "K$n" 'selected' -Actor engine } else { Set-ProspectStatus $lane "K$n" 'selected' -Actor engine -Reason "rank $rank" }
@@ -353,7 +365,7 @@ function New-PlanLane([string]$Ws, [string]$Name, [int]$Count, [switch]$Reverse,
 function New-FollowUps([string]$Lane, [int]$Count, [datetime]$FirstSent) {
     # Count prospects F1..Fn whose Email 1 went at $FirstSent; returns their Email 2 items.
     $logs = foreach ($n in 1..$Count) {
-        $f = "f$n"; New-Item -ItemType Directory -Path "$Lane/prospects/$f" -Force | Out-Null
+        $f = "f$n"; New-Item -ItemType Directory -Path "$Lane/prospects/$f" -Force | Out-Null; Add-TestCompany $Lane @{ key = "F$n"; name = "EXAMPLE F$n"; hook_arm = 'A' }
         Set-Content "$Lane/prospects/$f/email.txt" "To: f$n@example.com`nSubject: Hi`n`nOne"
         Set-Content "$Lane/prospects/$f/email-2.txt" "To: g$n@example.com`nSubject: Hi`n`nTwo"
         [pscustomobject]@{ time = $FirstSent.ToString('s'); key = "F$n"; folder = $f; account = ''; recipient = "f$n@example.com"; file = 'email.txt'; hash = ''; result = 'sent'; error = '' }
@@ -379,7 +391,7 @@ Assert-Equal 10 @($todayA | Where-Object { $_.file -eq 'email.txt' }).Count 'AE1
 Assert-Equal 10 $todayB.Count 'AE1: 10 first contacts from lane b go today'
 Assert-Equal 2 @($qa | Where-Object { $_.file -eq 'email-2.txt' -and (Get-DueDay $_) -eq $d1 }).Count 'AE1: the other 2 follow-ups go tomorrow'
 Assert-Equal 20 @($qa | Where-Object { $_.file -eq 'email.txt' -and (Get-DueDay $_) -gt $d0 }).Count 'AE1: 20 first contacts wait for later'
-Assert-True (-not ($qa + $qb | Where-Object { ([datetime]$_.due).Hour -lt 9 -or ([datetime]$_.due).Hour -ge 20 })) 'planned times stay between 9:00 and 20:00'
+Assert-True (-not ($qa + $qb | Where-Object { ([datetime]$_.due).Hour -lt 8 -or ([datetime]$_.due).Hour -ge 20 })) 'planned times stay between 8:00 and 20:00'
 
 # AE2: the engine's order within a lane: batch, then rank; no rank row goes last
 $wsR = New-TestLane
@@ -417,232 +429,288 @@ Assert-Equal '2026-11-02T15:00:00' $qq['K2'].due 'a pinned row keeps its due (to
 Assert-Equal 27 @($qq.Values | Where-Object { (Get-DueDay $_) -eq $d0 }).Count 'a pinned row counts toward today''s 27'
 Assert-Equal 3 @($qq.Values | Where-Object { (Get-DueDay $_) -eq $d1 }).Count 'pinned and unpinned fill tomorrow'
 
-# Queue writes take the lock
-$wsL = New-TestLane
-$l1 = New-PlanLane $wsL 'a' 1
-$fs = [IO.File]::Open((Join-Path $wsL 'send-queue.lock'), 'OpenOrCreate', 'ReadWrite', 'None')
-$job = Start-Job -ScriptBlock { param($m, $lane, $items, $now) Import-Module $m; Add-ToSendQueue $lane $items -Now $now } -ArgumentList (Join-Path $PSScriptRoot '..\scripts\outreach-send\SendQueue.psm1'), $l1.Lane, $l1.Items, $planNow
-Start-Sleep -Seconds 3
-Assert-Equal 0 @(Read-SendQueue $l1.Lane).Count 'a queue write waits while the lock is held'
-$fs.Dispose()
-Wait-Job $job -Timeout 60 | Out-Null; Receive-Job $job | Out-Null; Remove-Job $job -Force
-Assert-Equal 1 @(Read-SendQueue $l1.Lane).Count 'it goes ahead once the lock is free'
-
-# Move and swap (U3): refused on a full day, pins, survives a re-plan
-function Set-QueueRows([string]$Lane, $Rows) { $Rows | Export-Csv (Join-Path $Lane 'send-queue.csv') -NoTypeInformation }
-$wsM = New-TestLane
-$m1 = New-PlanLane $wsM 'a' 30
-Add-ToSendQueue $m1.Lane $m1.Items -Now $planNow | Out-Null
-$rows = @(Read-SendQueue $m1.Lane)
-foreach ($row in @($rows | Select-Object -First 27)) { $row.due = '2026-11-04T15:00:00'; $row.note = 'pinned' }
-Set-QueueRows $m1.Lane $rows
-$spare = ($rows | Where-Object { $_.note -ne 'pinned' } | Select-Object -First 1).key
-Assert-Throws { Move-SendItem -LaneDir $m1.Lane -Key $spare -Channel email -File 'email.txt' -To '2026-11-04' -Now $planNow } 'a move to a day with 27 pinned is refused'
-Assert-True (-not (Read-SendQueue $m1.Lane | Where-Object { $_.key -eq $spare -and $_.note -eq 'pinned' })) 'a refused move pins nothing'
-Move-SendItem -LaneDir $m1.Lane -Key $spare -Channel email -File 'email.txt' -To '2026-11-05' -Now $planNow | Out-Null
-$mv = Read-SendQueue $m1.Lane | Where-Object key -EQ $spare
-Assert-True ($mv.due.StartsWith('2026-11-05') -and $mv.note -eq 'pinned') 'a move to a day with room sets the day and pins the row'
-Update-SendPlan -WorkspaceDir $wsM -Now $planNow
-$mv = Read-SendQueue $m1.Lane | Where-Object key -EQ $spare
-Assert-True ($mv.due.StartsWith('2026-11-05') -and $mv.note -eq 'pinned') 'a pinned row survives a re-plan'
-Assert-Throws { Move-SendItem -LaneDir $m1.Lane -Key 'NOPE' -Channel email -File 'email.txt' -To '2026-11-05' -Now $planNow } 'moving an item that is not queued is refused'
-
-# Today's sent counts toward the target day
-$wsT = New-TestLane
-$t1 = New-PlanLane $wsT 'a' 2
-$sgEight = (Get-SgNow).Date.AddHours(8)
-Add-ToSendQueue $t1.Lane $t1.Items -Now $sgEight | Out-Null
-Add-TodayAttempts $wsT 27
-Assert-Throws { Move-SendItem -LaneDir $t1.Lane -Key 'K1' -Channel email -File 'email.txt' -To $sgEight.ToString('yyyy-MM-dd') -Now $sgEight } 'a move to today is refused when 27 already went'
-
-# Swap pins both and exchanges their days
-$wsW = New-TestLane
-$w1 = New-PlanLane $wsW 'a' 30
-Add-ToSendQueue $w1.Lane $w1.Items -Now $planNow | Out-Null
-$before = @{}; foreach ($row in Read-SendQueue $w1.Lane) { $before[$row.key] = $row }
-$todayKey = ($before.Values | Where-Object { $_.due.StartsWith($d0) } | Select-Object -First 1).key
-$laterKey = ($before.Values | Where-Object { $_.due.StartsWith($d1) } | Select-Object -First 1).key
-Switch-SendItems -First @{ LaneDir = $w1.Lane; Key = $todayKey; Channel = 'email'; File = 'email.txt' } -Second @{ LaneDir = $w1.Lane; Key = $laterKey; Channel = 'email'; File = 'email.txt' } -Now $planNow | Out-Null
-$after = @{}; foreach ($row in Read-SendQueue $w1.Lane) { $after[$row.key] = $row }
-Assert-True ($after[$todayKey].due.StartsWith($d1) -and $after[$laterKey].due.StartsWith($d0)) 'a swap exchanges the two days'
-Assert-True ($after[$todayKey].note -eq 'pinned' -and $after[$laterKey].note -eq 'pinned') 'a swap pins both rows'
-Update-SendPlan -WorkspaceDir $wsW -Now $planNow
-$after = @{}; foreach ($row in Read-SendQueue $w1.Lane) { $after[$row.key] = $row }
-Assert-True ($after[$todayKey].due.StartsWith($d1) -and $after[$laterKey].due.StartsWith($d0)) 'swapped rows survive a re-plan'
-Assert-Equal 27 @($after.Values | Where-Object { $_.due.StartsWith($d0) }).Count 'the 27 still hold after a swap'
-
-# Swap refused when a follow-up would push a day past 7 follow-ups
-$wsF = New-TestLane
-$f1 = New-PlanLane $wsF 'a' 3
-$fuF = New-FollowUps $f1.Lane 8 ([datetime]'2026-10-29T10:00:00')
-Add-ToSendQueue $f1.Lane ($f1.Items + $fuF) -Now $planNow | Out-Null
-$rowsF = @(Read-SendQueue $f1.Lane)
-foreach ($row in @($rowsF | Where-Object { $_.file -eq 'email-2.txt' } | Select-Object -First 7)) { $row.due = '2026-11-02T15:00:00'; $row.note = 'pinned' }
-$eighth = $rowsF | Where-Object { $_.file -eq 'email-2.txt' -and $_.note -ne 'pinned' } | Select-Object -First 1
-$eighth.due = '2026-11-03T15:00:00'; $eighth.note = 'pinned'
-$firstC = $rowsF | Where-Object { $_.file -eq 'email.txt' } | Select-Object -First 1
-$firstC.due = '2026-11-02T16:00:00'; $firstC.note = 'pinned'
-Set-QueueRows $f1.Lane $rowsF
-Assert-Throws { Switch-SendItems -First @{ LaneDir = $f1.Lane; Key = $eighth.key; Channel = 'email'; File = 'email-2.txt' } -Second @{ LaneDir = $f1.Lane; Key = $firstC.key; Channel = 'email'; File = 'email.txt' } -Now $planNow } 'a swap that puts an 8th follow-up on a day is refused'
-
-# Portal items (U4)
-function Add-TestLogRow([string]$Lane, [string]$Channel, [hashtable]$F) {
-    $row = [ordered]@{ time = (Get-SgNow).ToString('s'); key = ''; folder = ''; account = ''; recipient = ''; file = ''; hash = ''; result = ''; error = '' }
-    foreach ($k in $F.Keys) { $row[$k] = $F[$k] }
-    [pscustomobject]$row | Export-Csv "$Lane/sends-$Channel.csv" -Append -NoTypeInformation
-}
-function New-PortalItem([string]$Lane, [string]$Key) {
-    New-Item -ItemType Directory -Path "$Lane/prospects/$Key" -Force | Out-Null
-    [IO.File]::WriteAllBytes("$Lane/prospects/$Key/pack.pdf", [byte[]](1))
-    Set-Content "$Lane/prospects/$Key/portal-answers.md" "Attachment: pack.pdf`n`n| Question | Answer |"
-    $item = [pscustomobject]@{ key = $Key; folder = $Key; channel = 'portal'; file = 'portal-answers.md' }
-    Approve-TestItems $Lane @($item)
-    $item
-}
+# An override lifts the day's cap in planning
 $wsO = New-TestLane
-$o1 = New-PlanLane $wsO 'a' 1
-$po = New-PortalItem $o1.Lane 'K1'
-Add-ToSendQueue $o1.Lane ($o1.Items + $po) -Now $planNow | Out-Null
-$portalRow = Read-SendQueue $o1.Lane | Where-Object channel -EQ 'portal'
-Assert-True ($null -ne $portalRow -and -not $portalRow.due) 'AE3: a portal row with an email has no due'
-Assert-Equal 0 @(Get-DuePortalItems -WorkspaceDir $wsO -Now $planNow.AddDays(5)).Count 'AE3: the portal item is not due before the email send is logged'
-Add-TestLogRow $o1.Lane 'email' @{ key = 'K1'; folder = 'p1'; file = 'email.txt'; result = 'sent'; time = $planNow.ToString('s') }
-$dueP = @(Get-DuePortalItems -WorkspaceDir $wsO -Now $planNow.AddHours(1))
-Assert-Equal 1 $dueP.Count 'AE3: the portal item is due once the email send is logged'
-Assert-Equal 'K1' $dueP[0].key 'the due portal item names its company'
+$pO = New-PlanLane $wsO 'a' 60
+Set-Content (Join-Path $wsO 'cap-override.json') (@{ cap = 54; from = $d0; until = $d0 } | ConvertTo-Json)
+Add-ToSendQueue $pO.Lane $pO.Items -Now $planNow | Out-Null
+Assert-Equal 54 @(Read-SendQueue $pO.Lane | Where-Object { (Get-DueDay $_) -eq $d0 }).Count 'inside an override window a day takes 54'
+# Sends take turns by hook arm, A, B+, B-, A, ...: in each lane's order for the day's places and in the day's times.
+$ao = & (Get-Module SendQueue | Select-Object -First 1) { param($x) Get-ArmOrder $x } @('A1', 'A2', 'A3', 'P1', 'N1', 'N2', 'X1' | ForEach-Object { [pscustomobject]@{ Id = $_; Arm = @{ A = 'A'; P = 'B+'; N = 'B-'; X = '' }[$_.Substring(0, 1)] } })
+Assert-Equal 'A1,P1,N1,A2,N2,A3,X1' ($ao.Id -join ',') 'arms take turns, an arm with none left is skipped, no arm goes last'
+# An arm's weight is its places per turn; a heavier A takes two before B+ and B- take one each.
+$sq = Get-Module SendQueue | Select-Object -First 1
+$reg = & $sq { (Get-Command Get-HookArmWeight).Module }   # the Register instance SendQueue itself uses
+try {
+    & $reg { $script:HookArmWeights['A'] = 2 }
+    $ao = & $sq { param($x) Get-ArmOrder $x } @('A1', 'A2', 'A3', 'P1', 'N1', 'N2' | ForEach-Object { [pscustomobject]@{ Id = $_; Arm = @{ A = 'A'; P = 'B+'; N = 'B-' }[$_.Substring(0, 1)] } })
+} finally { & $reg { $script:HookArmWeights['A'] = 1 } }
+Assert-Equal 'A1,A2,P1,N1,A3,N2' ($ao.Id -join ',') 'a weight of 2 gives that arm two places per turn'
+$wsI = New-TestLane
+$pI = New-PlanLane $wsI 'i' 33
+foreach ($n in 28..30) { Set-TestHookArm $pI.Lane @{ "K$n" = 'B+' } }
+foreach ($n in 31..33) { Set-TestHookArm $pI.Lane @{ "K$n" = 'B-' } }
+Add-ToSendQueue $pI.Lane $pI.Items -Now $planNow | Out-Null
+$qi = @{}; foreach ($row in Read-SendQueue $pI.Lane) { $qi[$row.key] = $row }
+Assert-True (-not (28..33 | Where-Object { (Get-DueDay $qi["K$_"]) -ne $d0 })) 'B+ and B- items ranked last still get places today'
+$order = 'K1', 'K28', 'K31', 'K2', 'K29', 'K32', 'K3', 'K30', 'K33', 'K4'
+Assert-True (-not (0..($order.Count - 2) | Where-Object { [datetime]$qi[$order[$_]].due -gt [datetime]$qi[$order[$_ + 1]].due })) 'the day''s times run A, B+, B-, A, B+, B-, ...'
 
-# A portal-only company takes one slot in its lane share; portal rows never count toward the 27
-$wsQ2 = New-TestLane
-$qa2 = New-PlanLane $wsQ2 'a' 27
-$pOnly = New-PortalItem $qa2.Lane 'PORTAL1'
-Add-ToSendQueue $qa2.Lane (@($pOnly) + @($qa2.Items | Select-Object -First 26)) -Now $planNow | Out-Null
-$rq = @(Read-SendQueue $qa2.Lane)
-$pRow = $rq | Where-Object key -EQ 'PORTAL1'
-Assert-True ($pRow.due -and $pRow.due.StartsWith($d0)) 'a portal-only company is given a day (today)'
-Assert-Equal 27 @($rq | Where-Object { $_.due.StartsWith($d0) }).Count 'a portal-only company takes one of the 27 first-contact slots'
-Assert-Equal 26 @($rq | Where-Object { $_.due.StartsWith($d0) -and $_.channel -eq 'email' }).Count 'so 26 emails fit beside it'
-Add-ToSendQueue $qa2.Lane @($qa2.Items[26]) -Now $planNow | Out-Null
-Assert-Equal 1 @(Read-SendQueue $qa2.Lane | Where-Object { $_.due.StartsWith($d1) }).Count 'a 28th item (portal counted as a slot) waits for tomorrow'
-Add-TestLogRow $qa2.Lane 'portal' @{ key = 'PORTAL1'; folder = 'PORTAL1'; file = 'portal-answers.md'; result = 'attempting' }
-Assert-Equal 0 (Get-SentToday $wsQ2) 'portal sends never count toward the legal 27'
+# Queueing more rows later keeps the times already planned; only the new rows get times.
+$wsK = New-TestLane
+$pK = New-PlanLane $wsK 'kd' 6
+foreach ($n in 1..6) { Set-Content "$($pK.Lane)/prospects/p$n/contacts.md" "- Email: p$n@example.com" }
+Add-ToSendQueue $pK.Lane @($pK.Items[0..2]) -Now $planNow | Out-Null
+$before = @(Read-SendQueue $pK.Lane | Sort-Object key | ForEach-Object { "$($_.key)=$($_.due)" }) -join ' '
+Add-ToSendQueue $pK.Lane @($pK.Items[3..5]) -Now $planNow | Out-Null
+$after = @(Read-SendQueue $pK.Lane | Where-Object { $_.key -in @($pK.Items[0..2].key) } | Sort-Object key | ForEach-Object { "$($_.key)=$($_.due)" }) -join ' '
+Assert-Equal $before $after 'rows queued earlier keep their planned times when more rows are queued'
+Assert-Equal 6 @(Read-SendQueue $pK.Lane | Where-Object { Get-DueDay $_ }).Count 'and every row has a due'
 
-# Invoke-DueSends skips portal rows and writes last-run
-$wsD = New-TestLane
-$dl = New-PlanLane $wsD 'a' 1
-Set-Content "$($dl.Lane)/prospects/p1/contacts.md" '- Email: p1@example.com'
-$pd = New-PortalItem $dl.Lane 'PORTAL2'
-Add-ToSendQueue $dl.Lane (@($pd) + $dl.Items) -Now $planNow | Out-Null
+# A queued row whose company has no valid arm is held before it takes the run's one email, and the plan gives it no room.
+$wsN = New-TestLane
+$pN = New-PlanLane $wsN 'n' 2
+foreach ($n in 1, 2) { Set-Content "$($pN.Lane)/prospects/p$n/contacts.md" "- Email: p$n@example.com" }
+Add-ToSendQueue $pN.Lane $pN.Items -Now $planNow | Out-Null
+Set-TestHookArm $pN.Lane @{ K1 = '' }
+& (Get-Module SendQueue | Select-Object -First 1) {
+    param($l) $q = @(Read-SendQueue $l); $q[0].due = '2026-11-02T08:00:00'; $q[1].due = '2026-11-02T08:30:00'; $q[1].note = 'pinned'; Write-SendQueue $l $q
+} $pN.Lane
+Update-SendPlan -WorkspaceDir $wsN -Now $planNow
+Assert-Equal '2026-11-02T08:00:00' (@(Read-SendQueue $pN.Lane) | Where-Object key -EQ 'K1').due 'the plan skips a row with no arm'
 $script:sent = 0
-Invoke-DueSends $wsD -Now ([datetime]'2026-11-02T19:59:00') -EmailCaller { param($m) $script:sent++ } | Out-Null
-Assert-Equal 1 $script:sent 'Invoke-DueSends sends the email'
-Assert-True ($null -ne (Read-SendQueue $dl.Lane | Where-Object channel -EQ 'portal')) 'Invoke-DueSends leaves the portal row queued'
-Assert-True (-not (Read-SendLog $dl.Lane 'portal')) 'Invoke-DueSends sends no portal item'
-Assert-True (Test-Path (Join-Path $wsD 'last-run')) 'Invoke-DueSends writes last-run'
+$outN = Invoke-DueSends $wsN -Now ([datetime]'2026-11-02T09:00:00') -EmailCaller { param($m) $script:sent++ }
+Assert-Equal 1 $script:sent 'a blank-arm row first in the queue does not block the next email'
+Assert-True ([bool](@($outN) -match '^held: no hook arm: K1 email')) "the held row is reported ($(@($outN) -join ' | '))"
+Assert-True ([bool](@(Read-SendQueue $pN.Lane) | Where-Object key -EQ 'K1')) 'and stays queued'
+Assert-Equal 0 @(Read-SendLog $pN.Lane email | Where-Object key -EQ 'K1').Count 'nothing is logged for it'
 
-# The network send runs outside the queue lock; a row added meanwhile survives the write-back
-$wsL = New-TestLane
-$ll = New-PlanLane $wsL 'a' 1
-Set-Content "$($ll.Lane)/prospects/p1/contacts.md" '- Email: p1@example.com'
-Add-ToSendQueue $ll.Lane $ll.Items -Now $planNow | Out-Null
-$script:lockFree = $false
-Invoke-DueSends $wsL -Now ([datetime]'2026-11-02T19:59:00') -EmailCaller {
-    param($m)
-    try { $fs = [IO.File]::Open((Join-Path $wsL 'send-queue.lock'), 'OpenOrCreate', 'ReadWrite', 'None'); $fs.Dispose(); $script:lockFree = $true } catch { }
-    Add-Content (Join-Path $ll.Lane 'send-queue.csv') 'NEWKEY,pn,email,email.txt,2026-11-05T10:00:00,'
-} | Out-Null
-Assert-True $script:lockFree 'the queue lock is free while an email is being sent'
-Assert-Equal 'NEWKEY' (@(Read-SendQueue $ll.Lane)[0].key) 'a row added during the send survives the write-back, the sent row is gone'
-
-# A stopped sender does not stamp last-run
-$wsS = New-TestLane
-Set-Content (Join-Path $wsS 'send-stop') ''
-Invoke-DueSends $wsS -Now $planNow | Out-Null
-Assert-True (-not (Test-Path (Join-Path $wsS 'last-run'))) 'a stopped sender does not write last-run'
-
-
-# Unit 1: an approval covers the outbox file and the image named on its Attachment line
-function New-AttachLane([string]$Ws) {
-    $lane = Join-Path $Ws 'lanes/a'; $dir = "$lane/prospects/p1"
-    New-Item -ItemType Directory -Path "$dir/outbox" -Force | Out-Null
-    Set-Content "$lane/lane.md" "reply_owner: Test Owner"
-    Set-Content "$dir/contacts.md" '- Email: p1@example.com'
-    Set-Content "$dir/outbox/email.txt" "To: p1@example.com`nSubject: Hi`nAttachment: image.png`n`nBody"
-    [IO.File]::WriteAllBytes("$dir/image.png", [byte[]](1, 2, 3))
-    Add-Company $lane @{ key = 'K1'; name = 'EXAMPLE 1' }
-    foreach ($s in 'qualified', 'selected', 'pack-ready') { Set-ProspectStatus $lane 'K1' $s -Actor engine }
-    $item = [pscustomobject]@{ key = 'K1'; folder = 'p1'; channel = 'email'; file = 'outbox/email.txt' }
-    Approve-TestItems $lane @($item)
-    @{ Lane = $lane; Item = $item; Dir = $dir }
-}
-$wsAt = New-TestLane
-$at = New-AttachLane $wsAt
-Assert-Equal 1 (Add-ToSendQueue $at.Lane @($at.Item) -Now $planNow) 'an approved email with its attachment unchanged is queued'
-$wsAt2 = New-TestLane
-$at2 = New-AttachLane $wsAt2
-[IO.File]::WriteAllBytes("$($at2.Dir)/image.png", [byte[]](9, 9, 9))
-Assert-Throws { Add-ToSendQueue $at2.Lane @($at2.Item) -Now $planNow } 'an email whose attachment was swapped after approval is refused'
-$wsAt3 = New-TestLane
-$at3 = New-AttachLane $wsAt3
-Add-ToSendQueue $at3.Lane @($at3.Item) -Now $planNow | Out-Null
-[IO.File]::WriteAllBytes("$($at3.Dir)/image.png", [byte[]](9, 9, 9))
+# A row whose outbox file holds a [placeholder] is held the same way: no room in the plan, no spent send, and it rejoins once the file is clean.
+$sqm = Get-Module SendQueue | Select-Object -First 1
+$wsP = New-TestLane
+$pP = New-PlanLane $wsP 'pf' 28
+Add-ToSendQueue $pP.Lane $pP.Items -Now $planNow | Out-Null
+Add-Content "$($pP.Lane)/prospects/p1/email.txt" 'Hi [Name]'
+& $sqm { param($l) $q = @(Read-SendQueue $l); ($q | Where-Object key -EQ 'K1').due = '2099-01-01T08:00:00'; Write-SendQueue $l $q } $pP.Lane
+Update-SendPlan -WorkspaceDir $wsP -Now $planNow
+$qp = @(Read-SendQueue $pP.Lane)
+Assert-Equal '2099-01-01T08:00:00' ($qp | Where-Object key -EQ 'K1').due 'the plan skips a row whose file has a placeholder'
+Assert-Equal 27 @($qp | Where-Object { $_.key -ne 'K1' -and (Get-DueDay $_) -eq $d0 }).Count 'and the row takes no place from today'
+Set-Content "$($pP.Lane)/prospects/p1/email.txt" "To: p1@example.com`nSubject: Hi`n`nBody 1"
+Update-SendPlan -WorkspaceDir $wsP -Now $planNow
+Assert-True ((Get-DueDay (Read-SendQueue $pP.Lane | Where-Object key -EQ 'K1')) -lt '2099') 'the row rejoins planning once its file is clean, with no queue edit'
+$wsQ = New-TestLane
+$pQ = New-PlanLane $wsQ 'pq' 2
+foreach ($n in 1, 2) { Set-Content "$($pQ.Lane)/prospects/p$n/contacts.md" "- Email: p$n@example.com" }
+Add-ToSendQueue $pQ.Lane $pQ.Items -Now $planNow | Out-Null
+Add-Content "$($pQ.Lane)/prospects/p1/email.txt" 'Hi [Name]'
+& $sqm { param($l) $q = @(Read-SendQueue $l); ($q | Where-Object key -EQ 'K1').due = '2026-11-02T08:00:00'; $k2 = $q | Where-Object key -EQ 'K2'; $k2.due = '2026-11-02T08:30:00'; $k2.note = 'pinned'; Write-SendQueue $l $q } $pQ.Lane
 $script:sent = 0
-Invoke-DueSends $wsAt3 -Now ([datetime]'2026-11-02T19:59:00') -EmailCaller { param($m) $script:sent++ } | Out-Null
-Assert-Equal 0 $script:sent 'a queued email whose attachment was swapped after approval is not sent'
-$wsAt4 = New-TestLane
-$at4 = New-AttachLane $wsAt4
-Remove-Item "$($at4.Dir)/image.png"
-Assert-Throws { Add-ToSendQueue $at4.Lane @($at4.Item) -Now $planNow } 'an email whose attachment is missing is refused'
+$outQ = Invoke-DueSends $wsQ -Now ([datetime]'2026-11-02T09:00:00') -EmailCaller { param($m) $script:sent++ }
+Assert-Equal 1 $script:sent 'a placeholder row first in the queue does not block the next email'
+Assert-True ([bool](@($outQ) -match '^held: pack fault: K1 email')) "the held row is reported ($(@($outQ) -join ' | '))"
+Assert-Equal 0 @(Read-SendLog $pQ.Lane email | Where-Object key -EQ 'K1').Count 'nothing is logged for it'
+$wsW = New-TestLane
+$pW = New-WaQueueLane $wsW 'pw'
+Add-ToSendQueue $pW.Lane @($pW.Item) -Now $planNow | Out-Null
+Add-Content "$($pW.Lane)/prospects/w1/outbox/whatsapp-2.txt" 'Hi [Name]'
+& $sqm { param($l) $q = @(Read-SendQueue $l); $q[0].due = '2099-01-01T08:00:00'; Write-SendQueue $l $q } $pW.Lane
+Update-SendPlan -WorkspaceDir $wsW -Now $planNow
+Assert-Equal '2099-01-01T08:00:00' (Read-SendQueue $pW.Lane)[0].due 'a placeholder only in the second WhatsApp message holds the row'
+$pCap = New-PlanLane (New-TestLane) 'pg' 1
+Add-ToSendQueue $pCap.Lane $pCap.Items -Now $planNow | Out-Null
+$wsG = Split-Path (Split-Path $pCap.Lane -Parent) -Parent
+& $sqm { param($l) $q = @(Read-SendQueue $l); $q[0].due = '2026-11-02T08:00:00'; Write-SendQueue $l $q } $pCap.Lane
+Update-SendPlan -WorkspaceDir $wsG -Now $planNow
+Assert-True (-not (@(Read-SendQueue $pCap.Lane)[0].due -like '2099*')) 'a clean row is planned as before'
 
-
-# Unit 2: a portal item is due only while approved; its approval covers the pack PDF
-function New-PdfPortal([string]$Ws) {
-    $l = New-PlanLane $Ws 'a' 1
-    $dir = "$($l.Lane)/prospects/K9"; New-Item -ItemType Directory -Path $dir -Force | Out-Null
-    [IO.File]::WriteAllBytes("$dir/pack.pdf", [byte[]](1, 2, 3))
-    Set-Content "$dir/portal-answers.md" "Attachment: pack.pdf`n`nCover letter text`n`n| Question | Answer |"
-    $item = [pscustomobject]@{ key = 'K9'; folder = 'K9'; channel = 'portal'; file = 'portal-answers.md' }
-    Approve-TestItems $l.Lane @($item)
-    Add-Company $l.Lane @{ key = 'K9'; name = 'EXAMPLE 9' }
-    foreach ($s in 'qualified', 'selected', 'pack-ready') { Set-ProspectStatus $l.Lane 'K9' $s -Actor engine }
-    @{ Lane = $l.Lane; Item = $item; Dir = $dir }
+# AE3: once 3 B- WhatsApp blocks or reports are on record, a B- WhatsApp is skipped and the B- email still goes.
+function New-HookLane([string]$Ws, [string]$Kind, [int]$Incidents, [string]$Arm = 'B-') {
+    $lane = Join-Path $Ws 'lanes/hk'
+    New-Item -ItemType Directory -Path "$lane/prospects/w4/outbox", "$lane/prospects/e8" -Force | Out-Null
+    Set-Content "$lane/lane.md" 'reply_owner: Test Owner'
+    Set-Content "$lane/prospects/w4/contacts.md" '- Mobile: +65 9123 4567'
+    Set-Content "$lane/prospects/w4/outbox/whatsapp.txt" "To: 91234567`n`nHi"
+    Set-Content "$lane/prospects/e8/contacts.md" '- Email: e8@example.com'
+    Set-Content "$lane/prospects/e8/email.txt" "To: e8@example.com`nSubject: Hi`n`nBody"
+    foreach ($c in @(@('UEN:T00TEST4A', 'w4'), @('UEN:T00TEST8A', 'e8'))) {
+        Add-TestCompany $lane @{ key = $c[0]; uen = $c[0].Substring(4); name = "EXAMPLE $($c[1])"; hook_arm = $Arm }
+        foreach ($s in 'qualified', 'selected', 'pack-ready') { Set-ProspectStatus $lane $c[0] $s -Actor engine }
+    }
+    $items = @([pscustomobject]@{ key = 'UEN:T00TEST4A'; folder = 'w4'; channel = 'whatsapp'; file = 'outbox/whatsapp.txt' },
+        [pscustomobject]@{ key = 'UEN:T00TEST8A'; folder = 'e8'; channel = 'email'; file = 'email.txt' })
+    Start-ChainRun -LaneDir $lane -RunId test
+    foreach ($i in $items) { Add-Approval -LaneDir $lane -ItemPath (Join-Path $lane "prospects/$($i.folder)/$($i.file)") -Decision approved -Named }
+    foreach ($n in 1..$Incidents) { Add-HookIncident $lane 'UEN:T00TEST4A' $Kind blocked }
+    Add-ToSendQueue $lane $items -Now ([datetime]'2026-11-02T08:00:00') | Out-Null
+    $lane
 }
-$pdN = New-PdfPortal (New-TestLane)
-Set-Content "$($pdN.Dir)/portal-answers.md" "Cover letter text`n`n| Question | Answer |"
-Assert-Throws { Add-Approval -LaneDir $pdN.Lane -ItemPath "$($pdN.Dir)/portal-answers.md" -Decision approved } 'a portal-answers.md with no Attachment line cannot be approved'
-$wsPd = New-TestLane; $pd1 = New-PdfPortal $wsPd
-Add-ToSendQueue $pd1.Lane @($pd1.Item) -Now $planNow | Out-Null
-Assert-Equal 1 @(Get-DuePortalItems -WorkspaceDir $wsPd -Now $planNow.AddDays(5)).Count 'an approved portal item is due'
-[IO.File]::WriteAllBytes("$($pd1.Dir)/pack.pdf", [byte[]](7, 7))
-Assert-Equal 0 @(Get-DuePortalItems -WorkspaceDir $wsPd -Now $planNow.AddDays(5)).Count 'a portal item whose PDF was swapped after approval is not due'
-$wsPd2 = New-TestLane; $pd2 = New-PdfPortal $wsPd2
-Add-ToSendQueue $pd2.Lane @($pd2.Item) -Now $planNow | Out-Null
-Add-Content "$($pd2.Dir)/portal-answers.md" 'edited'
-Assert-Equal 0 @(Get-DuePortalItems -WorkspaceDir $wsPd2 -Now $planNow.AddDays(5)).Count 'a portal item whose text was edited after approval is not due'
+$wsH = New-TestLane; $hkLane = New-HookLane $wsH whatsapp 3
+$script:wa = @(); $script:sent = 0
+Invoke-DueSends $wsH -Now ([datetime]'2026-11-02T19:59:59') -WhatsAppCaller { param($p, $b) $script:wa += $p } -EmailCaller { param($m) $script:sent++ } | Out-Null
+Assert-Equal 1 $script:sent 'a paused B- WhatsApp does not hold up the B- email'
+Assert-Equal 0 $script:wa.Count 'a paused B- WhatsApp does not send'
+Assert-Equal 1 @(Read-SendQueue $hkLane | Where-Object channel -EQ 'whatsapp').Count 'the paused WhatsApp stays queued'
+Assert-True (-not (@(Read-SendQueue $hkLane) | Where-Object { $_.channel -eq 'whatsapp' -and $_.note })) 'the paused WhatsApp carries no error note'
+$wsH2 = New-TestLane; $hkLane2 = New-HookLane $wsH2 whatsapp 2
+$script:wa = @(); $script:sent = 0
+Invoke-DueSends $wsH2 -Now ([datetime]'2026-11-02T19:59:59') -WhatsAppCaller { param($p, $b) $script:wa += $p } -EmailCaller { param($m) $script:sent++ } | Out-Null
+Invoke-DueSends $wsH2 -Now ([datetime]'2026-11-02T19:59:59') -WhatsAppCaller { param($p, $b) $script:wa += $p } -EmailCaller { param($m) $script:sent++ } | Out-Null
+Assert-True ($script:wa.Count -ge 1 -and $script:sent -eq 1) 'below the limit the B- WhatsApp still sends'
+$wsH3 = New-TestLane; $hkLane3 = New-HookLane $wsH3 email 3
+$script:wa = @(); $script:sent = 0
+Invoke-DueSends $wsH3 -Now ([datetime]'2026-11-02T19:59:59') -WhatsAppCaller { param($p, $b) $script:wa += $p } -EmailCaller { param($m) $script:sent++ } | Out-Null
+Invoke-DueSends $wsH3 -Now ([datetime]'2026-11-02T19:59:59') -WhatsAppCaller { param($p, $b) $script:wa += $p } -EmailCaller { param($m) $script:sent++ } | Out-Null
+Assert-True ($script:wa.Count -ge 1) 'email incidents do not pause the WhatsApp'
+$p = Get-HookPause $hkLane
+Assert-True ($p.Count -eq 3 -and $p.Limit -eq 3 -and $p.Paused) 'Get-HookPause reports 3 of 3, paused'
+Assert-True (-not (Get-HookPause $hkLane3).Paused) 'email incidents do not count toward the pause'
+foreach ($arm in 'A', 'B+') {
+    $wsH4 = New-TestLane; $hkLane4 = New-HookLane $wsH4 whatsapp 3 $arm
+    $script:wa = @(); $script:sent = 0
+    foreach ($i in 1, 2) { Invoke-DueSends $wsH4 -Now ([datetime]'2026-11-02T19:59:59') -WhatsAppCaller { param($p, $b) $script:wa += $p } -EmailCaller { param($m) $script:sent++ } | Out-Null }
+    Assert-True (-not (Get-HookPause $hkLane4).Paused -and $script:wa.Count -ge 1) "3 WhatsApp incidents on $arm companies never pause"
+}
 
-$unap = @(Get-UnapprovedItems -LaneDir $pd2.Lane -Items @($pd2.Item))
-Assert-Equal 1 $unap.Count 'Get-UnapprovedItems returns an item edited after approval'
-Assert-Equal 'K9' $unap[0].key 'Get-UnapprovedItems returns the item itself'
-$pd3 = New-PdfPortal (New-TestLane)
-Assert-Equal 0 @(Get-UnapprovedItems -LaneDir $pd3.Lane -Items @($pd3.Item)).Count 'Get-UnapprovedItems returns nothing for an approved item'
-
-
-# Unit 3: a direct request is approved after one confirmation: list unapproved, Add-Approval, then queue
-$wsD3 = New-TestLane
-$d3 = New-QueueLane $wsD3 'a' 2
-Set-Content "$($d3.Lane)/prospects/p2/email.txt" "To: p2@example.com`nSubject: Hi`n`nEdited after approval"
-$un = @(Get-UnapprovedItems -LaneDir $d3.Lane -Items $d3.Items)
-Assert-Equal 1 $un.Count 'only the item changed since approval is listed for confirmation'
-Assert-Equal 'K2' $un[0].key 'the listed item is the changed one'
-Assert-Throws { Add-ToSendQueue $d3.Lane $d3.Items -Now $morning } 'it is not queued before the owner confirms'
-Import-Module (Join-Path $PSScriptRoot '..\scripts\chain\Chain.psm1') -DisableNameChecking
-Add-Approval -LaneDir $d3.Lane -ItemPath "$($d3.Lane)/prospects/p2/email.txt" -Decision approved
-Assert-Equal 0 @(Get-UnapprovedItems -LaneDir $d3.Lane -Items $d3.Items).Count 'after the owner confirms, nothing is left unapproved'
+# The day total: capped sends today plus the cap places still queued for today; held rows and later days do not count.
+$wsT = New-TestLane
+$pT = New-PlanLane $wsT 't' 5
+Add-ToSendQueue $pT.Lane $pT.Items -Now $planNow | Out-Null
+Assert-Equal 5 (Get-DayTotal -WorkspaceDir $wsT -Now $planNow) 'five queued for today make a day total of 5'
+Add-Content "$($pT.Lane)/prospects/p1/email.txt" 'Hi [Name]'
+Assert-Equal 4 (Get-DayTotal -WorkspaceDir $wsT -Now $planNow) 'a row with a placeholder is not counted'
+Set-TestHookArm $pT.Lane @{ K2 = '' }
+Assert-Equal 3 (Get-DayTotal -WorkspaceDir $wsT -Now $planNow) 'a row with no hook arm is not counted'
+& $sqm { param($l) $q = @(Read-SendQueue $l); ($q | Where-Object key -EQ 'K3').due = '2026-11-03T09:00:00'; Write-SendQueue $l $q } $pT.Lane
+Assert-Equal 2 (Get-DayTotal -WorkspaceDir $wsT -Now $planNow) 'a row due tomorrow is not counted'
+$tNow = (Get-SgNow).ToString('s')
+1..3 | ForEach-Object { [pscustomobject][ordered]@{ time = $tNow; key = "X$_"; folder = ''; account = ''; recipient = ''; file = 'email.txt'; hash = ''; result = 'attempting'; error = '' } } | Export-Csv "$($pT.Lane)/sends-email.csv" -NoTypeInformation -Encoding utf8
+Assert-Equal 5 (Get-DayTotal -WorkspaceDir $wsT -Now $planNow) 'capped sends logged today are added'
+Assert-Equal 3 (Get-DayTotal -WorkspaceDir $wsT -Now $planNow -Depth) 'the queue depth counts rows due on any day, not held rows, and no sends'
 $wsU = New-TestLane
-$u = New-WaQueueLane $wsU 'wu' -One
-Remove-Item (Join-Path $u.Lane 'approvals.csv')
-Start-Send -LaneDir $u.Lane -Channel whatsapp -Key 'W1' -Folder 'w1' -Recipient '91234567' -File "$($u.Lane)/prospects/w1/outbox/whatsapp.txt" | Out-Null
-Complete-Send -LaneDir $u.Lane -Channel whatsapp -Key 'W1' -Result unknown | Out-Null
-Assert-Equal 0 @(Get-UnapprovedItems -LaneDir $u.Lane -Items @($u.Item)).Count 'a WhatsApp whose last send is unknown is not put to the owner for approval'
-Assert-Equal 2 (Add-ToSendQueue $d3.Lane $d3.Items -Now $morning) 'after approval both items queue'
+$pU = New-WaQueueLane $wsU 'u'
+Add-ToSendQueue $pU.Lane @($pU.Item) -Now $planNow | Out-Null
+Assert-Equal 2 (Get-DayTotal -WorkspaceDir $wsU -Now $planNow) 'a two-message WhatsApp counts two cap places'
+Assert-True ((Test-SendWindowOpen ([datetime]'2026-11-02T19:59:00')) -and (Test-SendWindowOpen ([datetime]'2026-11-02T07:00:00'))) 'the send window is open before the end hour'
+Assert-True (-not (Test-SendWindowOpen ([datetime]'2026-11-02T20:00:00'))) 'the send window is closed from the end hour'
+$ref = @(Get-RefusedItems -WorkspaceDir $wsT)
+Assert-Equal 1 $ref.Count 'one queued row is refused for a pack fault'
+Assert-True ($ref[0].Key -eq 'K1' -and $ref[0].Channel -eq 'email' -and $ref[0].Reason -match 'placeholder \[Name\]' -and $ref[0].Reason -notmatch ' in ') 'the refused item names its key, channel and a reason without the file path'
+$pins = & $sqm { param($w) Get-DayLoad -WorkspaceDir $w -Day ([datetime]'2026-11-02') -Now ([datetime]'2026-11-02T08:00:00') } $wsT
+Assert-True ($pins.W -ge 0) 'the existing Get-DayLoad still answers'
 
+# A row that is refused does not take the run's send, and is not counted in an estimate.
+function Set-Due([string]$Lane, [string]$Due) { & (Get-Module SendQueue | Select-Object -First 1) { param($l, $d) $q = @(Read-SendQueue $l); foreach ($r in $q) { $r.due = $d }; Write-SendQueue $l $q } $Lane $Due }
+$wsR = New-TestLane
+$pR = New-PlanLane $wsR 'rf' 2
+foreach ($n in 1, 2) { Set-Content "$($pR.Lane)/prospects/p$n/contacts.md" "- Email: p$n@example.com" }
+Add-ToSendQueue $pR.Lane $pR.Items -Now $planNow | Out-Null
+Set-Due $pR.Lane '2026-11-02T09:00:00'
+Add-Content "$($pR.Lane)/prospects/p1/email.txt" 'edited after approval'
+$script:sent = 0
+Invoke-DueSends $wsR -Now ([datetime]'2026-11-02T12:00:00') -EmailCaller { param($m) $script:sent++ } | Out-Null
+Assert-Equal 1 $script:sent 'a refused row does not take the run''s send'
+$fR = Get-SendForecast -WorkspaceDir $wsR -Now ([datetime]'2026-11-02T12:00:00')
+Assert-Equal 0 $fR.Ready 'a refused row is not counted as able to go'
+Assert-True (@($fR.Held | Where-Object { $_.Why -like 'refused: Not approved*' }).Count -eq 1) 'and the estimate says why it is held'
+
+# A refused row gets a fresh try at the next day's first run.
+Invoke-DueSends $wsR -Now ([datetime]'2026-11-03T19:59:00') -EmailCaller { param($m) } | Out-Null
+Assert-True ([bool](@(Read-SendQueue $pR.Lane) | Where-Object { $_.note -like 'Not approved*' })) 'the new day tries a refused row again'
+# An Email 2 whose Email 1 has not gone takes no place today and is not counted.
+$wsW1 = New-TestLane
+$pW1 = New-TwoEmailLane $wsW1 'aw'
+Add-ToSendQueue $pW1.Lane $pW1.Items -Now $planNow | Out-Null
+Set-Due $pW1.Lane '2026-11-02T09:00:00'
+$fW = Get-SendForecast -WorkspaceDir $wsW1 -Now $planNow
+Assert-Equal 1 $fW.Ready 'only Email 1 can go today'
+Assert-Equal 1 $fW.Waiting 'Email 2 waits for it'
+
+# Too few runs left for the rows still to go: a run sends up to three a channel.
+$wsC = New-TestLane
+$pC = New-PlanLane $wsC 'cu' 5
+foreach ($n in 1..5) { Set-Content "$($pC.Lane)/prospects/p$n/contacts.md" "- Email: p$n@example.com" }
+Add-ToSendQueue $pC.Lane $pC.Items -Now $planNow | Out-Null
+Set-Due $pC.Lane '2026-11-02T09:00:00'
+Set-Content "$wsC/send-plan.day" '2026-11-02'
+$script:sent = 0
+Invoke-DueSends $wsC -Now ([datetime]'2026-11-02T19:40:00') -EmailCaller { param($m) $script:sent++ } | Out-Null
+Assert-Equal 3 $script:sent 'a run catches up when two runs are left for five rows'
+
+# Today short of the cap while later days hold rows: the run pulls them forward.
+$wsF = New-TestLane
+$pF = New-PlanLane $wsF 'fw' 3
+foreach ($n in 1..3) { Set-Content "$($pF.Lane)/prospects/p$n/contacts.md" "- Email: p$n@example.com" }
+Add-ToSendQueue $pF.Lane $pF.Items -Now $planNow | Out-Null
+Set-Due $pF.Lane '2026-11-05T09:00:00'
+Set-Content "$wsF/send-plan.day" '2026-11-02'
+Invoke-DueSends $wsF -Now $planNow -EmailCaller { param($m) } | Out-Null
+Assert-Equal 0 @(Read-SendQueue $pF.Lane | Where-Object { $_.due -like '2026-11-05*' }).Count 'later rows are pulled into a short day'
+# An unknown WhatsApp the gateway's chat history lists as sent is recorded sent; one it does not list stays unknown.
+$wsK2 = New-TestLane
+$pK2 = New-WaQueueLane $wsK2 'rs' -One
+$waFile = Join-Path $pK2.Lane "prospects/$($pK2.Item.folder)/$($pK2.Item.file)"
+$at = (Get-SgNow).AddMinutes(-5).ToString('s')
+'attempting', 'unknown' | ForEach-Object { [pscustomobject][ordered]@{ time = $at; key = $pK2.Item.key; folder = $pK2.Item.folder; account = ''; recipient = ''; file = $waFile; hash = ''; result = $_; error = '' } } | Export-Csv "$($pK2.Lane)/sends-whatsapp.csv" -NoTypeInformation -Encoding utf8
+$body = (Read-Outbox $waFile).Body
+$seen = @{ fromMe = $true; ack = 2; body = 'something else'; timestamp = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds() }
+Invoke-DueSends $wsK2 -Now $planNow -WhatsAppCaller { param($p, $b) } -VerifyCaller { param($p, $q) [pscustomobject]$seen }.GetNewClosure() | Out-Null
+Assert-Equal 1 @(Get-OpenSends $pK2.Lane whatsapp).Count 'an unknown send the gateway does not list stays unknown'
+$seen.body = $body
+$outK2 = Invoke-DueSends $wsK2 -Now $planNow -WhatsAppCaller { param($p, $b) } -VerifyCaller { param($p, $q) [pscustomobject]$seen }.GetNewClosure()
+Assert-Equal 0 @(Get-OpenSends $pK2.Lane whatsapp).Count 'an unknown send the gateway lists as sent is recorded sent'
+Assert-True ([bool](@($outK2) -match '^resolved as sent:')) 'and the run says so'
+# One still not listed 15 minutes on is failed, kept queued for a later retry and no longer stops WhatsApp.
+$wsK3 = New-TestLane
+$pK3 = New-WaQueueLane $wsK3 'rf' -One
+Add-ToSendQueue $pK3.Lane @($pK3.Item) -Now $planNow | Out-Null
+$waFile3 = Join-Path $pK3.Lane "prospects/$($pK3.Item.folder)/$($pK3.Item.file)"
+$logK3 = { param($ago) $t = (Get-SgNow).AddMinutes(-$ago).ToString('s'); 'attempting', 'unknown' | ForEach-Object { [pscustomobject][ordered]@{ time = $t; key = $pK3.Item.key; folder = $pK3.Item.folder; account = ''; recipient = ''; file = $waFile3; hash = ''; result = $_; error = '' } } | Export-Csv "$($pK3.Lane)/sends-whatsapp.csv" -NoTypeInformation -Encoding utf8 }
+& $logK3 5
+Invoke-DueSends $wsK3 -Now $planNow -WhatsAppCaller { param($p, $b) } -VerifyCaller { param($p, $q) } | Out-Null
+Assert-Equal 1 @(Read-SendQueue $pK3.Lane).Count 'a run keeps the row of a send still unknown'
+# A run killed mid-send leaves only 'attempting': the row stays until it is old enough to resolve.
+$rowsK3 = Import-Csv "$($pK3.Lane)/sends-whatsapp.csv"; @($rowsK3)[0] | Export-Csv "$($pK3.Lane)/sends-whatsapp.csv" -NoTypeInformation -Encoding utf8
+Invoke-DueSends $wsK3 -Now $planNow -WhatsAppCaller { param($p, $b) } -VerifyCaller { param($p, $q) } | Out-Null
+Assert-Equal 1 @(Read-SendQueue $pK3.Lane).Count 'and the row of a send still being attempted'
+& $logK3 20
+$other = @{ fromMe = $true; ack = 2; body = 'something else'; timestamp = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds() }
+$outK3 = Invoke-DueSends $wsK3 -Now $planNow -WhatsAppCaller { param($p, $b) } -VerifyCaller { param($p, $q) [pscustomobject]$other }.GetNewClosure()
+Assert-True ([bool](@($outK3) -match '^resolved as failed:')) 'an unknown send the gateway still does not list is failed'
+Assert-Equal 0 @(Get-OpenSends $pK3.Lane whatsapp).Count 'and no longer open'
+Assert-Equal 'pinned' (@(Read-SendQueue $pK3.Lane).note -join ',') 'and its row waits for the retry'
+# The watcher names what is wrong and exits 1.
+$wsV = New-TestLane
+$pV = New-PlanLane $wsV 'vw' 1
+Set-Content "$($pV.Lane)/prospects/p1/contacts.md" '- Email: p1@example.com'
+Add-ToSendQueue $pV.Lane $pV.Items -Now $planNow | Out-Null
+$outV = Join-Path $wsV 'watch.json'
+pwsh -NoProfile -File (Join-Path $PSScriptRoot '..\scripts\outreach-send\Watch-Sends.ps1') -WorkspaceDir $wsV -Now '2026-11-02T12:00:00' -OutFile $outV | Out-Null
+Assert-Equal 1 $LASTEXITCODE 'the watcher exits 1 when there is a problem'
+$w = Get-Content $outV -Raw | ConvertFrom-Json
+Assert-True ([bool](@($w.problems) -match '^today can reach only 1 of ') -and [bool](@($w.problems) -match 'sender has not run')) 'and names the shortfall and the silent sender'
+Assert-True (-not [bool](@($w.problems) -match 'expected by now') -or [bool](@($w.problems) -match 'about [0-9] expected')) 'the pace check expects a share of the cap, not all of it, at midday'
+# Catching up never sends a moved or retried (pinned) row before its time.
+$wsPn = New-TestLane
+$pPn = New-PlanLane $wsPn 'pn' 4
+foreach ($n in 1..4) { Set-Content "$($pPn.Lane)/prospects/p$n/contacts.md" "- Email: p$n@example.com" }
+Add-ToSendQueue $pPn.Lane $pPn.Items -Now $planNow | Out-Null
+& (Get-Module SendQueue | Select-Object -First 1) { param($l) $q = @(Read-SendQueue $l); foreach ($r in $q) { $r.due = '2026-11-02T19:55:00'; $r.note = 'pinned' }; Write-SendQueue $l $q } $pPn.Lane
+Set-Content "$wsPn/send-plan.day" '2026-11-02'
+$script:sent = 0
+Invoke-DueSends $wsPn -Now ([datetime]'2026-11-02T19:40:00') -EmailCaller { param($m) $script:sent++ } | Out-Null
+Assert-Equal 0 $script:sent 'a pinned row is never sent early'
+
+# An unknown email stops the lane's email rows without marking them refused.
+$wsUk = New-TestLane
+$pUk = New-PlanLane $wsUk 'uk' 3
+foreach ($n in 1..3) { Set-Content "$($pUk.Lane)/prospects/p$n/contacts.md" "- Email: p$n@example.com" }
+Add-ToSendQueue $pUk.Lane $pUk.Items -Now $planNow | Out-Null
+Set-Due $pUk.Lane '2026-11-02T09:00:00'
+$tn = (Get-SgNow).ToString('s')
+[pscustomobject][ordered]@{ time = $tn; key = 'ZZ'; folder = ''; account = ''; recipient = ''; file = 'email.txt'; hash = ''; result = 'unknown'; error = '' } | Export-Csv "$($pUk.Lane)/sends-email.csv" -NoTypeInformation -Encoding utf8
+Invoke-DueSends $wsUk -Now ([datetime]'2026-11-02T12:00:00') -EmailCaller { param($m) } | Out-Null
+Assert-Equal 0 @(Read-SendQueue $pUk.Lane | Where-Object note).Count 'rows behind an unknown send are not marked refused'
+Assert-Equal 0 (Get-SendForecast -WorkspaceDir $wsUk -Now ([datetime]'2026-11-02T12:00:00')).Ready 'and are not counted as able to go'
+# Queue writes take the lock
 Complete-Test

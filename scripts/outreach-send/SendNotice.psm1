@@ -25,22 +25,32 @@ function Get-NoticeChat([string]$LaneDir) {
     # The lane's notify_to: line (a WhatsApp group id or a mobile), else OWNER_MOBILE.
     $m = Select-String -LiteralPath (Join-Path $LaneDir 'lane.md') -Pattern '^\s*notify_to:\s*(\S+)' -ErrorAction SilentlyContinue | Select-Object -First 1
     $to = if ($m) { $m.Matches[0].Groups[1].Value } else { Get-SendSetting OWNER_MOBILE }
-    if ($to -match '^[\d-]+@g\.us$') { $to } else { ConvertTo-ChatId $to }
+    ConvertTo-ChatTarget $to
+}
+
+function Get-FailReason([string]$Result, [string]$Message) {
+    if ($Message -match 'no LID|numberExists') { 'not on WhatsApp' }
+    elseif ($Message -match 'Connection dropped') { 'gateway connection dropped' }
+    elseif ($Result -eq 'unknown') { 'timed out, may have gone' }
+    else { ($Message -replace '\s+', ' ').Trim() -replace '^(.{60}).+$', '$1' }
 }
 
 function Send-SendNotice {
     param(
         [Parameter(Mandatory)][string]$LaneDir, [Parameter(Mandatory)][string]$Channel, [Parameter(Mandatory)][string]$Key,
-        [Parameter(Mandatory)][string]$Result, [Parameter(Mandatory)]$Last,
+        [Parameter(Mandatory)][string]$Result, [Parameter(Mandatory)]$Last, [string]$Message = '',
         [scriptblock]$Caller = { param($path, $body) Invoke-Waha $path $body -TimeoutSec 10 }
     )
     if (-not (Test-NoticeDue $Channel $Result $Last.file)) { return }
     $ws = Split-Path (Split-Path $LaneDir -Parent) -Parent
-    $company = Get-Company $LaneDir $Key
+    $company = try { Get-Company $LaneDir $Key } catch { $null }
     $prospect = if ($company -and $company.name) { $company.name } else { $Key }
     $label = switch ($Result) { 'sent' { 'Sent' } 'failed' { 'Failed' } default { 'Unknown' } }
     $line = "${label}: $(Split-Path $LaneDir -Leaf) · $prospect · $Channel $(Get-PackNumber $Last.file) to $($Last.recipient) · $((Get-SgNow).ToString('HH:mm'))"
-    if ($Channel -in 'email', 'whatsapp') { $line += " · $(Get-SentToday $ws) of $(Get-DailyCap) today" }
+    if ($Channel -in 'email', 'whatsapp') { $line += " · $(Get-SentToday $ws) of $(Get-DailyCap -WorkspaceDir $ws) today" }
+    if ($Result -ne 'sent' -and ($why = Get-FailReason $Result $Message)) { $line += " · $why" }
+    # The hook arm, last, read only from the register; no caller supplies it.
+    $line += " · arm $(if ($company -and (Test-HookArm $company.hook_arm)) { $company.hook_arm } else { 'none' })"
     & $Caller '/api/sendText' @{ chatId = (Get-NoticeChat $LaneDir); text = $line } | Out-Null
 }
 

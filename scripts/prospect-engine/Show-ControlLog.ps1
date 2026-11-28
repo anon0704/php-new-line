@@ -50,6 +50,18 @@ $futureSent = [Math]::Min($open, $pace * $daysLeft)
 $projected = if ($null -ne $rate) { [Math]::Round($held + $booked + $rate * ($inFlight + $futureSent), 1) } else { $null }
 $poolDone = if ($pace -gt 0) { $Today.AddDays([Math]::Ceiling($open / $pace)).ToString('yyyy-MM-dd') } else { 'never at current pace' }
 
+# The same counts per hook arm, from the register's hook_arm.
+$armOf = Get-HookArms $LaneDir
+$incidents = @(Get-HookIncident $LaneDir)
+$keysOf = { param($s) @($log | Where-Object to -EQ $s | ForEach-Object key | Select-Object -Unique) }
+$sentK = & $keysOf 'sent'; $repK = & $keysOf 'replied'; $bookK = & $keysOf 'meeting-booked'
+$arms = [ordered]@{}
+foreach ($a in Get-HookArmList) {
+    $in = { param($ks) @($ks | Where-Object { $_ -and $armOf[$_] -ceq $a }).Count }
+    $inc = { param($ch) @($incidents | Where-Object { $_.channel -eq $ch -and $armOf[$_.key] -ceq $a }).Count }
+    $arms[$a] = [pscustomobject]@{ Reached = (& $in $sentK); Replied = (& $in $repK); NotPositive = (& $in $negative); Booked = (& $in $bookK); WhatsAppIncidents = (& $inc 'whatsapp'); EmailIncidents = (& $inc 'email') }
+}
+
 $lines = @("# Control log: $(Split-Path $LaneDir -Leaf)", '', "As of $($Today.ToString('yyyy-MM-dd')).", '', '| Stage | Companies ever reached |', '|---|---|')
 foreach ($s in $stages) { $lines += "| $s | $($ever[$s]) |" }
 $lines += @('', '| Measure | Value |', '|---|---|',
@@ -62,5 +74,29 @@ $lines += @('', '| Measure | Value |', '|---|---|',
     "| Sent-to-held rate | $(if ($null -ne $rate) { [Math]::Round($rate, 3) } else { '-' }) ($rateNote) |",
     "| Projected meetings held by $($Deadline.ToString('yyyy-MM-dd')) | $(if ($null -ne $projected) { "$projected (pace $paceNote; rate $rateNote)" } else { '-' }) |",
     "| Lane meeting target | $($settings.meeting_target) |")
+$lines += @('', '| Hook arm | Reached | Any reply | Not-positive replies | Meetings booked | WhatsApp blocks/reports | Email blocks/reports |', '|---|---|---|---|---|---|---|')
+foreach ($a in $arms.Keys) {
+    $r = $arms[$a]
+    $lines += "| $a | $($r.Reached) | $($r.Replied) | $($r.NotPositive) | $($r.Booked) | $($r.WhatsAppIncidents) | $($r.EmailIncidents) |"
+}
+$counts = ($arms.Keys | ForEach-Object { "$_ $($arms[$_].Reached)" }) -join ', '
+$lines += @('', $(if (-not @($arms.Values | Where-Object Reached -LT 800).Count) { 'Read-out point reached: every arm has reached 800 companies.' } else { "Directional: no winner until every arm reaches 800 companies ($counts)." }))
+
+# Renewal figures (R10): only when the lane sets an InMail allowance and its subscription window.
+$renewal = $null
+if ($settings.inmail_allowance) {
+    if ($settings.subscription_window -notmatch '^(\d{4}-\d{2}-\d{2})\.\.(\d{4}-\d{2}-\d{2})$') { throw "Setting 'subscription_window' must be 'YYYY-MM-DD..YYYY-MM-DD'." }
+    $from = $Matches[1]; $until = $Matches[2]
+    $inWindow = { param($t) $d = "$t".Substring(0, [Math]::Min(10, "$t".Length)); $d -ge $from -and $d -le $until }
+    $sendsCsv = Join-Path $LaneDir 'sends-linkedin.csv'
+    $sends = if (Test-Path -LiteralPath $sendsCsv) { @(Import-Csv -LiteralPath $sendsCsv) } else { @() }
+    $credits = @($sends | Where-Object { (Split-Path $_.file -Leaf) -like 'linkedin-inmail-*' } |
+        Group-Object { "$($_.key)|$(Split-Path $_.file -Leaf)" } |
+        Where-Object { $_.Group[-1].result -eq 'sent' -and (& $inWindow $_.Group[-1].time) }).Count
+    $replies = @($log | Where-Object { $_.to -eq 'replied' -and $_.reason -eq 'linkedin' -and (& $inWindow $_.time) } | ForEach-Object key | Select-Object -Unique).Count
+    $meetings = @($log | Where-Object { $_.to -in 'meeting-booked', 'meeting-held' -and (& $inWindow $_.time) } | ForEach-Object key | Select-Object -Unique).Count
+    $renewal = [pscustomobject]@{ Credits = $credits; Allowance = [int]$settings.inmail_allowance; Replies = $replies; Meetings = $meetings }
+    $lines += @('', "InMail credits used: $credits of $($renewal.Allowance) ($from to $until). LinkedIn replies: $replies. Meetings: $meetings.")
+}
 Set-Content (Join-Path $LaneDir 'control-log.md') -Encoding utf8 -Value $lines
-[pscustomobject]@{ Ever = $ever; Positive = $positive.Count; Booked = $booked; Held = $held; Open = $open; Pace = $pace; PaceNote = $paceNote; Rate = $rate; RateNote = $rateNote; Projected = $projected; PoolDone = $poolDone; Target = $settings.meeting_target }
+[pscustomobject]@{ Arms = $arms; Renewal = $renewal; Ever = $ever; Positive = $positive.Count; Booked = $booked; Held = $held; Open = $open; Pace = $pace; PaceNote = $paceNote; Rate = $rate; RateNote = $rateNote; Projected = $projected; PoolDone = $poolDone; Target = $settings.meeting_target }
