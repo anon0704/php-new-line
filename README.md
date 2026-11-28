@@ -12,7 +12,7 @@ An agent-assisted outreach system for Paul Hype Page's accounting service for lo
 | 4 | Sending | skill: [outreach-send](.claude/skills/outreach-send/SKILL.md) + [scripts/outreach-send](scripts/outreach-send) | Built |
 | 5 | Run the whole first-contact chain for one batch, stopping only for the owner's B- review | skill: [chain-run](.claude/skills/chain-run/SKILL.md) + [scripts/chain](scripts/chain) | Built |
 | 2, 4 | LinkedIn Sales Navigator operator for contact discovery and sending | skill: [sales-navigator](.claude/skills/sales-navigator/SKILL.md) | Built |
-| 6 | Responses and follow-up | later | Not scoped |
+| 6 | WhatsApp replies recorded and classified, each human one posted with a chase draft | [scripts/reply-desk](scripts/reply-desk) | Built |
 
 Claude Code is the supported agent. The engine runs on a Windows PC (PowerShell 7, Task Scheduler, Docker, Claude in Chrome), not on GitHub.
 

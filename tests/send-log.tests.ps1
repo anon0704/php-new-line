@@ -38,6 +38,20 @@ Set-Content "$lane/prospects/$folder/contacts.md" "- Mobile: 91234567`n- Email: 
 New-Item -ItemType File (Join-Path $ws 'send-stop') | Out-Null
 Assert-True ((Test-Sendable $lane linkedin $key $folder 'boss@example.com') -match 'stopped') 'the stop file blocks every channel'
 Remove-Item (Join-Path $ws 'send-stop')
+# A number in any lane's do-not-contact.csv is never sent to (reply desk, stop requests).
+Assert-Equal '' (Test-Sendable $lane whatsapp $key $folder '91234567') 'a mobile not in any do-not-contact.csv may go'
+$other = Join-Path $ws 'lanes/lane-b'; New-Item -ItemType Directory $other -Force | Out-Null
+[pscustomobject]@{ time = '2026-11-13T10:00:00'; key = 'X'; number = '6591234567'; msg_id = 'm1' } | Export-Csv "$other/do-not-contact.csv" -NoTypeInformation
+Assert-True ((Test-Sendable $lane whatsapp $key $folder '+65 9123 4567') -match 'do-not-contact') 'a number blocked in another lane is refused here'
+Assert-True ((Test-Sendable $lane whatsapp $key $folder '91234567') -match 'do-not-contact') 'the block matches with or without the country code'
+Assert-True ((Test-Sendable $lane whatsapp $key $folder '(65) 9123-4567') -match 'do-not-contact') 'a number written with punctuation is still blocked'
+Assert-Equal '' (Test-Sendable $lane email $key $folder 'boss@example.com' $out) 'an email address is unaffected by the block'
+Assert-Equal '' (Test-Sendable $lane call $key $folder '91234567') 'a call already made to a blocked number can still be logged'
+Set-Content "$other/do-not-contact.csv" "number,number`n91234567,x" -Encoding utf8   # duplicate headers: Import-Csv throws
+Assert-True ((Test-Sendable $lane whatsapp $key $folder '91234567') -match 'do-not-contact') 'a corrupt do-not-contact.csv still blocks a number it lists, by raw text'
+Set-Content "$other/do-not-contact.csv" "number,number`nnothing,x" -Encoding utf8
+Assert-Equal '' (Test-Sendable $lane whatsapp $key $folder '91234567') 'a corrupt do-not-contact.csv that lists nothing does not stop other sends'
+Remove-Item "$other/do-not-contact.csv"
 $noOwner = New-TestSendLane (New-TestLane) 'lane-x' -NoOwner
 Assert-True ((Test-Sendable $noOwner email $key $folder 'boss@example.com') -match 'reply_owner') 'a lane with no reply owner is refused'
 

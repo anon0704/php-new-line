@@ -39,4 +39,4 @@ pwsh -NoProfile -File scripts/prospect-engine/Show-ControlLog.ps1 -LaneDir "$(cy
 - `git ls-files 'a', 'b'` with two pathspecs in one PowerShell call returned nothing; use one call per pathspec.
 - Show-ControlLog needs a `deadline` in `lane.md` or `-Deadline`.
 - `Split-Path` of a root file returns empty; default to `.` before `Join-Path`.
-- Never run the skills' send paths (`Invoke-DueSends`, `outreach-send`) to test; they contact real people.
+- Never run the skills' send paths (`Invoke-DueSends`, `Invoke-ReplyDesk`, `outreach-send`) to test; they message real people.
