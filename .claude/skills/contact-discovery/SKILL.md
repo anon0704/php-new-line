@@ -44,7 +44,7 @@ Establish the actual company identity, baseline coverage, missing useful fields 
 
 ### 2. Company, people and reachability search
 
-Invoke `sales:account-research` (company and people) and `prospecting` (sources and enrichment) as skills, so their built-in structure applies. Invoke `anthropic-skills:deep-research` for material gaps. Run them as one coherent pass without duplicate reports or lookups.
+Invoke `sales:account-research` (company and people) as a skill, so its built-in structure applies. Invoke `anthropic-skills:deep-research` for material gaps. Run them as one coherent pass without duplicate reports or lookups.
 
 Early in people research, before LinkedIn, run a general web search for each known owner's name together with the company name, and again with any group name. Press, association and award articles often name owners and directors that LinkedIn hides. Use only pages you open and can cite; an AI overview or search summary is never evidence.
 

@@ -23,7 +23,7 @@ lane's lead source ──> [3] collect & rank prospects ──> prospect folder 
                          human sends the chase
 ```
 
-[5] runs this chain for a prospect or a batch, up to the send queue. [2] and then [1] work from the prospect folder [3] creates. The form of [5] is a delivery decision in [plans/engine-implementation-plan.md](plans/engine-implementation-plan.md).
+[5], the chain-run skill, runs this chain for a batch, up to the send queue. [2] and then [1] work from the prospect folder [3] creates.
 
 ## Handoffs
 
@@ -39,6 +39,37 @@ lane's lead source ──> [3] collect & rank prospects ──> prospect folder 
 
 Build state, order and acceptance are in [plans/engine-implementation-plan.md](plans/engine-implementation-plan.md), not here.
 
+## Scripts at a glance
+
+Run by skills and scheduled tasks; each takes a lane or workspace path, never a hard-coded folder. Tests are in `tests/`, one script per module.
+
+| Script | Does |
+|---|---|
+| `prospect-engine/Invoke-Refresh.ps1`, `sources/*.psm1` (`DataGovSg`, `Contractors`, `MyCareersFuture`) | Collect a lane's leads: data.gov.sg datasets, BCA contractors, MyCareersFuture job ads |
+| `prospect-engine/Acra.psm1` | Checks a company against the ACRA entities dataset |
+| `prospect-engine/LaneSettings.psm1` | Reads the `prospect-collection` block of a lane's `lane.md`; a lane without owner approval does not run |
+| `prospect-engine/Register.psm1` | A lane's prospect register and status log |
+| `prospect-engine/Select-Prospects.ps1` | Picks the day's prospects, or confirms the picks and creates their folders |
+| `prospect-engine/Set-HookArm.ps1` | The only writer of a prospect's hook arm (A, B+ or B-) |
+| `prospect-engine/Show-ControlLog.ps1` | Writes the lane's control log and meeting projection |
+| `chain/Chain.psm1` | The only writer of `approvals.csv`, `rotation-log.csv` and `chain-telemetry.csv` |
+| `chain/Start-ChainLoop.ps1` | Runs headless chain runs until enough messages are queued, then rests until morning |
+| `calls/CallTracker.psm1`, `Update-CallTracker.ps1` | Builds the owner's `call-tracker.csv` from every lane and logs the calls recorded in it |
+| `outreach-send/SendLog.psm1`, `SendQueue.psm1` | The only writer of the send logs; the daily queue within the legal cap |
+| `outreach-send/Send-Email.psm1`, `Send-WhatsApp.psm1` | Send one outbox email or WhatsApp exactly as written (WhatsApp through the user's own WAHA gateway) |
+| `outreach-send/SendNotice.psm1` | One WhatsApp line per send to the lane's `notify_to` chat |
+| `outreach-send/MorningReport.psm1`, `Send-MorningReport.ps1` | The 8:30 WhatsApp of yesterday's outreach and today's scheduled sends |
+| `outreach-send/TimeoutPings.psm1`, `Send-TimeoutPings.ps1` | Hourly Telegram ping while any send's result is unknown |
+| `outreach-send/Invoke-DueSends.ps1` | Scheduled every 10 minutes, 8:00-20:00: sends what is due, writes the status file and, on `main`, pulls |
+| `outreach-send/Watch-Sends.ps1` | Reports whether today's sends are on track; sends nothing |
+| `outreach-send/Write-OutreachStatus.ps1` | Writes `.local/status/outreach.json` for the owner's dashboard |
+| `outreach-send/Write-HookReview.ps1` | Writes a lane's B- review file and its number map |
+| `outreach-send/Start-PortalRun.ps1` | Headless portal run; not registered, portal runs happen on request in an app session |
+| `outreach-send/Set-SendSettings.ps1`, `Register-SendTasks.ps1`, `Test-SendSetup.ps1` | Setup: save sending settings, register the four scheduled tasks, check readiness |
+| `outreach-send/New-SendTestLane.ps1` | Builds the invented `send-test` lane for an end-to-end test to the owner's own routes |
+| `reply-desk/Invoke-ReplyDesk.ps1`, `ReplyDesk.psm1` | Scheduled every 5 minutes: records new WhatsApp replies and posts each human one to the lane's `notify_to` chat |
+| `reply-desk/ReplyClass.psm1`, `ReplyDraft.psm1` | Classify a reply by its text; write its chase draft |
+
 ## Where the rules come from
 
 Skills read the business rules at run time from the workspace's `rules/` documents, and each lane's settings from its `lane.md`, found through `WORKSPACE_DIR` (see [data-boundary.md](data-boundary.md)). Changing what the engine says or does for a lane means editing those documents, not the skills or scripts.
@@ -47,13 +78,13 @@ Engine skills run only in a Claude Code session opened in this repository, which
 
 ## Workspace and lanes
 
-Each business has one workspace, shared by its teams: `README.md`, `rules/`, `collateral/`, `lanes/`, `evidence/`, `working/`. A lane is one lead source and segment, in `lanes/<lane>/` (a lowercase hyphenated slug) holding `lane.md`, `prospects.csv`, `approvals.csv`, `reports/` (where the prospect engine also keeps its run record, `prospect-engine-workings.md`, and a handoff per run) and `prospects/<company>/`, plus the send logs (`sends-<channel>.csv`, add-only) and `send-queue.csv` (the send list: every approved item, planned by `Update-SendPlan` at 27 emails and WhatsApps a day for the business, at most 7 of them follow-ups, first contacts shared equally between lanes in the prospect engine's order, and portal items due after their company's first send; written only under the workspace's `send-queue.lock`), and the prospect engine's files: `prospect-log.csv` (add-only status history), `evidence.csv`, `match-answers.csv`, `unresolved-ads.csv`, `control-log.md`, `run-telemetry.csv` and `raw/` downloads; and the reply desk's `replies.csv`, `reply-pings.csv` and `do-not-contact.csv` (add-only, written only by the reply desk; the sender reads `do-not-contact.csv` and never sends to a number in any lane's file). Lanes share every workflow stage and differ only by `lane.md` and their lead source. `lane.md` holds the lane's settings (lead source, daily target, segment, and the prospect engine's `prospect-collection` block: collector, sources, search terms, refresh cadence, minimum requirements, staff limit, points, meeting target and daily target with their reasoning) and the rules that apply only to that lane: need and angle, the collateral items its first-contact pack uses, research signals, segment hypothesis and any open datasets for contact research. Rules shared by every lane, including each collateral item's definition, live in `rules/`. A business's `rules/` must hold approved business-model, sales-plan and messaging documents before the engine runs for it.
+Each business has one workspace, shared by its teams: `README.md`, `rules/`, `collateral/`, `lanes/`, `evidence/`, `working/`. A lane is one lead source and segment, in `lanes/<lane>/` (a lowercase hyphenated slug) holding `lane.md`, `prospects.csv`, `approvals.csv`, `reports/` (where the prospect engine also keeps its run record, `prospect-engine-workings.md`, and a handoff per run) and `prospects/<company>/`, plus the send logs (`sends-<channel>.csv`, add-only) and `send-queue.csv` (the send list: every approved item, planned by `Update-SendPlan` at 27 emails and WhatsApps a day for the business unless `cap-override.json` raises it, at most 7 of them follow-ups, first contacts shared equally between lanes in the prospect engine's order, and portal items due after their company's first send; written only under the workspace's `send-queue.lock`), and the prospect engine's files: `prospect-log.csv` (add-only status history), `evidence.csv`, `match-answers.csv`, `unresolved-ads.csv`, `control-log.md`, `run-telemetry.csv` and `raw/` downloads; and the reply desk's `replies.csv`, `reply-pings.csv` and `do-not-contact.csv` (add-only, written only by the reply desk; the sender reads `do-not-contact.csv` and never sends to a number in any lane's file). Lanes share every workflow stage and differ only by `lane.md` and their lead source. `lane.md` holds the lane's settings (lead source, daily target, segment, and the prospect engine's `prospect-collection` block: collector, sources, search terms, refresh cadence, minimum requirements, staff limit, points, meeting target and daily target with their reasoning) and the rules that apply only to that lane: need and angle, the collateral items its first-contact pack uses, research signals, segment hypothesis and any open datasets for contact research. Rules shared by every lane, including each collateral item's definition, live in `rules/`. A business's `rules/` must hold approved business-model, sales-plan and messaging documents before the engine runs for it.
 
 **One runner per lane.** Each lane is run by one user at a time. Only the agent writes the lane's CSVs, only for the lane it is running; people read them and ask the agent for changes. The prospect register and its log are written only through `scripts/prospect-engine/Register.psm1`, which the agent runs; the stage owner decides each change.
 
 **Status.** `prospects.csv` has one row per company with a `status` column, and workflow state is shown only there, never by moving files. Main path, forward only: `found`, `qualified`, `selected`, `contacts-found`, `pack-ready`, `approved`, `sent`, `replied`, `meeting-booked`, `meeting-held`. Off the path: `not-qualified` (with its reasons; returns to `qualified` when they clear) and `closed` (final). Two returns are allowed: a pick the owner drops (from `selected` or `contacts-found`) goes back to `qualified`, and an approved pack with a rejected item goes back to `pack-ready`. The prospect engine sets `found` to `selected` and `not-qualified`; collateral-prep sets `pack-ready`; the agent sets `approved` from `approvals.csv`; component 4's send log sets `sent` on a prospect's first send (from `pack-ready` or `approved`); component 6 (the reply desk, `scripts/reply-desk/`) sets `replied` on a prospect's first human WhatsApp reply, with no positive flag; and the agent sets the later statuses, and a reply's positive flag, on the owner's word. Contact discovery does not change the status; the chain sets `contacts-found` after contact discovery writes `contacts.md`. Every change is appended to `prospect-log.csv`, from which the control log counts.
 
-**Approvals.** `approvals.csv` is add-only. Each row records time, item, version, decision and an optional note; rows are never edited or deleted. An item's version is its file name plus a short hash of its contents. In a chain run the owner approves the whole review batch with one "yes", or "yes except" named items; the chain adds one row per approved item, after outreach-send copies each edited mailbox draft back to its outbox file. `scripts/chain/Chain.psm1` is the only writer of `approvals.csv`, `rotation-log.csv` and `chain-telemetry.csv`. Outside a chain run the agent first reads back the exact item and version, then adds one row.
+**Approvals.** `approvals.csv` is add-only. Each row records time, item, version, decision and an optional note; rows are never edited or deleted. An item's version is its file name plus a short hash of its contents. A chain run approves A and B+ hook-arm items itself after the independent review; the owner answers the B- hook review ("B yes all", "B yes except 3, 7" or "B 4: <note>"), and outreach-send copies each edited mailbox draft back to its outbox file before approval. Each approved file gets one row. `Add-Approval` adds an approved row only inside a chain run.
 
 **Adding a lane.** A lane is a lead source, a segment and a new `lane.md`, never a new engine.
 
