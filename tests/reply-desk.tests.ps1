@@ -173,6 +173,13 @@ Invoke-ReplyCapture -WorkspaceDir $wsx -Caller (New-Gateway @() @() @{}) -Sessio
 Invoke-ReplyCapture -WorkspaceDir $wsx -Caller $gwx -Session 'test' -Now $now | Out-Null
 Assert-Equal 1 @(Import-Csv "$lanex/replies.csv").Count 'a reply under a linked id the chat list omits is found on the next run'
 
+# A send logged without the country code is still read under the full number.
+$wsb = New-TestLane
+$laneb = New-ReplyLane $wsb 'm' @(@{ key = 'W1'; name = 'Bare Pte'; number = '91110081'; status = 'sent'; sent = $sendAt })
+(Get-Content "$laneb/sends-whatsapp.csv") -replace '\+65 91110081', '91110081' | Set-Content "$laneb/sends-whatsapp.csv"
+Invoke-ReplyCapture -WorkspaceDir $wsb -Caller (New-Gateway @() @() @{ '6591110081@c.us' = @(msg 'w1' $false 'please remove me' ($sendEpoch + 50)) }) -Session 'test' -Now $now | Out-Null
+Assert-Equal '6591110081' (Import-Csv "$laneb/do-not-contact.csv" | ForEach-Object number) 'a stop from a number logged without 65 is read and blocked'
+
 # U4: pings. A lane with chase lines and a notify chat; the post caller records every call.
 $env:CHASE_SLOT_HOURS = '11:00,15:30'
 $ws6 = New-TestLane

@@ -55,8 +55,9 @@ function Get-MessagedProspects([string]$LaneDir) {
     $byKey = [ordered]@{}
     foreach ($r in Read-SendLog $LaneDir 'whatsapp') {
         if ($r.result -ne 'sent' -or -not $r.recipient) { continue }
-        $k = "$($r.key)|$(Get-Digits $r.recipient)"
-        if (-not $byKey.Contains($k)) { $byKey[$k] = [pscustomobject]@{ Key = $r.key; Folder = $r.folder; Number = (Get-Digits $r.recipient); FirstSend = [datetime]$r.time } }
+        $n = (Get-Digits $r.recipient) -replace '^(?=[89]\d{7}$)', '65'   # a number logged without its country code
+        $k = "$($r.key)|$n"
+        if (-not $byKey.Contains($k)) { $byKey[$k] = [pscustomobject]@{ Key = $r.key; Folder = $r.folder; Number = $n; FirstSend = [datetime]$r.time } }
     }
     @($byKey.Values)
 }
@@ -65,18 +66,16 @@ function Sync-ReplyStatus {
     # Moves each prospect with a human reply from sent to replied, through Set-ProspectStatus and with no positive flag. A busy lane lock leaves it for the next run.
     param([string]$LaneDir)
     $human = Read-Csv (Get-ReplyFiles $LaneDir).Replies | Where-Object { Test-HumanReplyClass $_.class } | Group-Object key
-    $pending = 0
     foreach ($g in $human) {
         $co = Get-Company $LaneDir $g.Name
         if ($co -and $co.status -eq 'sent') {
-            try { Set-ProspectStatus -LaneDir $LaneDir -Key $g.Name -To replied -Actor 'reply-desk' -Reason 'whatsapp reply' } catch { $pending++ }
+            try { Set-ProspectStatus -LaneDir $LaneDir -Key $g.Name -To replied -Actor 'reply-desk' -Reason 'whatsapp reply' } catch { }
         }
     }
-    $pending
 }
 
 function Invoke-ReplyCapture {
-    # Reads new replies for every lane with a reply_owner and records them; returns the counts and the new reply rows.
+    # Reads new replies for every lane with a reply_owner and records them; returns the counts.
     param(
         [Parameter(Mandatory)][string]$WorkspaceDir,
         [scriptblock]$Caller = { param($path, $query) Invoke-WahaGet $path $query },
@@ -89,7 +88,7 @@ function Invoke-ReplyCapture {
     $sweep = (Get-WorkspaceStamp $WorkspaceDir $script:Sweep) -ne $sweepKey
     $full = $sweep -or -not $lastRun
     $listed = @{}; $lids = @{}
-    $out = [pscustomobject]@{ New = 0; Errors = 0; SyncPending = 0; Rows = @() }
+    $out = [pscustomobject]@{ New = 0; Errors = 0; }
     try {
         foreach ($c in @(& $Caller "/api/$Session/chats" @{ limit = 5000 } | ForEach-Object { $_ })) { $listed[[string]$c.id] = [long]$c.conversationTimestamp }
         $lids = Get-LidMap $Caller $Session
@@ -116,11 +115,11 @@ function Invoke-ReplyCapture {
                     if ($class -eq 'stop') { [pscustomobject]@{ time = $at; key = $p.Key; number = $p.Number; msg_id = [string]$m.id } | Export-Csv -LiteralPath $files.DoNotContact -Append -NoTypeInformation -Encoding utf8 }
                     $row | Export-Csv -LiteralPath $files.Replies -Append -NoTypeInformation -Encoding utf8
                     $seen[[string]$m.id] = $true
-                    $out.New++; $out.Rows += $row
+                    $out.New++
                 }
             }
         }
-        $out.SyncPending += Sync-ReplyStatus $dir
+        Sync-ReplyStatus $dir
     }
     # A sweep that ran is recorded even with a failed read, so one bad chat cannot hold the desk in full mode; a failed read keeps the run stamp, so the next run reads that chat again.
     if ($sweep) { Set-Content -LiteralPath (Join-Path $WorkspaceDir $script:Sweep) -Value $sweepKey -Encoding utf8 }

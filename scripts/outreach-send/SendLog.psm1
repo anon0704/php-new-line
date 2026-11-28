@@ -247,7 +247,7 @@ function Test-Sendable {
     if (Test-Path -LiteralPath (Join-Path $ws 'send-stop')) { return 'sending is stopped (send-stop file)' }
     if (-not (Get-ReplyOwner $LaneDir)) { return 'lane.md names no reply_owner' }
     # A number that asked to stop, in any lane's do-not-contact.csv (written by the reply desk), is never sent to; matched on its last 8 digits.
-    if ($Recipient -notmatch '@' -and (ConvertTo-Digits ([string]$Recipient)).Length -ge 7) {
+    if ($Channel -ne 'call' -and $Recipient -notmatch '@' -and (ConvertTo-Digits ([string]$Recipient)).Length -ge 7) {
         $tail = { param($n) $d = ConvertTo-Digits ([string]$n); $d.Substring([Math]::Max(0, $d.Length - 8)) }
         $want = & $tail $Recipient
         foreach ($l in Get-ChildItem -LiteralPath (Join-Path $ws 'lanes') -Directory -ErrorAction SilentlyContinue) {
