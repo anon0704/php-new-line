@@ -14,7 +14,7 @@ if (-not $WorkspaceDir) { $WorkspaceDir = Get-SendSetting WORKSPACE_DIR }
 $lane = Join-Path $WorkspaceDir 'lanes/send-test'
 if (Test-Path -LiteralPath $lane) { throw "Lane already exists: $lane (not overwritten)." }
 $key = 'TEST:SEND-TEST-1'; $name = 'SEND TEST COMPANY (TEST ONLY)'
-$d = Join-Path $lane 'prospects/send-test-company'
+$d = Join-Path $lane "prospects/$(Get-ProspectSlug ([pscustomobject]@{ key = $key; name = $name }))"
 New-Item -ItemType Directory -Force $d, (Join-Path $d 'outbox'), (Join-Path $lane 'reports') | Out-Null
 
 Set-Content (Join-Path $lane 'lane.md') -Encoding utf8 -Value @(

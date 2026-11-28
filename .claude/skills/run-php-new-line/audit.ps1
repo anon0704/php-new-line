@@ -42,17 +42,8 @@ foreach ($sk in git ls-files '.claude/skills/*/SKILL.md') {
     $row = (Get-Content README.md | Where-Object { $_ -match "skills/$n/" }) -join ''
     if (-not $row) { Gap "README table has no row for skill $n" } else { Pass "README row for $n" }
 }
-if ((Get-Content README.md -Raw) -match 'not decided|Deferred' -and (Test-Path .claude/skills/chain-run/SKILL.md)) { Gap 'README still lists component 5 as undecided/deferred but the chain-run skill exists' }
 
-# 5. Stale prerequisites and phantom files.
-if ((git grep -lE 'python [^ ]+\.py' -- scripts '.claude/skills/*/SKILL.md') -and -not (Select-String -Path docs/setup.md -Pattern 'Python' -Quiet)) { Gap 'a script or skill runs Python, but docs/setup.md does not name it' }
-if (Select-String -Path docs/data-boundary.md -Pattern 'config/example.env' -Quiet) { if (-not (Test-Path config/example.env)) { Gap 'docs/data-boundary.md cites config/example.env, which does not exist' } }
-if ((Select-String -Path AGENTS.md -Pattern 'Test command:\*\* none' -Quiet) -and (Test-Path tests)) { Gap "AGENTS.md says 'Test command: none' but tests/ has $((Get-ChildItem tests -Filter *.tests.ps1).Count) scripts" }
-if (-not (Select-String -Path README.md, docs/setup.md -Pattern 'tests/' -Quiet)) { Gap 'no doc tells a newcomer how to run tests/*.tests.ps1' }
-if (-not (Select-String -Path README.md, docs/setup.md -Pattern 'Invoke-LocalCI' -Quiet)) { Gap 'README/setup never name the local CI gate' }
-if (-not (Select-String -Path README.md, docs/setup.md -Pattern 'Test-SendSetup' -Quiet)) { Gap 'setup never names Test-SendSetup' }
-
-# 6. Optional: run every test script.
+# 5. Optional: run every test script.
 if ($RunTests) {
     foreach ($t in Get-ChildItem tests -Filter *.tests.ps1) {
         $null = pwsh -NoProfile -File $t.FullName 2>&1

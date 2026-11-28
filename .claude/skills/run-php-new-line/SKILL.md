@@ -14,13 +14,10 @@ PowerShell 7 repo with no server or GUI. Skills (`.claude/skills/`) are run by C
 ```bash
 pwsh -NoProfile -File .claude/skills/run-php-new-line/audit.ps1 -RunTests
 ```
-Read-only. Prints `PASS`/`GAP` lines and exits 1 on any gap. Checks: env and workspace folders, relative markdown links, every script named in a doc or skill, a README table row for each skill, prerequisites, test and CI instructions. Drop `-RunTests` for a few seconds instead of a few minutes.
+Read-only. Prints `PASS`/`GAP` lines and exits 1 on any gap. Drop `-RunTests` for a few seconds instead of a few minutes.
 
 ## Tests
-```bash
-for t in tests/*.tests.ps1; do pwsh -NoProfile -File "$t" | tail -1; done
-```
-One script per module; `send-queue` is the slowest. They use invented data in temp folders and fake SMTP, so nothing is sent. No Pester: each prints `All checks passed.`
+Run the command in `docs/setup.md`, "Checking your setup and your changes".
 
 ## Machine readiness (sends nothing)
 ```bash
@@ -33,6 +30,7 @@ Reports `ready` per channel and lane. "scheduled tasks not registered" means `Re
 ```bash
 T="$TEMP/audit/lane"; mkdir -p "$T"; cp "$WORKSPACE_DIR/lanes/<lane>/"{lane.md,prospects.csv,prospect-log.csv} "$T/"
 pwsh -NoProfile -File scripts/prospect-engine/Show-ControlLog.ps1 -LaneDir "$(cygpath -w "$T")" -Deadline 2026-12-31
+rm -rf "$T"
 ```
 
 ## Gotchas

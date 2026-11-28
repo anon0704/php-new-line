@@ -2,7 +2,7 @@
 
 An agent-assisted outreach system for Paul Hype Page's accounting service for local Singapore owner-led businesses. It turns a lead from a lane's lead source into a researched prospect, its contact routes and a reviewed first-contact pack, then sends the approved items.
 
-**Status: work in progress.** Only approved items are sent: a chain run approves A and B+ hook-arm items itself after an independent review, and B- items wait for the owner. Sends stay within the legal daily cap and are logged.
+**Status: work in progress.** Only approved items are sent, within the legal daily cap, and every send is logged.
 
 | # | Component | Form | Status |
 |---|---|---|---|
@@ -19,7 +19,7 @@ Claude Code is the supported agent. The engine runs on a Windows PC (PowerShell 
 ## Start here
 
 - **Set up or run the engine:** [docs/setup.md](docs/setup.md), then [docs/data-boundary.md](docs/data-boundary.md) for what lives here and what lives in the business workspace.
-- **Check a change:** run the tests and the local gate as described in [docs/setup.md](docs/setup.md#checking-your-setup-and-your-changes); [run-php-new-line](.claude/skills/run-php-new-line/SKILL.md) audits the docs.
+- **Check a change:** [docs/setup.md](docs/setup.md#checking-your-setup-and-your-changes).
 - **Trial a new hire's deployment:** [docs/handover-trial.md](docs/handover-trial.md).
 - **Understand or change the engine:** [docs/architecture.md](docs/architecture.md) for how the engine, lanes and workspace fit together, and [docs/plans/engine-implementation-plan.md](docs/plans/engine-implementation-plan.md) for build order and status. [STRATEGY.md](STRATEGY.md) says why the engine exists.
 

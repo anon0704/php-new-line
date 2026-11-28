@@ -6,7 +6,7 @@ Shared rules for every agent come from the user-level AGENTS.md deployed from `a
 - **Repository kind:** project (see "Repository kinds" in the shared rules).
 - **Owning organisation:** PHP (Paul Hype Page), using PHP's own brand. Built and run for PHP by its sales and marketing provider.
 - **Canonical remote:** https://github.com/anon0704/php-new-line (private)
-- **Test command:** `for t in tests/*.tests.ps1; do pwsh -NoProfile -File "$t"; done` (each script prints `All checks passed.`; no Pester). Run the local gate (`Invoke-LocalCI.ps1`) before every push; it is the only CI gate.
+- **Test command:** see [docs/setup.md](docs/setup.md#checking-your-setup-and-your-changes). Run the local gate (`Invoke-LocalCI.ps1`) before every push; it is the only CI gate.
 - **Repository-specific constraints:**
   - Two homes. The engine (skills, scripts, plans, docs) lives in this repo. Each business has one project folder (any folder the user chooses) holding its `rules/`, `collateral/`, `lanes/`, `evidence/` and `working/`. Every workspace path resolves from `WORKSPACE_DIR` and the business's brand guide is found at `BRAND_DIR`, both set per user machine in the user's own `~/.claude/settings.json` (see `docs/setup.md`); no skill or doc hard-codes a folder path. Cite the workspace's documents; never copy their substance here.
   - Besides its sales-session `CLAUDE.md`, the workspace holds no agent-instruction files; engine instructions live only in this repo.

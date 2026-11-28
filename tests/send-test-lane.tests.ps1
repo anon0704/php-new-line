@@ -1,5 +1,6 @@
 # Tests for scripts/outreach-send/New-SendTestLane.ps1, on invented routes only. Nothing is sent.
 . (Join-Path $PSScriptRoot 'TestHelpers.ps1')
+Import-Module (Join-Path $PSScriptRoot '..\scripts\chain\Chain.psm1') -Force -DisableNameChecking
 Import-Module (Join-Path $PSScriptRoot '..\scripts\outreach-send\SendLog.psm1') -Force
 Import-Module (Join-Path $PSScriptRoot '..\scripts\prospect-engine\Register.psm1') -Force
 $script = Join-Path $PSScriptRoot '..\scripts\outreach-send\New-SendTestLane.ps1'
@@ -7,7 +8,7 @@ $script = Join-Path $PSScriptRoot '..\scripts\outreach-send\New-SendTestLane.ps1
 $ws = New-TestLane
 $r = @{ WorkspaceDir = $ws; Email = 'owner@example.com'; Mobile = '9000 0009'; LinkedIn = 'https://www.linkedin.com/in/example-owner'; PortalUrl = 'https://jobs.example.com/posting/1'; ReplyOwner = 'Test Owner' }
 & $script @r | Out-Null
-$lane = Join-Path $ws 'lanes/send-test'; $folder = 'send-test-company'; $key = 'TEST:SEND-TEST-1'
+$lane = Join-Path $ws 'lanes/send-test'; $folder = 'send-test-company-test-only'; $key = 'TEST:SEND-TEST-1'
 $d = Join-Path $lane "prospects/$folder"
 
 Assert-True (Test-Path "$lane/lane.md") 'lane created'
@@ -24,6 +25,8 @@ Assert-True ((Get-Content "$d/portal-cv.pdf" -Raw).StartsWith('%PDF-')) 'PDF wri
 foreach ($c in @(@('email', $r.Email, 'email.md'), @('whatsapp', $r.Mobile, 'whatsapp.md'), @('linkedin', $r.LinkedIn, 'outbox/linkedin-note-1.txt'), @('portal', $r.PortalUrl, 'portal-cv.pdf'))) {
     Assert-Equal '' (Test-Sendable $lane $c[0] $key $folder $c[1] (Join-Path $d $c[2])) "Test-Sendable passes for $($c[0])"
 }
+$batch = Get-ChainBatch -LaneDir $lane -Batch 1
+Assert-Equal 'review' ($batch.Prospects.NextStage -join ',') 'the chain finds the prospect folder and resumes at review'
 Assert-Throws { & $script @r } 'a second run refuses'
 
 Remove-Item -Recurse -Force $ws

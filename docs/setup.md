@@ -41,7 +41,7 @@ Before you start, you have this repository cloned, a copy of the business's proj
    - `SENDER_*`: the person who signs outreach from this machine.
    - `SENDER_CC` (optional): comma-separated addresses copied on every email sent; unset means `eio@php-cpa.com.sg`.
    - `additionalDirectories`: lets Claude Code read both folders.
-   - Secrets (`SENDER_SMTP_PASSWORD`, `WAHA_API_KEY`, `TELEGRAM_BOT_TOKEN`) go in the `php-new-line` section of the shared secrets file at `SECRETS_FILE` if the machine has one, otherwise in this `env` block. A setting is read from the environment, then that file, then this `env` block.
+   - `Set-SendSettings.ps1` (step 3.6) always writes what it asks for, secrets included, into this `env` block. A setting is read from the environment, then the `php-new-line` section of the shared secrets file at `SECRETS_FILE`, then this `env` block.
 
 2. **Install the external skills** the engine invokes, following each publisher's instructions.
 
@@ -66,10 +66,10 @@ Before you start, you have this repository cloned, a copy of the business's proj
 
 ## Checking your setup and your changes
 
-- **Tests** (a few minutes; invented data, nothing is sent): `Get-ChildItem tests/*.tests.ps1 | ForEach-Object { pwsh -NoProfile -File $_.FullName | Select-Object -Last 1 }`. Each script prints `All checks passed.` and exits 1 if a check fails.
+- **Tests** (a few minutes; invented data, nothing is sent): `$failed = 0; Get-ChildItem tests/*.tests.ps1 | ForEach-Object { pwsh -NoProfile -File $_.FullName | Select-Object -Last 1; if ($LASTEXITCODE) { $failed++ } }; if ($failed) { throw "$failed test file(s) failed" }`. Each script prints `All checks passed.` and exits 1 if a check fails.
 - **Machine readiness:** `pwsh -File scripts/outreach-send/Test-SendSetup.ps1` (sends nothing to a prospect).
 - **The gate before every push** is the local CI, `Invoke-LocalCI.ps1` in the governance repository (see the shared rules). There is no GitHub CI gate; `.github/workflows/ci.yml` is the governance template; its tests job is a placeholder.
-- **First send test:** create the invented `send-test` lane with `scripts/outreach-send/New-SendTestLane.ps1` (your own email, mobile, LinkedIn and portal routes as parameters), ask Claude to run the chain for lane `send-test` with a batch of 1, and confirm each channel arrives at your own routes before any real prospect.
+- **First send test:** create the invented `send-test` lane with `scripts/outreach-send/New-SendTestLane.ps1` (your own routes as `-Email`, `-Mobile`, `-LinkedIn` and `-PortalUrl`, plus the mandatory `-ReplyOwner`), ask Claude to run the chain for lane `send-test` with a batch of 1, and confirm each channel arrives at your own routes before any real prospect.
 
 ## Using the engine
 

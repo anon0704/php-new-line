@@ -26,7 +26,6 @@ Total about 16 h; range 12-24 h.
 
 ## Safeguards
 
-- A spare WhatsApp number.
 - Workspace access limited to what the trial needs.
 - No shared secrets file.
 - A friction log of every question asked.
