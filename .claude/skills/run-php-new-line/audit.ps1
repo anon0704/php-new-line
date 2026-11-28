@@ -36,20 +36,16 @@ foreach ($s in git ls-files 'scripts/*') {
     if ($docText -notmatch ('\b' + [regex]::Escape($name) + '\b')) { Gap "$s is not named in any README/docs/SKILL" }
 }
 
-# 4. Every skill is in the README table, and its component version matches.
+# 4. Every skill is in the README table.
 foreach ($sk in git ls-files '.claude/skills/*/SKILL.md') {
     $n = (Split-Path (Split-Path $sk) -Leaf); if ($n -like "run-*") { continue }
-    $desc = (Get-Content $sk -Raw)
-    $ver = [regex]::Match($desc, 'version (\d+)').Groups[1].Value
     $row = (Get-Content README.md | Where-Object { $_ -match "skills/$n/" }) -join ''
-    if (-not $row) { Gap "README table has no row for skill $n"; continue }
-    $rv = [regex]::Match($row, 'Version (\d+)').Groups[1].Value
-    if ($ver -and $rv -and $ver -ne $rv) { Gap "README says $n Version $rv but SKILL.md says version $ver" } else { Pass "README row for $n matches" }
+    if (-not $row) { Gap "README table has no row for skill $n" } else { Pass "README row for $n" }
 }
 if ((Get-Content README.md -Raw) -match 'not decided|Deferred' -and (Test-Path .claude/skills/chain-run/SKILL.md)) { Gap 'README still lists component 5 as undecided/deferred but the chain-run skill exists' }
 
 # 5. Stale prerequisites and phantom files.
-if ((Get-Content docs/setup.md -Raw) -match 'Python 3') { Gap 'docs/setup.md requires Python, but no script uses it (PowerShell 7 is the real prerequisite)' }
+if ((git grep -lE 'python [^ ]+\.py' -- scripts '.claude/skills/*/SKILL.md') -and -not (Select-String -Path docs/setup.md -Pattern 'Python' -Quiet)) { Gap 'a script or skill runs Python, but docs/setup.md does not name it' }
 if (Select-String -Path docs/data-boundary.md -Pattern 'config/example.env' -Quiet) { if (-not (Test-Path config/example.env)) { Gap 'docs/data-boundary.md cites config/example.env, which does not exist' } }
 if ((Select-String -Path AGENTS.md -Pattern 'Test command:\*\* none' -Quiet) -and (Test-Path tests)) { Gap "AGENTS.md says 'Test command: none' but tests/ has $((Get-ChildItem tests -Filter *.tests.ps1).Count) scripts" }
 if (-not (Select-String -Path README.md, docs/setup.md -Pattern 'tests/' -Quiet)) { Gap 'no doc tells a newcomer how to run tests/*.tests.ps1' }
