@@ -54,4 +54,4 @@ function Send-SendNotice {
     & $Caller '/api/sendText' @{ chatId = (Get-NoticeChat $LaneDir); text = $line } | Out-Null
 }
 
-Export-ModuleMember -Function Send-SendNotice
+Export-ModuleMember -Function Send-SendNotice, Get-NoticeChat

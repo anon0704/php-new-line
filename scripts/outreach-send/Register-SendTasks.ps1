@@ -1,7 +1,8 @@
-# Registers this machine's three outreach tasks for the current user (run once in setup; see docs/setup.md):
+# Registers this machine's four outreach tasks for the current user (run once in setup; see docs/setup.md):
 #   'Outreach morning report' daily 8:30: WhatsApps the report chat yesterday's report
 #   'Outreach due sends'      every 10 minutes, 8:00-20:00: sends queued emails and WhatsApps that are due
 #   'Outreach timeout pings'  every hour, 9:00-24:00: Telegram ping while any send's result is unknown
+#   'Outreach reply desk'     every 5 minutes, all day: records WhatsApp replies and pings the lane's notify chat for each human one
 # Times are this PC's clock, which must be on Singapore time. Remove with Unregister-ScheduledTask.
 $pwsh = (Get-Command pwsh).Source
 function New-Repeating([string]$Name, [string]$Script, [int]$EveryMinutes, [int]$Hours, [string]$At = '09:00') {
@@ -14,6 +15,7 @@ function New-Repeating([string]$Name, [string]$Script, [int]$EveryMinutes, [int]
 }
 New-Repeating 'Outreach due sends' 'Invoke-DueSends.ps1' 10 12 '08:00'
 New-Repeating 'Outreach timeout pings' 'Send-TimeoutPings.ps1' 60 15
+New-Repeating 'Outreach reply desk' '..\reply-desk\Invoke-ReplyDesk.ps1' 5 24 '00:00'
 
 $action = New-ScheduledTaskAction -Execute $pwsh -Argument "-NoProfile -WindowStyle Hidden -File `"$(Join-Path $PSScriptRoot 'Send-MorningReport.ps1')`""
 $settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Minutes 10)

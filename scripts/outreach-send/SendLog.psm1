@@ -246,6 +246,17 @@ function Test-Sendable {
     $ws = Split-Path (Split-Path $LaneDir -Parent) -Parent
     if (Test-Path -LiteralPath (Join-Path $ws 'send-stop')) { return 'sending is stopped (send-stop file)' }
     if (-not (Get-ReplyOwner $LaneDir)) { return 'lane.md names no reply_owner' }
+    # A number that asked to stop, in any lane's do-not-contact.csv (written by the reply desk), is never sent to; matched on its last 8 digits.
+    if ($Channel -ne 'call' -and $Recipient -notmatch '@' -and (ConvertTo-Digits ([string]$Recipient)).Length -ge 7) {
+        $tail = { param($n) $d = ConvertTo-Digits ([string]$n); $d.Substring([Math]::Max(0, $d.Length - 8)) }
+        $want = & $tail $Recipient
+        foreach ($l in Get-ChildItem -LiteralPath (Join-Path $ws 'lanes') -Directory -ErrorAction SilentlyContinue) {
+            $f = Join-Path $l.FullName 'do-not-contact.csv'
+            # An unreadable file is matched as raw text instead, so one bad file never stops every send but a listed number is still caught.
+            $blocked = try { (Test-Path -LiteralPath $f) -and (Import-Csv -LiteralPath $f | Where-Object { (& $tail $_.number) -eq $want }) } catch { $raw = try { Get-Content -LiteralPath $f -Raw } catch { "" }; $raw -match [regex]::Escape($want) }
+            if ($blocked) { return "number is in do-not-contact.csv ($($l.Name))" }
+        }
+    }
     $contacts = Join-Path $LaneDir "prospects/$Folder/contacts.md"
     if (-not (Test-Path -LiteralPath $contacts)) { return "no contacts.md for $Folder" }
     $text = Get-Content -LiteralPath $contacts -Raw
