@@ -176,6 +176,23 @@ function Send-OutreachEmail {
     }
 }
 
+function Test-EmailSentCopy {
+    # Is this outbox email in the mailbox's Sent folder since $Since (the day, to the server's precision)? 'sent' when it is, 'missing'
+    # when the folder was read and it is not; nothing when the folder cannot be read. A send saves its copy only after the mail server accepts it.
+    param([Parameter(Mandatory)][string]$File, [Parameter(Mandatory)][datetime]$Since, [scriptblock]$Caller)
+    try {
+        $o = Read-Outbox $File
+        $day = $Since.ToString('dd-MMM-yyyy', [cultureinfo]::InvariantCulture)
+        $folder = Get-OptionalSetting SENDER_SENT_FOLDER 'Sent Items'
+        $hits = @(Use-ImapCaller $Caller {
+            param($call)
+            & $call "SELECT $(ConvertTo-ImapQuoted $folder)" | Out-Null
+            (& $call "UID SEARCH TO $(ConvertTo-ImapQuoted $o.To) SUBJECT $(ConvertTo-ImapQuoted $o.Subject) SINCE $day").Lines | Where-Object { $_ -match '^\* SEARCH\s+\d' }
+        })
+        if ($hits.Count) { 'sent' } else { 'missing' }
+    } catch { }
+}
+
 function Invoke-ImapConversation {
     # Opens IMAP over implicit TLS (993), logs in, and runs $Script with one command caller: & $call $command [$literal].
     # The caller returns @{ Lines = untagged lines; Literal = the last {N} literal the server sent }, and throws on NO/BAD.
@@ -351,4 +368,4 @@ function Copy-DraftToOutbox {
     (Get-FileHash -LiteralPath $OutboxPath -Algorithm SHA256).Hash.Substring(0, 12)
 }
 
-Export-ModuleMember -Function Send-OutreachEmail, ConvertTo-MimeMessage, Save-EmailDraft, Copy-DraftToOutbox
+Export-ModuleMember -Function Send-OutreachEmail, Test-EmailSentCopy, ConvertTo-MimeMessage, Save-EmailDraft, Copy-DraftToOutbox

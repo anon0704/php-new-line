@@ -35,4 +35,34 @@ function Send-TimeoutPings {
     $text
 }
 
-Export-ModuleMember -Function Send-TimeoutPings
+function Send-WatchAlert {
+    # One Telegram message when the day's problems change, and again every 4 hours while they last. Plain topics and counts only:
+    # never a company, number, address or path. Returns the message it sent, or nothing.
+    param(
+        [Parameter(Mandatory)]$Report, [Parameter(Mandatory)][string]$StateFile, [datetime]$Now = (Get-SgNow),
+        [scriptblock]$Caller = { param($t) Send-TelegramText $t }
+    )
+    $topics = @(@($Report.problems) | ForEach-Object {
+        switch -Regex ($_) {
+            '^sending is stopped' { 'sending is stopped by the send-stop file' }
+            '^the sender has not run' { 'the sender has not run for over 25 minutes' }
+            '^unresolved' { 'a send with an unknown result is holding its channel' }
+            '^today can reach' { 'today cannot reach the cap' }
+            '^behind pace' { 'sends are behind pace' }
+            '^the refill loop' { 'the refill loop is not running' }
+            '^the queue holds' { 'the queue holds under two days' }
+            default { 'rows are refused for pack faults' }
+        }
+    } | Select-Object -Unique)
+    $sig = $topics -join '|'
+    $state = if (Test-Path -LiteralPath $StateFile) { Get-Content -LiteralPath $StateFile -Raw | ConvertFrom-Json }
+    New-Item -ItemType Directory -Force (Split-Path $StateFile) | Out-Null
+    if (-not $topics) { @{ signature = ''; at = $Now.ToString('s') } | ConvertTo-Json | Set-Content -LiteralPath $StateFile -Encoding utf8; return }
+    if ($state -and $state.signature -eq $sig -and ($Now - [datetime]$state.at).TotalHours -lt 4) { return }
+    $text = "Outreach $($Now.ToString('HH:mm')): $($Report.sent) of $($Report.cap) sent, $($Report.projected) can go today.`n" + (($topics | ForEach-Object { "- $_" }) -join "`n")
+    & $Caller $text
+    @{ signature = $sig; at = $Now.ToString('s') } | ConvertTo-Json | Set-Content -LiteralPath $StateFile -Encoding utf8
+    $text
+}
+
+Export-ModuleMember -Function Send-TimeoutPings, Send-WatchAlert
