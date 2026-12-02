@@ -259,7 +259,7 @@ function Get-SendForecast {
     }
     $sent = Get-SentToday $WorkspaceDir; $cap = Get-DailyCap $Now $WorkspaceDir
     $room = if (Test-SendWindowOpen $Now) { (Get-RunsLeft $Now) * $script:MaxPerRun * 2 } else { 0 }   # email and WhatsApp
-    [pscustomobject]@{ Cap = $cap; Sent = $sent; Ready = $ready; Later = $later; Waiting = $waiting; Queued = $ready + $later + $waiting; Projected = [Math]::Max($sent, [Math]::Min($cap, $sent + [Math]::Min($ready, $room)));ReadyRows = $rows; Held = $held.ToArray() }
+    [pscustomobject]@{ Cap = $cap; Sent = $sent; Ready = $ready; Later = $later; Waiting = $waiting; Queued = $ready + $later + $waiting; Projected = [Math]::Max($sent, [Math]::Min($cap, $sent + [Math]::Min($ready, $room))); ReadyRows = $rows; Held = $held.ToArray() }
 }
 
 function Get-DayTotal {
@@ -611,19 +611,19 @@ function Invoke-LaneDue($WorkspaceDir, $lane, [datetime]$Now, $EmailCaller, $Wha
         }
         $ready = @($open | Sort-Object { [bool]($_.note -and $_.note -ne 'pinned') }, { [datetime]$_.due })
         foreach ($ch in 'email', 'whatsapp') { $quota[$ch] = if ($atOnce) { [int]::MaxValue } else { $script:Quota[$ch] } }
-        $send = @()
+        $send = @(); $cap = Get-DailyCap $Now $WorkspaceDir   # today's cap rests on earlier days only
         foreach ($q in $ready) {
             $future = [datetime]$q.due -gt $Now
             # Early only to catch up, and never a retry or moved item (pinned), a follow-up, a now lane or before the window.
             if ($future -and ($atOnce -or $quota[$q.channel] -le 1 -or $q.note -eq 'pinned' -or (Get-FirstFile $q.file) -or $Now.Hour -lt $script:StartHour -or $Now.Hour -ge $script:EndHour)) { continue }
-            if (-not $future -and ($Now.Hour -ge $script:EndHour -or (Get-SentToday $WorkspaceDir) + (Get-RowWeight $lane.FullName $q) -gt (Get-DailyCap $Now $WorkspaceDir))) {
+            if (-not $future -and ($Now.Hour -ge $script:EndHour -or (Get-SentToday $WorkspaceDir) + (Get-RowWeight $lane.FullName $q) -gt $cap)) {
                 $w = Get-Window $Now.Date.AddDays(1) $Now
                 $q.due = (Get-RandomTimes 1 $w[0] $w[1])[0].ToString('s'); $lines += "moved to tomorrow: $($q.key) $($q.channel)"; continue
             }
             $send += $q
         }
         Write-SendQueue $lane.FullName $keep
-        @{ Lines = $lines; Send = $send; Quota = $quota; AtOnce = $atOnce }
+        @{ Lines = $lines; Send = $send; Quota = $quota; AtOnce = $atOnce; Cap = $cap }
     }
     if (-not $plan) { return }
     $plan.Lines
@@ -631,7 +631,7 @@ function Invoke-LaneDue($WorkspaceDir, $lane, [datetime]$Now, $EmailCaller, $Wha
     foreach ($q in $plan.Send) {
         if ($halted[$q.channel]) { continue }
         if (-not $plan.AtOnce -and [int]$script:SentThisRun[$q.channel] -ge $plan.Quota[$q.channel]) { continue }
-        if ((Get-SentToday $WorkspaceDir) + (Get-RowWeight $lane.FullName $q) -gt (Get-DailyCap $Now $WorkspaceDir)) { continue }
+        if ((Get-SentToday $WorkspaceDir) + (Get-RowWeight $lane.FullName $q) -gt $plan.Cap) { continue }
         $file = Join-Path $lane.FullName "prospects/$($q.folder)/$($q.file)"
         try {
             if (-not (Test-Approved $lane.FullName $q (Get-LatestApprovals $lane.FullName))) { throw "Not approved in approvals.csv as it now stands: $($q.folder)/$($q.file)" }

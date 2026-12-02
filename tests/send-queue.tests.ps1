@@ -3,7 +3,7 @@
 Import-Module (Join-Path $PSScriptRoot '..\scripts\outreach-send\SendQueue.psm1') -Force
 Import-Module (Join-Path $PSScriptRoot '..\scripts\outreach-send\SendLog.psm1') -Force
 Import-Module (Join-Path $PSScriptRoot '..\scripts\prospect-engine\Register.psm1') -Force
-Set-TestMaxDay 27   # these checks were written for a fixed 27 a day
+Set-TestMaxDay 27
 
 $env:SENDER_EMAIL = 'sender@example.com'; $env:SENDER_NAME = 'Test Sender'; $env:WAHA_SESSION = 'test'
 
@@ -437,6 +437,13 @@ Set-TestMaxDay 54
 Add-ToSendQueue $pO.Lane $pO.Items -Now $planNow | Out-Null
 Assert-Equal 54 @(Read-SendQueue $pO.Lane | Where-Object { (Get-DueDay $_) -eq $d0 }).Count 'with no sends in the last 29 days, today takes 54'
 Assert-Equal 6 @(Read-SendQueue $pO.Lane | Where-Object { (Get-DueDay $_) -eq $d1 }).Count 'and the rest go tomorrow'
+# Places planned for earlier days count toward a later day's 30-day limit
+$wsL = New-TestLane; $pL = New-PlanLane $wsL 'a' 120
+Set-TestMaxDay 54 100
+Add-ToSendQueue $pL.Lane $pL.Items -Now $planNow | Out-Null
+$byDay = @(Read-SendQueue $pL.Lane | Group-Object { Get-DueDay $_ } | Sort-Object Name | ForEach-Object Count)
+Assert-Equal '54,46' (($byDay | Select-Object -First 2) -join ',') 'the second day takes only what the 30-day limit leaves'
+Assert-Equal 100 @(Read-SendQueue $pL.Lane | Where-Object { [datetime](Get-DueDay $_) -lt ([datetime]$d0).AddDays(30) }).Count 'the first 30 days hold the limit and no more'
 Set-TestMaxDay 27
 # Sends take turns by hook arm, A, B+, B-, A, ...: in each lane's order for the day's places and in the day's times.
 $ao = & (Get-Module SendQueue | Select-Object -First 1) { param($x) Get-ArmOrder $x } @('A1', 'A2', 'A3', 'P1', 'N1', 'N2', 'X1' | ForEach-Object { [pscustomobject]@{ Id = $_; Arm = @{ A = 'A'; P = 'B+'; N = 'B-'; X = '' }[$_.Substring(0, 1)] } })

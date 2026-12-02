@@ -2,7 +2,7 @@
 . (Join-Path $PSScriptRoot 'TestHelpers.ps1')
 Import-Module (Join-Path $PSScriptRoot '..\scripts\outreach-send\SendLog.psm1') -Force
 Import-Module (Join-Path $PSScriptRoot '..\scripts\prospect-engine\Register.psm1') -Force
-Set-TestMaxDay 27   # these checks were written for a fixed 27 a day
+Set-TestMaxDay 27
 
 function New-TestSendLane([string]$Ws, [string]$Name, [switch]$NoOwner) {
     $lane = Join-Path $Ws "lanes/$Name"

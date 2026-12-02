@@ -3,7 +3,7 @@
 . (Join-Path $PSScriptRoot 'TestHelpers.ps1')
 Import-Module (Join-Path $PSScriptRoot '..\scripts\outreach-send\SendLog.psm1') -Force
 Import-Module (Join-Path $PSScriptRoot '..\scripts\prospect-engine\Register.psm1') -Force
-Set-TestMaxDay 27   # these checks were written for a fixed 27 a day
+Set-TestMaxDay 27
 
 $env:OWNER_MOBILE = '91234567'
 $key = 'UEN:T00TEST1A'; $folder = 'example-t00test1a'
@@ -162,7 +162,7 @@ function Send-ArmNotice([string]$Lane, [string]$Arm) {
     [pscustomobject]@{ Lane = $l; Text = $script:notices[0][1].text }
 }
 Import-Module (Join-Path $PSScriptRoot '..\scripts\outreach-send\SendNotice.psm1') -Force
-Set-TestMaxDay 27   # these checks were written for a fixed 27 a day
+Set-TestMaxDay 27
 foreach ($arm in 'A', 'B+', 'B-') {
     $r = Send-ArmNotice "lane-a$($arm.Length)$([int][char]$arm[-1])" $arm
     Assert-True ($r.Text -match "^Sent: .* · email 1 to boss@example\.com · \d\d:\d\d · 1 of \d+ today · arm $([regex]::Escape($arm))$") "arm $arm ends the line ($($r.Text))"
@@ -201,7 +201,7 @@ Assert-True (-not ($cmd.Parameters.Keys | Where-Object { $_ -match 'arm' })) 'no
 # The default route uses a short gateway timeout; real sends keep 60 s
 Import-Module (Join-Path $PSScriptRoot '..\scripts\outreach-send\Send-WhatsApp.psm1') -Force
 Import-Module (Join-Path $PSScriptRoot '..\scripts\outreach-send\SendNotice.psm1') -Force
-Set-TestMaxDay 27   # these checks were written for a fixed 27 a day
+Set-TestMaxDay 27
 $env:WAHA_URL = 'http://gateway.test'; $env:WAHA_SESSION = 's'; $env:WAHA_API_KEY = 'k'
 $global:gwTimeouts = @()
 function global:Invoke-RestMethod { param($Method, $Uri, $TimeoutSec, $Headers, $ContentType, $Body) $global:gwTimeouts += $TimeoutSec }

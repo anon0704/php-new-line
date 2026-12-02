@@ -3,7 +3,7 @@
 Import-Module (Join-Path $PSScriptRoot '..\scripts\outreach-send\Send-WhatsApp.psm1') -Force
 Import-Module (Join-Path $PSScriptRoot '..\scripts\outreach-send\SendLog.psm1') -Force
 Import-Module (Join-Path $PSScriptRoot '..\scripts\prospect-engine\Register.psm1') -Force
-Set-TestMaxDay 27   # these checks were written for a fixed 27 a day
+Set-TestMaxDay 27
 
 $env:WAHA_SESSION = 'test-session'
 

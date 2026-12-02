@@ -30,7 +30,6 @@ function Get-SendDays([string]$WorkspaceDir) {
 
 function Get-DailyCap {
     # 54 while the 30 days before the day average under 27, else 27; never past 900 in 30 days or 9,855 in 365 days.
-    # -Days: items per day from Get-SendDays, with any places the planner has given later days added.
     param([datetime]$Day = (Get-SgNow), [string]$WorkspaceDir = $env:WORKSPACE_DIR, [hashtable]$Days)
     if ($null -eq $Days) { $Days = Get-SendDays $WorkspaceDir }
     $s29 = 0; $s30 = 0; $s364 = 0
