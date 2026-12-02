@@ -259,7 +259,7 @@ function Get-SendForecast {
     }
     $sent = Get-SentToday $WorkspaceDir; $cap = Get-DailyCap $Now $WorkspaceDir
     $room = if (Test-SendWindowOpen $Now) { (Get-RunsLeft $Now) * $script:MaxPerRun * 2 } else { 0 }   # email and WhatsApp
-    [pscustomobject]@{ Cap = $cap; Sent = $sent; Ready = $ready; Later = $later; Waiting = $waiting; Queued = $ready + $later + $waiting; Projected = [Math]::Max($sent, [Math]::Min([Math]::Min($cap, $sent + [Math]::Min($ready, $room)), $sent + (Get-Rolling30Left $WorkspaceDir))); ReadyRows = $rows; Held = $held.ToArray() }
+    [pscustomobject]@{ Cap = $cap; Sent = $sent; Ready = $ready; Later = $later; Waiting = $waiting; Queued = $ready + $later + $waiting; Projected = [Math]::Max($sent, [Math]::Min($cap, $sent + [Math]::Min($ready, $room))); ReadyRows = $rows; Held = $held.ToArray() }
 }
 
 function Get-DayTotal {
@@ -285,7 +285,14 @@ function Get-RefusedItems {
 function Assert-DayHasRoom([string]$WorkspaceDir, [datetime]$Day, [datetime]$Now, [string[]]$Exclude, [int]$AddW, [int]$AddFu) {
     $load = Get-DayLoad -WorkspaceDir $WorkspaceDir -Day $Day -Now $Now -Exclude $Exclude
     $d = $Day.ToString('yyyy-MM-dd')
-    $cap = Get-DailyCap $Day $WorkspaceDir
+    $days = Get-SendDays $WorkspaceDir   # with the places queued for the days from today until $Day
+    foreach ($lane in Get-ChildItem -LiteralPath (Join-Path $WorkspaceDir 'lanes') -Directory -ErrorAction SilentlyContinue) {
+        foreach ($r in @(Read-SendQueue $lane.FullName)) {
+            if ($r.channel -notin 'email', 'whatsapp' -or -not $r.due -or $Exclude -contains (Get-RowId $lane.FullName $r) -or (Test-InLog $lane.FullName $r)) { continue }
+            $d = ([datetime]$r.due).Date; if ($d -ge $Now.Date -and $d -lt $Day.Date) { $days[$d.ToString('yyyy-MM-dd')] = [int]$days[$d.ToString('yyyy-MM-dd')] + (Get-RowWeight $lane.FullName $r) }
+        }
+    }
+    $cap = Get-DailyCap $Day $WorkspaceDir $days
     if ($load.W + $AddW -gt $cap) { throw "Refused: $d is full ($($load.W) of $cap places taken, this item needs $AddW)." }
     if ($AddFu -and $load.Fu + $AddFu -gt $script:FollowUpCap) { throw "Refused: $d already has $($load.Fu) of $script:FollowUpCap follow-ups, this item needs $AddFu." }
 }
@@ -293,7 +300,7 @@ function Assert-DayHasRoom([string]$WorkspaceDir, [datetime]$Day, [datetime]$Now
 function Find-QueueRow($Rows, $Key, $Channel, $File) { $Rows | Where-Object { $_.key -eq $Key -and $_.channel -eq $Channel -and $_.file -eq $File } | Select-Object -First 1 }
 
 function Move-SendItem {
-    # Moves one queued item to another day and pins it so a re-plan keeps it. Refuses when that day's 27 or 7 follow-ups are taken.
+    # Moves one queued item to another day and pins it so a re-plan keeps it. Refuses when that day's cap or 7 follow-ups are taken.
     param(
         [Parameter(Mandatory)][string]$LaneDir, [Parameter(Mandatory)][string]$Key, [Parameter(Mandatory)][string]$Channel,
         [Parameter(Mandatory)][string]$File, [Parameter(Mandatory)][datetime]$To, [datetime]$Now = (Get-SgNow)
@@ -432,9 +439,10 @@ function Update-SendPlan {
         }
         $sent = Get-SentToday $WorkspaceDir
         $sentFu = Get-SentFollowUpsToday $WorkspaceDir
+        $sendDays = Get-SendDays $WorkspaceDir   # each planned day's places are added, so later days' caps see them
         for ($i = 0; $i -lt 366 -and ($fups.Count -or @($perLane.Values | Where-Object Count).Count); $i++) {
             $day = $today.AddDays($i); $k = $day.ToString('yyyy-MM-dd'); $win = Get-Window $day $Now
-            $free = (Get-DailyCap $day $WorkspaceDir) - [int]$pinW[$k]; $fuFree = $script:FollowUpCap - [int]$pinFu[$k]
+            $free = (Get-DailyCap $day $WorkspaceDir $sendDays) - [int]$pinW[$k]; $fuFree = $script:FollowUpCap - [int]$pinFu[$k]
             if ($i -eq 0) { $free -= $sent; $fuFree -= $sentFu; if ($win[0] -ge $win[1]) { $free = 0 } }
             $placed = [Collections.Generic.List[object]]::new()
             foreach ($f in @($fups)) {
@@ -461,6 +469,7 @@ function Update-SendPlan {
                     $perLane[$n] = [Collections.Generic.Queue[object]]::new([object[]]@($perLane[$n] | Where-Object { -not [object]::ReferenceEquals($_, $x) }))
                 }
             }
+            $sendDays[$k] = [int]$sendDays[$k] + [int]$pinW[$k] + [int]($placed | Measure-Object W -Sum).Sum
             # Times: a logged follow-up already due keeps now, or its own time on its day; a now lane sends today at once; a row planned
             # before (its due is not the provisional start-of-day) keeps its due while that still falls on its day; the rest are random, in priority order.
             $random = [Collections.Generic.List[object]]::new()
@@ -609,19 +618,19 @@ function Invoke-LaneDue($WorkspaceDir, $lane, [datetime]$Now, $EmailCaller, $Wha
         }
         $ready = @($open | Sort-Object { [bool]($_.note -and $_.note -ne 'pinned') }, { [datetime]$_.due })
         foreach ($ch in 'email', 'whatsapp') { $quota[$ch] = if ($atOnce) { [int]::MaxValue } else { $script:Quota[$ch] } }
-        $send = @()
+        $send = @(); $cap = Get-DailyCap $Now $WorkspaceDir   # today's cap rests on earlier days only
         foreach ($q in $ready) {
             $future = [datetime]$q.due -gt $Now
             # Early only to catch up, and never a retry or moved item (pinned), a follow-up, a now lane or before the window.
             if ($future -and ($atOnce -or $quota[$q.channel] -le 1 -or $q.note -eq 'pinned' -or (Get-FirstFile $q.file) -or $Now.Hour -lt $script:StartHour -or $Now.Hour -ge $script:EndHour)) { continue }
-            if (-not $future -and ($Now.Hour -ge $script:EndHour -or (Get-SentToday $WorkspaceDir) + (Get-RowWeight $lane.FullName $q) -gt (Get-DailyCap $Now $WorkspaceDir))) {
+            if (-not $future -and ($Now.Hour -ge $script:EndHour -or (Get-SentToday $WorkspaceDir) + (Get-RowWeight $lane.FullName $q) -gt $cap)) {
                 $w = Get-Window $Now.Date.AddDays(1) $Now
                 $q.due = (Get-RandomTimes 1 $w[0] $w[1])[0].ToString('s'); $lines += "moved to tomorrow: $($q.key) $($q.channel)"; continue
             }
             $send += $q
         }
         Write-SendQueue $lane.FullName $keep
-        @{ Lines = $lines; Send = $send; Quota = $quota; AtOnce = $atOnce }
+        @{ Lines = $lines; Send = $send; Quota = $quota; AtOnce = $atOnce; Cap = $cap }
     }
     if (-not $plan) { return }
     $plan.Lines
@@ -629,7 +638,7 @@ function Invoke-LaneDue($WorkspaceDir, $lane, [datetime]$Now, $EmailCaller, $Wha
     foreach ($q in $plan.Send) {
         if ($halted[$q.channel]) { continue }
         if (-not $plan.AtOnce -and [int]$script:SentThisRun[$q.channel] -ge $plan.Quota[$q.channel]) { continue }
-        if ((Get-SentToday $WorkspaceDir) + (Get-RowWeight $lane.FullName $q) -gt (Get-DailyCap $Now $WorkspaceDir)) { continue }
+        if ((Get-SentToday $WorkspaceDir) + (Get-RowWeight $lane.FullName $q) -gt $plan.Cap) { continue }
         $file = Join-Path $lane.FullName "prospects/$($q.folder)/$($q.file)"
         try {
             if (-not (Test-Approved $lane.FullName $q (Get-LatestApprovals $lane.FullName))) { throw "Not approved in approvals.csv as it now stands: $($q.folder)/$($q.file)" }
@@ -650,7 +659,7 @@ function Invoke-LaneDue($WorkspaceDir, $lane, [datetime]$Now, $EmailCaller, $Wha
             "$r`: $($q.key) $($q.channel)"
         } catch {
             # A refusal of the whole channel (a limit, a stop, a held lock) is not this row's fault: no note, no more tries this run.
-            if ($_.Exception.Message -match 'cap of|30-day limit|sending is stopped|stopped until|reply_owner|send\.lock') { $halted[$q.channel] = $true }
+            if ($_.Exception.Message -match 'cap of|sending is stopped|stopped until|reply_owner|send\.lock') { $halted[$q.channel] = $true }
             else { $done[(Get-RowId $lane.FullName $q)] = $_.Exception.Message }
             "not sent: $($q.key) $($q.channel): $($_.Exception.Message)"
         }

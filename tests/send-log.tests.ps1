@@ -2,6 +2,7 @@
 . (Join-Path $PSScriptRoot 'TestHelpers.ps1')
 Import-Module (Join-Path $PSScriptRoot '..\scripts\outreach-send\SendLog.psm1') -Force
 Import-Module (Join-Path $PSScriptRoot '..\scripts\prospect-engine\Register.psm1') -Force
+Set-TestMaxDay 27
 
 function New-TestSendLane([string]$Ws, [string]$Name, [switch]$NoOwner) {
     $lane = Join-Path $Ws "lanes/$Name"
@@ -250,11 +251,11 @@ Assert-Equal $null (Get-RetryAt $rw whatsapp $key '' $drop -Now $noon) 'the 4th 
 Assert-Equal 1 (Get-SentToday (Split-Path (Split-Path $rw -Parent) -Parent)) 'four attempts at one item count once'
 Assert-True (Test-AttemptedToday $rw whatsapp $key '') 'the item is marked attempted today'
 
-# A send that clearly never left (the number is not on WhatsApp) gives its daily place back; other failures and the 30-day count keep it.
+# A send that clearly never left (the number is not on WhatsApp) gives its daily place back; other failures and the 30-day budget keep it.
 $nw = New-TestLane; $nl = New-TestSendLane $nw 'never'
 Invoke-Send $nl whatsapp $key $folder '91234567' -Sender { throw '500: no LID found for 6591234567@s.whatsapp.net from server' } | Out-Null
 Assert-Equal 0 (Get-SentToday $nw) 'a number not on WhatsApp takes no daily place'
-Assert-Equal 1 (Get-SentToday $nw -Days 30) 'the 30-day count still holds the attempt'
+Assert-Equal 1 (Get-SendDays $nw)[(Get-SgNow).ToString('yyyy-MM-dd')] 'the 30-day budget still counts the attempt'
 Assert-True (-not (Test-AttemptedToday $nl whatsapp $key '')) 'so sending it again today needs a place'
 Invoke-Send $nl email $key $folder 'boss@example.com' -Sender { throw 'Connection dropped' } | Out-Null
 Assert-Equal 1 (Get-SentToday $nw) 'any other failure keeps its place'
@@ -296,28 +297,31 @@ $vs = New-TestSendLane (New-TestLane) 'lane-v7'; $script:asked = 0
 Assert-Equal 'sent' (Invoke-Send $vs whatsapp $key $folder '91234567' -Sender { } -Verifier { $script:asked++; 'missing' }) 'a send that works is sent'
 Assert-Equal 0 $script:asked 'and the gateway is not asked'
 
-# One-time cap override (cap-override.json in the workspace)
-$capWs = New-TestLane; $today = (Get-SgNow).Date
-function Set-CapOverride($Cap, $From, $Until) { Set-Content (Join-Path $capWs 'cap-override.json') (@{ cap = $Cap; from = $From.ToString('yyyy-MM-dd'); until = $Until.ToString('yyyy-MM-dd') } | ConvertTo-Json) }
-Assert-Equal 27 (Get-DailyCap $today $capWs) 'no override file means 27'
-Set-CapOverride 54 $today $today.AddDays(4)
-Assert-Equal 54 (Get-DailyCap $today $capWs) 'inside the window the override applies'
-Assert-Equal 27 (Get-DailyCap $today.AddDays(5) $capWs) 'the day after the window is 27'
-Set-CapOverride 61 $today $today.AddDays(4)
-Assert-Equal 27 (Get-DailyCap $today $capWs) 'a cap above 60 is ignored'
-Set-CapOverride 54 $today $today.AddDays(31)
-Assert-Equal 27 (Get-DailyCap $today $capWs) 'a window longer than 31 days is ignored'
-Set-Content (Join-Path $capWs 'cap-override.json') '{ not json'
-Assert-Equal 27 (Get-DailyCap $today $capWs) 'a malformed file means 27'
-
-# The 30-day backstop refuses a send though today's cap has room
-$lane30 = New-TestSendLane $capWs 'lane-30'
-Set-CapOverride 54 $today $today
-$t = (Get-SgNow).AddDays(-3).ToString('s')
-1..900 | ForEach-Object { $n = $_; "attempting", "sent" | ForEach-Object { [pscustomobject][ordered]@{ time = $t; key = "UEN:OLD$n"; folder = ""; account = ""; recipient = ""; file = "email$n.txt"; hash = ""; result = $_; error = "" } } } | Export-Csv (Join-Path $lane30 "sends-email.csv") -NoTypeInformation -Encoding utf8
-Assert-Equal 900 (Get-SentToday $capWs -Days 30) 'the 30-day count reads the logs'
-$o30 = Join-Path $lane30 'prospects/example-t00test1a/email.txt'
-Set-Content $o30 "To: boss@example.com`nSubject: Hello`nBody"
-Assert-True ((Test-Sendable $lane30 email 'UEN:T00TEST1A' 'example-t00test1a' 'boss@example.com' $o30) -match '30-day') 'the 901st send in 30 days is refused'
-
+# The daily cap: 54 while the 30 days before average under 27, else 27; never past 900 in 30 days or 9,855 in a year (Spam Control Act)
+Set-TestMaxDay 54
+$capWs = New-TestLane; $today = (Get-SgNow).Date; $laneH = New-TestSendLane $capWs 'lane-h'
+function Set-History([int[]]$PerDay) {
+    # $PerDay[0] items sent yesterday, $PerDay[1] the day before, and so on.
+    @(for ($d = 0; $d -lt $PerDay.Count; $d++) { for ($n = 1; $n -le $PerDay[$d]; $n++) { foreach ($r in 'attempting', 'sent') { [pscustomobject][ordered]@{ time = $today.AddDays(-1 - $d).AddHours(10).ToString('s'); key = "UEN:OLD$d-$n"; folder = ''; account = ''; recipient = ''; file = "email$n.txt"; hash = ''; result = $r; error = '' } } } }) | Export-Csv (Join-Path $laneH 'sends-email.csv') -NoTypeInformation -Encoding utf8
+}
+Assert-Equal 54 (Get-DailyCap $today $capWs) 'with no sends in the last 30 days a day may send 54'
+Set-History (@(27) * 29 + 26)
+Assert-Equal 54 (Get-DailyCap $today $capWs) 'one short of a 27 average, it may send 54'
+Set-History (@(27) * 30)
+Assert-Equal 27 (Get-DailyCap $today $capWs) 'at a 27 average, 27'
+Set-History (@(0) * 30 + @(54) * 30)
+Assert-Equal 54 (Get-DailyCap $today $capWs) 'sends more than 30 days ago do not count toward the average'
+Set-History (@(30) * 29)
+Assert-Equal 27 (Get-DailyCap $today $capWs) 'above the average, 27'
+Set-History (@(31) * 29)
+Assert-Equal 1 (Get-DailyCap $today $capWs) 'never past 900 in 30 days'
+Set-History (@(0) * 30 + @(30) * 328 + 12)
+Assert-Equal 3 (Get-DailyCap $today $capWs) 'never past 9,855 in a year'
+Assert-Equal 27 (Get-DailyCap $today $capWs @{ $today.AddDays(-1).ToString('yyyy-MM-dd') = 810 }) 'places the planner gave earlier days count'
+$o54 = Join-Path $laneH 'prospects/example-t00test1a/email.txt'
+Set-Content $o54 "To: boss@example.com`nSubject: Hello`nBody"
+Set-History (@(31) * 29)
+'attempting', 'sent' | ForEach-Object { [pscustomobject][ordered]@{ time = (Get-SgNow).ToString('s'); key = 'UEN:TODAY'; folder = ''; account = ''; recipient = ''; file = 'x.txt'; hash = ''; result = $_; error = '' } } | Export-Csv (Join-Path $laneH 'sends-email.csv') -NoTypeInformation -Encoding utf8 -Append
+Assert-True ((Test-Sendable $laneH email 'UEN:T00TEST1A' 'example-t00test1a' 'boss@example.com' $o54) -match 'cap of 1') 'the 901st send in 30 days is refused'
+Set-TestMaxDay 27
 Complete-Test

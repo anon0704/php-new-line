@@ -3,6 +3,7 @@
 Import-Module (Join-Path $PSScriptRoot '..\scripts\outreach-send\MorningReport.psm1') -Force
 Import-Module (Join-Path $PSScriptRoot '..\scripts\outreach-send\SendLog.psm1') -Force
 Import-Module (Join-Path $PSScriptRoot '..\scripts\prospect-engine\Register.psm1') -Force
+Set-TestMaxDay 27
 
 $env:OWNER_MOBILE = '91234567'
 $env:REPORT_TO = '120363000000000000@g.us'

@@ -52,6 +52,13 @@ function Add-TestCompany([string]$Lane, [hashtable]$Company) {
     if ($arm) { Set-TestHookArm $Lane @{ $c.key = $arm } }
 }
 
+function Set-TestMaxDay([int]$N, [int]$Rolling30 = 900) {
+    # Sets the most one day may send in every loaded copy of SendLog, so a check written for a fixed 27 keeps it with no send history.
+    foreach ($m in @(Get-Module | ForEach-Object { if ($_.ModuleType -eq 'Script') { & $_ { (Get-Command Get-DailyCap -ErrorAction SilentlyContinue).Module } } }) + @(Get-Module SendLog)) {
+        if ($m) { & $m { param($v, $r) $script:MaxDay = $v; $script:Rolling30Limit = $r } $N $Rolling30 }
+    }
+}
+
 function Complete-Test {
     if ($script:Failures) { Write-Host "$script:Failures check(s) failed."; exit 1 }
     Write-Host 'All checks passed.'

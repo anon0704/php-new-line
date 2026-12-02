@@ -3,6 +3,7 @@
 Import-Module (Join-Path $PSScriptRoot '..\scripts\outreach-send\SendQueue.psm1') -Force
 Import-Module (Join-Path $PSScriptRoot '..\scripts\outreach-send\SendLog.psm1') -Force
 Import-Module (Join-Path $PSScriptRoot '..\scripts\prospect-engine\Register.psm1') -Force
+Set-TestMaxDay 27
 
 $env:SENDER_EMAIL = 'sender@example.com'; $env:SENDER_NAME = 'Test Sender'; $env:WAHA_SESSION = 'test'
 
@@ -429,12 +430,21 @@ Assert-Equal '2026-11-02T15:00:00' $qq['K2'].due 'a pinned row keeps its due (to
 Assert-Equal 27 @($qq.Values | Where-Object { (Get-DueDay $_) -eq $d0 }).Count 'a pinned row counts toward today''s 27'
 Assert-Equal 3 @($qq.Values | Where-Object { (Get-DueDay $_) -eq $d1 }).Count 'pinned and unpinned fill tomorrow'
 
-# An override lifts the day's cap in planning
+# Behind on the 30-day budget, planning lets a day take up to 54
 $wsO = New-TestLane
 $pO = New-PlanLane $wsO 'a' 60
-Set-Content (Join-Path $wsO 'cap-override.json') (@{ cap = 54; from = $d0; until = $d0 } | ConvertTo-Json)
+Set-TestMaxDay 54
 Add-ToSendQueue $pO.Lane $pO.Items -Now $planNow | Out-Null
-Assert-Equal 54 @(Read-SendQueue $pO.Lane | Where-Object { (Get-DueDay $_) -eq $d0 }).Count 'inside an override window a day takes 54'
+Assert-Equal 54 @(Read-SendQueue $pO.Lane | Where-Object { (Get-DueDay $_) -eq $d0 }).Count 'with no sends in the last 29 days, today takes 54'
+Assert-Equal 6 @(Read-SendQueue $pO.Lane | Where-Object { (Get-DueDay $_) -eq $d1 }).Count 'and the rest go tomorrow'
+# Places planned for earlier days count toward a later day's 30-day limit
+$wsL = New-TestLane; $pL = New-PlanLane $wsL 'a' 120
+Set-TestMaxDay 54 100
+Add-ToSendQueue $pL.Lane $pL.Items -Now $planNow | Out-Null
+$byDay = @(Read-SendQueue $pL.Lane | Group-Object { Get-DueDay $_ } | Sort-Object Name | ForEach-Object Count)
+Assert-Equal '54,46' (($byDay | Select-Object -First 2) -join ',') 'the second day takes only what the 30-day limit leaves'
+Assert-Equal 100 @(Read-SendQueue $pL.Lane | Where-Object { [datetime](Get-DueDay $_) -lt ([datetime]$d0).AddDays(30) }).Count 'the first 30 days hold the limit and no more'
+Set-TestMaxDay 27
 # Sends take turns by hook arm, A, B+, B-, A, ...: in each lane's order for the day's places and in the day's times.
 $ao = & (Get-Module SendQueue | Select-Object -First 1) { param($x) Get-ArmOrder $x } @('A1', 'A2', 'A3', 'P1', 'N1', 'N2', 'X1' | ForEach-Object { [pscustomobject]@{ Id = $_; Arm = @{ A = 'A'; P = 'B+'; N = 'B-'; X = '' }[$_.Substring(0, 1)] } })
 Assert-Equal 'A1,P1,N1,A2,N2,A3,X1' ($ao.Id -join ',') 'arms take turns, an arm with none left is skipped, no arm goes last'
@@ -705,7 +715,7 @@ pwsh -NoProfile -File (Join-Path $PSScriptRoot '..\scripts\outreach-send\Watch-S
 Assert-Equal 1 $LASTEXITCODE 'the watcher exits 1 when there is a problem'
 $w = Get-Content $outV -Raw | ConvertFrom-Json
 Assert-True ([bool](@($w.problems) -match '^today can reach only 1 of ') -and [bool](@($w.problems) -match 'sender has not run')) 'and names the shortfall and the silent sender'
-Assert-True (-not [bool](@($w.problems) -match 'expected by now') -or [bool](@($w.problems) -match 'about [0-9] expected')) 'the pace check expects a share of the cap, not all of it, at midday'
+Assert-True (-not [bool](@($w.problems) -match 'expected by now') -or [bool](@($w.problems) -match 'about [0-9] expected|about [1-4][0-9] expected')) 'the pace check expects a share of the cap, not all of it, at midday'
 # The watcher says when the refill loop is not running: its log ends in a stop, or went quiet; resting until a later time is running.
 $loopLog = Join-Path $wsV 'loop-log.txt'
 $loopCase = { param($line, $name) Set-Content $loopLog $line; pwsh -NoProfile -File (Join-Path $PSScriptRoot '..\scripts\outreach-send\Watch-Sends.ps1') -WorkspaceDir $wsV -Now '2026-11-02T12:00:00' -OutFile $outV -LoopLog $loopLog | Out-Null; [bool](@((Get-Content $outV -Raw | ConvertFrom-Json).problems) -match '^the refill loop is not running') }

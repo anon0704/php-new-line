@@ -66,11 +66,11 @@ Approve-Outbox $w 'UEN:T90TEST04D' 'wren-signs-t90test04d' @{
     'whatsapp2.txt'   = @('To: +65 9000 0042', '', 'Hello, Test Sender here. Your team runs many short signage jobs, each with its own supplier bills.')
     'whatsapp2-2.txt' = @('To: +65 9000 0042', '', 'Shall I share how we track cost per job?')
 }
-# -FullDay: Zephyra's email is queued for tomorrow and 27 other emails are pinned three days from today, so that day is full.
+# -FullDay: Zephyra's email is queued for tomorrow and 54 other emails are pinned three days from today, so that day is full.
 if ($FullDay) {
     $day = (Get-Date).Date.AddDays(3).ToString('yyyy-MM-ddT10:00:00')
     $rows = @([pscustomobject]@{ key = 'UEN:T90TEST01A'; folder = 'zephyra-builders-t90test01a'; channel = 'email'; file = 'email.txt'; due = (Get-Date).Date.AddDays(1).ToString('yyyy-MM-ddT10:00:00'); note = '' })
-    $rows += 1..27 | ForEach-Object { [pscustomobject]@{ key = ('UEN:T90FILL{0:D2}X' -f $_); folder = 'filler'; channel = 'email'; file = 'email.txt'; due = $day; note = 'pinned' } }
+    $rows += 1..54 | ForEach-Object { [pscustomobject]@{ key = ('UEN:T90FILL{0:D2}X' -f $_); folder = 'filler'; channel = 'email'; file = 'email.txt'; due = $day; note = 'pinned' } }
     $rows | Export-Csv (Join-Path $a 'send-queue.csv') -NoTypeInformation -Encoding utf8
 }
 "fixture at $Out"
