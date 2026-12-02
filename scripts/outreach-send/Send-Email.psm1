@@ -177,19 +177,28 @@ function Send-OutreachEmail {
 }
 
 function Test-EmailSentCopy {
-    # Is this outbox email in the mailbox's Sent folder since $Since (the day, to the server's precision)? 'sent' when it is, 'missing'
-    # when the folder was read and it is not; nothing when the folder cannot be read. A send saves its copy only after the mail server accepts it.
+    # Is a message to this outbox email's recipient in the mailbox's Sent folder, filed at or after $Since? 'sent' when it is, 'missing'
+    # when the folder was read and it is not; nothing when the folder cannot be read. A send saves its copy only after the mail server
+    # accepts it. The subject is not searched: IMAP would mangle a non-ASCII one.
     param([Parameter(Mandatory)][string]$File, [Parameter(Mandatory)][datetime]$Since, [scriptblock]$Caller)
     try {
         $o = Read-Outbox $File
         $day = $Since.ToString('dd-MMM-yyyy', [cultureinfo]::InvariantCulture)
+        $from = [DateTimeOffset]::new($Since, [TimeSpan]::FromHours(8))
         $folder = Get-OptionalSetting SENDER_SENT_FOLDER 'Sent Items'
-        $hits = @(Use-ImapCaller $Caller {
+        $found = Use-ImapCaller $Caller {
             param($call)
             & $call "SELECT $(ConvertTo-ImapQuoted $folder)" | Out-Null
-            (& $call "UID SEARCH TO $(ConvertTo-ImapQuoted $o.To) SUBJECT $(ConvertTo-ImapQuoted $o.Subject) SINCE $day").Lines | Where-Object { $_ -match '^\* SEARCH\s+\d' }
-        })
-        if ($hits.Count) { 'sent' } else { 'missing' }
+            $ids = @(((& $call "UID SEARCH TO $(ConvertTo-ImapQuoted $o.To) SINCE $day").Lines | Where-Object { $_ -match '^\* SEARCH\s+\d' }) -replace '^\* SEARCH\s+' -split '\s+' | Where-Object { $_ })
+            foreach ($id in $ids) {
+                if ((& $call "UID FETCH $id (INTERNALDATE)").Lines -join ' ' -match 'INTERNALDATE "\s*([^"]+)"') {
+                    $at = [DateTimeOffset]::ParseExact(($Matches[1].Trim() -replace '([+-])(\d\d)(\d\d)$', '$1$2:$3'), 'd-MMM-yyyy HH:mm:ss zzz', [cultureinfo]::InvariantCulture)
+                    if ($at -ge $from) { return $true }
+                }
+            }
+            $false
+        }
+        if ($found) { 'sent' } else { 'missing' }
     } catch { }
 }
 

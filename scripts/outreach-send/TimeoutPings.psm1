@@ -55,7 +55,7 @@ function Send-WatchAlert {
         }
     } | Select-Object -Unique)
     $sig = $topics -join '|'
-    $state = if (Test-Path -LiteralPath $StateFile) { Get-Content -LiteralPath $StateFile -Raw | ConvertFrom-Json }
+    $state = try { if (Test-Path -LiteralPath $StateFile) { Get-Content -LiteralPath $StateFile -Raw | ConvertFrom-Json } } catch { }   # a damaged state file sends again
     New-Item -ItemType Directory -Force (Split-Path $StateFile) | Out-Null
     if (-not $topics) { @{ signature = ''; at = $Now.ToString('s') } | ConvertTo-Json | Set-Content -LiteralPath $StateFile -Encoding utf8; return }
     if ($state -and $state.signature -eq $sig -and ($Now - [datetime]$state.at).TotalHours -lt 4) { return }

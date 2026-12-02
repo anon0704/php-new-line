@@ -543,7 +543,7 @@ function Resolve-DeadEmails([string]$WorkspaceDir, [scriptblock]$Caller) {
     foreach ($lane in Get-ChildItem -LiteralPath (Join-Path $WorkspaceDir 'lanes') -Directory -ErrorAction SilentlyContinue) {
         foreach ($o in @(Get-OpenSends $lane.FullName email)) {
             if ((Get-LastSend $lane.FullName email $o.Key $o.File).result -ne 'attempting') { continue }
-            $since = Get-AttemptStart $lane.FullName email $o.Key $o.File
+            $since = Get-AttemptStart $lane.FullName email $o.Key $o.File -Latest
             $seen = if ($since) { Test-EmailSentCopy $o.File $since.AddMinutes(-1) $Caller }
             if (-not $seen) { continue }
             $result, $why = if ($seen -eq 'sent') { 'sent', 'found in the mailbox Sent folder' } else { 'failed', 'the run died mid-send: not in the mailbox Sent folder' }

@@ -1,5 +1,6 @@
-# Is today on track? Prints the forecast and every problem found, and writes them to .local/status/watch.json. Sends and changes
-# nothing. Exit code 1 when there is a problem to debug. Run by the send watcher through the day.
+# Is today on track? Prints the forecast and every problem found, and writes them to .local/status/watch.json. Sends no outreach and
+# changes no queue; with -Alert it also sends one Telegram message when the problems change. Exit code 1 when there is a problem to debug.
+# Run by the send watcher through the day.
 param(
     [string]$WorkspaceDir, [datetime]$Now, [string]$OutFile = (Join-Path $PSScriptRoot '..\..\.local\status\watch.json'),
     [switch]$Alert,   # also tell the owner on Telegram when the problems change
@@ -34,13 +35,15 @@ $problems = @(
     $expected = [int][Math]::Floor($f.Cap * [Math]::Min(1.0, [Math]::Max(0.0, $hours / 12)))
     if ($expected -ge 5 -and $f.Sent -lt 0.7 * $expected) { "behind pace: $($f.Sent) sent, about $expected expected by now" }
     foreach ($h in $f.Held | Where-Object { $_.Why -like 'refused:*' -and $_.Why -notlike '*do-not-contact*' }) { "$($h.Lane) $($h.Key) $($h.Channel) $($h.Why)" }
-    if ($f.Queued -lt 2 * $f.Cap) { "the queue holds under two days: $($f.Queued) places" }
-    if ($f.Queued -lt 2 * $f.Cap -and -not $loopUp) { "the refill loop is not running (its log ends: $("$loopLast".Substring(0, [Math]::Min(60, "$loopLast".Length))))" }
+    if ($f.Queued -lt 2 * $f.Cap) {
+        "the queue holds under two days: $($f.Queued) places"
+        if (-not $loopUp) { "the refill loop is not running (its log ends: $("$loopLast".Substring(0, [Math]::Min(60, "$loopLast".Length))))" }
+    }
 )
 $held = [ordered]@{}; foreach ($g in $f.Held | Group-Object { $_.Why -replace ':.*' }) { $held[$g.Name] = $g.Count }
 $report = [ordered]@{
     checked_at = $Now.ToString('s'); cap = $f.Cap; sent = $f.Sent; projected = $f.Projected; ready = $f.Ready; later = $f.Later
-    waiting = $f.Waiting; held = $held; refill_loop_running = $loopUp; problems = $problems
+    waiting = $f.Waiting; held = $held; problems = $problems
 }
 New-Item -ItemType Directory -Force (Split-Path $OutFile) | Out-Null
 $report | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $OutFile -Encoding utf8
