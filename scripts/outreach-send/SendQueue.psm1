@@ -485,13 +485,15 @@ function Invoke-DueSends {
     # scheduled task. A send-stop file in the workspace sends nothing (R4). Returns one line per item handled.
     param(
         [Parameter(Mandatory)][string]$WorkspaceDir, [datetime]$Now = (Get-SgNow),
-        [scriptblock]$EmailCaller, [scriptblock]$WhatsAppCaller, [scriptblock]$VerifyCaller
+        [scriptblock]$EmailCaller, [scriptblock]$WhatsAppCaller, [scriptblock]$VerifyCaller, [scriptblock]$ImapCaller
     )
-    if (-not $VerifyCaller -and -not $WhatsAppCaller -and -not $EmailCaller) { $VerifyCaller = { param($path, $query) Invoke-WahaGet $path $query } }
+    $real = -not $VerifyCaller -and -not $WhatsAppCaller -and -not $EmailCaller -and -not $ImapCaller
+    if ($real) { $VerifyCaller = { param($path, $query) Invoke-WahaGet $path $query } }
     Import-Module (Join-Path $PSScriptRoot 'MorningReport.psm1')   # here, not at load: it imports this module
     if (Test-Path -LiteralPath (Join-Path $WorkspaceDir 'send-stop')) { return 'stopped: send-stop file is present' }
     Set-LastRun -WorkspaceDir $WorkspaceDir -Now $Now
     if ($VerifyCaller) { Resolve-SentUnknowns $WorkspaceDir $VerifyCaller }
+    if ($real -or $ImapCaller) { Resolve-DeadEmails $WorkspaceDir $ImapCaller }
     # Re-plan before the day's first send, and whenever today has fewer rows that can go than the cap allows while later days hold some.
     $marker = Join-Path $WorkspaceDir 'send-plan.day'; $today = $Now.ToString('yyyy-MM-dd')
     $new = -not (Test-Path -LiteralPath $marker) -or (Get-Content -LiteralPath $marker -Raw).Trim() -ne $today
@@ -535,6 +537,28 @@ function Resolve-SentUnknowns([string]$WorkspaceDir, [scriptblock]$Caller) {
     }
 }
 
+function Resolve-DeadEmails([string]$WorkspaceDir, [scriptblock]$Caller) {
+    # An email left 'attempting' by a run that died stops the channel. The Sent folder settles it once it is old enough to be open: there is
+    # sent; not there is failed and kept for tomorrow. An 'unknown' (a timeout the mail server may have accepted) is never settled here.
+    foreach ($lane in Get-ChildItem -LiteralPath (Join-Path $WorkspaceDir 'lanes') -Directory -ErrorAction SilentlyContinue) {
+        foreach ($o in @(Get-OpenSends $lane.FullName email)) {
+            if ((Get-LastSend $lane.FullName email $o.Key $o.File).result -ne 'attempting') { continue }
+            $since = Get-AttemptStart $lane.FullName email $o.Key $o.File -Latest
+            $seen = if ($since) { Test-EmailSentCopy $o.File $since.AddMinutes(-1) $Caller }
+            if (-not $seen) { continue }
+            $result, $why = if ($seen -eq 'sent') { 'sent', 'found in the mailbox Sent folder' } else { 'failed', 'the run died mid-send: not in the mailbox Sent folder' }
+            Complete-Send -LaneDir $lane.FullName -Channel email -Key $o.Key -Result $result -File $o.File -Message $why
+            if ($result -eq 'failed') {
+                $at = (Get-SgNow).Date.AddDays(1).AddHours($script:StartHour); $done = @{}
+                Read-SendQueue $lane.FullName | Where-Object { $_.key -eq $o.Key -and $_.channel -eq 'email' -and [IO.Path]::GetFullPath((Get-RowFile $lane.FullName $_)) -eq [IO.Path]::GetFullPath($o.File) } |
+                    ForEach-Object { $done[(Get-RowId $lane.FullName $_)] = $at }
+                Complete-QueueRows $WorkspaceDir $lane.FullName $done
+            }
+            "resolved as $result`: $($o.Key) email"
+        }
+    }
+}
+
 function Clear-Refusals([string]$WorkspaceDir) {
     Invoke-WithQueueLock $WorkspaceDir {
         foreach ($lane in Get-ChildItem -LiteralPath (Join-Path $WorkspaceDir 'lanes') -Directory -ErrorAction SilentlyContinue) {
@@ -564,8 +588,8 @@ function Invoke-LaneDue($WorkspaceDir, $lane, [datetime]$Now, $EmailCaller, $Wha
         $keep = @(); $lines = @(); $open = @(); $quota = @{}
         foreach ($q in $queue) {
             if (Test-InLog $lane.FullName $q) {
-                # Already went: drop it, but keep a WhatsApp still unknown or being sent, which may yet be failed.
-                if ($q.channel -eq 'whatsapp' -and @(Get-RowFiles $lane.FullName $q | Where-Object { (Get-LastSend $lane.FullName whatsapp $q.key $_).result -ne 'sent' }).Count) { $keep += $q }
+                # Already went: drop it, but keep an email or WhatsApp still unknown or being sent, which may yet be failed.
+                if ($q.channel -in 'email', 'whatsapp' -and @(Get-RowFiles $lane.FullName $q | Where-Object { (Get-LastSend $lane.FullName $q.channel $q.key $_).result -ne 'sent' }).Count) { $keep += $q }
                 continue
             }
             $keep += $q

@@ -679,6 +679,22 @@ $outK3 = Invoke-DueSends $wsK3 -Now $planNow -WhatsAppCaller { param($p, $b) } -
 Assert-True ([bool](@($outK3) -match '^resolved as failed:')) 'an unknown send the gateway still does not list is failed'
 Assert-Equal 0 @(Get-OpenSends $pK3.Lane whatsapp).Count 'and no longer open'
 Assert-Equal 'pinned' (@(Read-SendQueue $pK3.Lane).note -join ',') 'and its row waits for the retry'
+# An email left 'attempting' by a dead run: the Sent folder settles it once it is old; not there is failed and kept for tomorrow.
+$wsD = New-TestLane
+$pD = New-PlanLane $wsD 'dm' 1
+Set-Content "$($pD.Lane)/prospects/p1/contacts.md" '- Email: p1@example.com'
+Add-ToSendQueue $pD.Lane $pD.Items -Now $planNow | Out-Null
+$fileD = Join-Path $pD.Lane 'prospects/p1/email.txt'
+$logD = { param($ago) [pscustomobject][ordered]@{ time = (Get-SgNow).AddMinutes(-$ago).ToString('s'); key = 'K1'; folder = 'p1'; account = ''; recipient = ''; file = $fileD; hash = ''; result = 'attempting'; error = '' } | Export-Csv "$($pD.Lane)/sends-email.csv" -NoTypeInformation -Encoding utf8 }
+$noMail = { param($c) if ($c -like 'UID SEARCH*') { @{ Lines = @('* SEARCH'); Literal = $null } } else { @{ Lines = @(); Literal = $null } } }
+& $logD 5
+Invoke-DueSends $wsD -Now $planNow -EmailCaller { param($m) } -ImapCaller $noMail | Out-Null
+Assert-Equal 0 @(Get-OpenSends $pD.Lane email).Count 'a send attempted five minutes ago is not yet open'
+Assert-Equal 1 @(Read-SendQueue $pD.Lane).Count 'and its row stays queued'
+& $logD 20
+$outD = Invoke-DueSends $wsD -Now $planNow -EmailCaller { param($m) } -ImapCaller $noMail
+Assert-True ([bool](@($outD) -match '^resolved as failed: K1 email')) 'a dead run the Sent folder does not hold is failed'
+Assert-Equal 'pinned' (@(Read-SendQueue $pD.Lane).note -join ',') 'and its row waits for tomorrow'
 # The watcher names what is wrong and exits 1.
 $wsV = New-TestLane
 $pV = New-PlanLane $wsV 'vw' 1
@@ -690,6 +706,12 @@ Assert-Equal 1 $LASTEXITCODE 'the watcher exits 1 when there is a problem'
 $w = Get-Content $outV -Raw | ConvertFrom-Json
 Assert-True ([bool](@($w.problems) -match '^today can reach only 1 of ') -and [bool](@($w.problems) -match 'sender has not run')) 'and names the shortfall and the silent sender'
 Assert-True (-not [bool](@($w.problems) -match 'expected by now') -or [bool](@($w.problems) -match 'about [0-9] expected')) 'the pace check expects a share of the cap, not all of it, at midday'
+# The watcher says when the refill loop is not running: its log ends in a stop, or went quiet; resting until a later time is running.
+$loopLog = Join-Path $wsV 'loop-log.txt'
+$loopCase = { param($line, $name) Set-Content $loopLog $line; pwsh -NoProfile -File (Join-Path $PSScriptRoot '..\scripts\outreach-send\Watch-Sends.ps1') -WorkspaceDir $wsV -Now '2026-11-02T12:00:00' -OutFile $outV -LoopLog $loopLog | Out-Null; [bool](@((Get-Content $outV -Raw | ConvertFrom-Json).problems) -match '^the refill loop is not running') }
+Assert-True (& $loopCase '2026-11-01 01:15 | stop: the run ended without its closing line' 'stop') 'a loop that stopped is reported'
+Assert-True (-not (& $loopCase '2026-11-01 22:00 | rest until 11/03/2026 07:00:00: the target is met (150 of 150)' 'rest')) 'a loop resting until this morning is running'
+Assert-True (& $loopCase '2026-11-01 22:00 | rest until 11/02/2026 07:00:00: the target is met (150 of 150)' 'late') 'but one that rested past its wake time by hours is not'
 # Catching up never sends a moved or retried (pinned) row before its time.
 $wsPn = New-TestLane
 $pPn = New-PlanLane $wsPn 'pn' 4

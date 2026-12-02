@@ -39,4 +39,24 @@ Set-Content (Join-Path $ws3 'lanes/jp/lane.md') 'other: x'
 $script:msgs = @()
 Send-TimeoutPings $ws3 -Now ([datetime]'2026-12-07T10:00:00') -Caller $catch | Out-Null
 Assert-Equal 0 $script:msgs.Count 'no reminder line sends nothing'
+
+# The watch alert: one message when the problems change, again after 4 hours, plain topics only.
+$stA = Join-Path (New-TestLane) 'alert.json'
+$repA = [pscustomobject]@{ sent = 6; cap = 27; projected = 10; problems = @('today can reach only 10 of 27', 'unresolved email send: lane UEN:123 since 2026-11-28T19:17:19', 'bca-contractors UEN:9 whatsapp refused: No To line in C:\\x\\y.txt') }
+$script:sentA = @()
+$pingA = { param($t) $script:sentA += $t }
+$textA = Send-WatchAlert -Report $repA -StateFile $stA -Now ([datetime]'2026-12-02T11:00:00') -Caller $pingA
+Assert-Equal 1 $script:sentA.Count 'a new problem set is sent once'
+Assert-True ([bool]($textA -match '6 of 27 sent, 10 can go today')) 'with the counts'
+Assert-True ($textA -notmatch 'UEN|C:|2026-11-28') 'and no company, key, path or time from a problem'
+Send-WatchAlert -Report $repA -StateFile $stA -Now ([datetime]'2026-12-02T13:00:00') -Caller $pingA | Out-Null
+Assert-Equal 1 $script:sentA.Count 'the same problems two hours later are not sent again'
+Send-WatchAlert -Report $repA -StateFile $stA -Now ([datetime]'2026-12-02T15:30:00') -Caller $pingA | Out-Null
+Assert-Equal 2 $script:sentA.Count 'but are after four hours'
+$repA.problems = @('the refill loop is not running (its log ends: stop)')
+Send-WatchAlert -Report $repA -StateFile $stA -Now ([datetime]'2026-12-02T15:40:00') -Caller $pingA | Out-Null
+Assert-Equal 3 $script:sentA.Count 'a changed problem set is sent at once'
+$repA.problems = @()
+Send-WatchAlert -Report $repA -StateFile $stA -Now ([datetime]'2026-12-02T15:50:00') -Caller $pingA | Out-Null
+Assert-Equal 3 $script:sentA.Count 'no problems send nothing'
 Complete-Test

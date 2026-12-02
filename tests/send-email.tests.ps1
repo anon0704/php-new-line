@@ -178,4 +178,24 @@ Set-Content $ob "To: boss@example.com`nSubject: Body mentions it`n`nHello`nAttac
 $script:fetched = $edited
 Copy-DraftToOutbox -OutboxPath $ob -Id $id -Caller $imap | Out-Null
 Assert-True (-not ((Get-Content -LiteralPath $ob) -contains 'Attachment: fake.png')) 'an Attachment: line in the body is not kept as a header'
+
+# The Sent folder tells whether an email left: 'sent' when listed, 'missing' when read and absent, nothing when it cannot be read.
+$ws1 = New-TestLane
+$sl = "$ws1/lanes/sentcheck"; New-Item -ItemType Directory -Path "$sl/prospects/p" -Force | Out-Null
+Set-Content "$sl/prospects/p/email.txt" "To: p@example.com`nSubject: Hi`n`nBody"
+$script:imap = @()
+$filed = '28-Nov-2026 19:20:00 +0800'
+$imapHit = { param($c) $script:imap += $c; if ($c -like 'UID SEARCH*') { @{ Lines = @('* SEARCH 4'); Literal = $null } } elseif ($c -like 'UID FETCH*') { @{ Lines = @("* 4 FETCH (UID 4 INTERNALDATE `"$filed`")"); Literal = $null } } else { @{ Lines = @(); Literal = $null } } }
+$imapNone = { param($c) if ($c -like 'UID SEARCH*') { @{ Lines = @('* SEARCH'); Literal = $null } } else { @{ Lines = @(); Literal = $null } } }
+$sinceE = [datetime]'2026-11-28T19:17:00'
+Assert-Equal 'sent' (Test-EmailSentCopy "$sl/prospects/p/email.txt" $sinceE $imapHit) 'an email in the Sent folder is sent'
+Assert-True ([bool]($script:imap -match 'SINCE 28-Nov-2026')) 'the search starts on the attempt day'
+Assert-Equal 'missing' (Test-EmailSentCopy "$sl/prospects/p/email.txt" $sinceE $imapNone) 'one the folder does not list is missing'
+Assert-Equal 'missing' (Test-EmailSentCopy "$sl/prospects/p/email.txt" ([datetime]'2026-11-28T19:30:00') $imapHit) 'a copy filed before the attempt is not this send'
+Assert-True ([bool]($script:imap -match 'SUBJECT "Hi"')) 'a plain subject narrows the search'
+$script:imap = @()
+Set-Content "$sl/prospects/p/email-u.txt" "To: p@example.com`nSubject: Month-end — faster`n`nBody" -Encoding utf8
+Assert-Equal 'sent' (Test-EmailSentCopy "$sl/prospects/p/email-u.txt" $sinceE $imapHit) 'a copy of an email with a non-ASCII subject is found by recipient and time'
+Assert-True ([bool]($script:imap -notmatch 'SUBJECT')) 'and its subject is never searched'
+Assert-Equal $null (Test-EmailSentCopy "$sl/prospects/p/email.txt" $sinceE { throw 'no route' }) 'an unreadable folder cannot tell'
 Complete-Test
