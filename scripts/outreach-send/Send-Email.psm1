@@ -179,7 +179,7 @@ function Send-OutreachEmail {
 function Test-EmailSentCopy {
     # Is a message to this outbox email's recipient in the mailbox's Sent folder, filed at or after $Since? 'sent' when it is, 'missing'
     # when the folder was read and it is not; nothing when the folder cannot be read. A send saves its copy only after the mail server
-    # accepts it. The subject is not searched: IMAP would mangle a non-ASCII one.
+    # accepts it. The subject narrows the search only when it is plain ASCII: IMAP would mangle any other.
     param([Parameter(Mandatory)][string]$File, [Parameter(Mandatory)][datetime]$Since, [scriptblock]$Caller)
     try {
         $o = Read-Outbox $File
@@ -189,7 +189,8 @@ function Test-EmailSentCopy {
         $found = Use-ImapCaller $Caller {
             param($call)
             & $call "SELECT $(ConvertTo-ImapQuoted $folder)" | Out-Null
-            $ids = @(((& $call "UID SEARCH TO $(ConvertTo-ImapQuoted $o.To) SINCE $day").Lines | Where-Object { $_ -match '^\* SEARCH\s+\d' }) -replace '^\* SEARCH\s+' -split '\s+' | Where-Object { $_ })
+            $subject = if ($o.Subject -cmatch '^[ -~]+$') { " SUBJECT $(ConvertTo-ImapQuoted $o.Subject)" }
+            $ids = @(((& $call "UID SEARCH TO $(ConvertTo-ImapQuoted $o.To)$subject SINCE $day").Lines | Where-Object { $_ -match '^\* SEARCH\s+\d' }) -replace '^\* SEARCH\s+' -split '\s+' | Where-Object { $_ })
             foreach ($id in $ids) {
                 if ((& $call "UID FETCH $id (INTERNALDATE)").Lines -join ' ' -match 'INTERNALDATE "\s*([^"]+)"') {
                     $at = [DateTimeOffset]::ParseExact(($Matches[1].Trim() -replace '([+-])(\d\d)(\d\d)$', '$1$2:$3'), 'd-MMM-yyyy HH:mm:ss zzz', [cultureinfo]::InvariantCulture)

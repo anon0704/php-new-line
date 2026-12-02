@@ -192,6 +192,10 @@ Assert-Equal 'sent' (Test-EmailSentCopy "$sl/prospects/p/email.txt" $sinceE $ima
 Assert-True ([bool]($script:imap -match 'SINCE 28-Nov-2026')) 'the search starts on the attempt day'
 Assert-Equal 'missing' (Test-EmailSentCopy "$sl/prospects/p/email.txt" $sinceE $imapNone) 'one the folder does not list is missing'
 Assert-Equal 'missing' (Test-EmailSentCopy "$sl/prospects/p/email.txt" ([datetime]'2026-11-28T19:30:00') $imapHit) 'a copy filed before the attempt is not this send'
-Assert-True ([bool]($script:imap -notmatch 'SUBJECT')) 'the subject is never searched'
+Assert-True ([bool]($script:imap -match 'SUBJECT "Hi"')) 'a plain subject narrows the search'
+$script:imap = @()
+Set-Content "$sl/prospects/p/email-u.txt" "To: p@example.com`nSubject: Month-end — faster`n`nBody" -Encoding utf8
+Assert-Equal 'sent' (Test-EmailSentCopy "$sl/prospects/p/email-u.txt" $sinceE $imapHit) 'a copy of an email with a non-ASCII subject is found by recipient and time'
+Assert-True ([bool]($script:imap -notmatch 'SUBJECT')) 'and its subject is never searched'
 Assert-Equal $null (Test-EmailSentCopy "$sl/prospects/p/email.txt" $sinceE { throw 'no route' }) 'an unreadable folder cannot tell'
 Complete-Test
