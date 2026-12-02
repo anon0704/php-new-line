@@ -259,7 +259,7 @@ function Get-SendForecast {
     }
     $sent = Get-SentToday $WorkspaceDir; $cap = Get-DailyCap $Now $WorkspaceDir
     $room = if (Test-SendWindowOpen $Now) { (Get-RunsLeft $Now) * $script:MaxPerRun * 2 } else { 0 }   # email and WhatsApp
-    [pscustomobject]@{ Cap = $cap; Sent = $sent; Ready = $ready; Later = $later; Waiting = $waiting; Queued = $ready + $later + $waiting; Projected = [Math]::Max($sent, [Math]::Min([Math]::Min($cap, $sent + [Math]::Min($ready, $room)), $sent + (Get-Rolling30Left $WorkspaceDir))); ReadyRows = $rows; Held = $held.ToArray() }
+    [pscustomobject]@{ Cap = $cap; Sent = $sent; Ready = $ready; Later = $later; Waiting = $waiting; Queued = $ready + $later + $waiting; Projected = [Math]::Max($sent, [Math]::Min($cap, $sent + [Math]::Min($ready, $room)));ReadyRows = $rows; Held = $held.ToArray() }
 }
 
 function Get-DayTotal {
@@ -293,7 +293,7 @@ function Assert-DayHasRoom([string]$WorkspaceDir, [datetime]$Day, [datetime]$Now
 function Find-QueueRow($Rows, $Key, $Channel, $File) { $Rows | Where-Object { $_.key -eq $Key -and $_.channel -eq $Channel -and $_.file -eq $File } | Select-Object -First 1 }
 
 function Move-SendItem {
-    # Moves one queued item to another day and pins it so a re-plan keeps it. Refuses when that day's 27 or 7 follow-ups are taken.
+    # Moves one queued item to another day and pins it so a re-plan keeps it. Refuses when that day's cap or 7 follow-ups are taken.
     param(
         [Parameter(Mandatory)][string]$LaneDir, [Parameter(Mandatory)][string]$Key, [Parameter(Mandatory)][string]$Channel,
         [Parameter(Mandatory)][string]$File, [Parameter(Mandatory)][datetime]$To, [datetime]$Now = (Get-SgNow)
@@ -432,9 +432,10 @@ function Update-SendPlan {
         }
         $sent = Get-SentToday $WorkspaceDir
         $sentFu = Get-SentFollowUpsToday $WorkspaceDir
+        $sendDays = Get-SendDays $WorkspaceDir   # each planned day's places are added, so later days' caps see them
         for ($i = 0; $i -lt 366 -and ($fups.Count -or @($perLane.Values | Where-Object Count).Count); $i++) {
             $day = $today.AddDays($i); $k = $day.ToString('yyyy-MM-dd'); $win = Get-Window $day $Now
-            $free = (Get-DailyCap $day $WorkspaceDir) - [int]$pinW[$k]; $fuFree = $script:FollowUpCap - [int]$pinFu[$k]
+            $free = (Get-DailyCap $day $WorkspaceDir $sendDays) - [int]$pinW[$k]; $fuFree = $script:FollowUpCap - [int]$pinFu[$k]
             if ($i -eq 0) { $free -= $sent; $fuFree -= $sentFu; if ($win[0] -ge $win[1]) { $free = 0 } }
             $placed = [Collections.Generic.List[object]]::new()
             foreach ($f in @($fups)) {
@@ -461,6 +462,7 @@ function Update-SendPlan {
                     $perLane[$n] = [Collections.Generic.Queue[object]]::new([object[]]@($perLane[$n] | Where-Object { -not [object]::ReferenceEquals($_, $x) }))
                 }
             }
+            $sendDays[$k] = [int]$sendDays[$k] + [int]$pinW[$k] + [int]($placed | Measure-Object W -Sum).Sum
             # Times: a logged follow-up already due keeps now, or its own time on its day; a now lane sends today at once; a row planned
             # before (its due is not the provisional start-of-day) keeps its due while that still falls on its day; the rest are random, in priority order.
             $random = [Collections.Generic.List[object]]::new()
@@ -650,7 +652,7 @@ function Invoke-LaneDue($WorkspaceDir, $lane, [datetime]$Now, $EmailCaller, $Wha
             "$r`: $($q.key) $($q.channel)"
         } catch {
             # A refusal of the whole channel (a limit, a stop, a held lock) is not this row's fault: no note, no more tries this run.
-            if ($_.Exception.Message -match 'cap of|30-day limit|sending is stopped|stopped until|reply_owner|send\.lock') { $halted[$q.channel] = $true }
+            if ($_.Exception.Message -match 'cap of|sending is stopped|stopped until|reply_owner|send\.lock') { $halted[$q.channel] = $true }
             else { $done[(Get-RowId $lane.FullName $q)] = $_.Exception.Message }
             "not sent: $($q.key) $($q.channel): $($_.Exception.Message)"
         }
