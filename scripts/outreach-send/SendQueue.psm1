@@ -285,7 +285,14 @@ function Get-RefusedItems {
 function Assert-DayHasRoom([string]$WorkspaceDir, [datetime]$Day, [datetime]$Now, [string[]]$Exclude, [int]$AddW, [int]$AddFu) {
     $load = Get-DayLoad -WorkspaceDir $WorkspaceDir -Day $Day -Now $Now -Exclude $Exclude
     $d = $Day.ToString('yyyy-MM-dd')
-    $cap = Get-DailyCap $Day $WorkspaceDir
+    $days = Get-SendDays $WorkspaceDir   # with the places queued for the days from today until $Day
+    foreach ($lane in Get-ChildItem -LiteralPath (Join-Path $WorkspaceDir 'lanes') -Directory -ErrorAction SilentlyContinue) {
+        foreach ($r in @(Read-SendQueue $lane.FullName)) {
+            if ($r.channel -notin 'email', 'whatsapp' -or -not $r.due -or $Exclude -contains (Get-RowId $lane.FullName $r) -or (Test-InLog $lane.FullName $r)) { continue }
+            $d = ([datetime]$r.due).Date; if ($d -ge $Now.Date -and $d -lt $Day.Date) { $days[$d.ToString('yyyy-MM-dd')] = [int]$days[$d.ToString('yyyy-MM-dd')] + (Get-RowWeight $lane.FullName $r) }
+        }
+    }
+    $cap = Get-DailyCap $Day $WorkspaceDir $days
     if ($load.W + $AddW -gt $cap) { throw "Refused: $d is full ($($load.W) of $cap places taken, this item needs $AddW)." }
     if ($AddFu -and $load.Fu + $AddFu -gt $script:FollowUpCap) { throw "Refused: $d already has $($load.Fu) of $script:FollowUpCap follow-ups, this item needs $AddFu." }
 }
