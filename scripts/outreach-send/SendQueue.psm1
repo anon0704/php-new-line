@@ -302,7 +302,7 @@ function Get-DayTotal {
     # loop's -QueueTarget is measured against.
     param([Parameter(Mandatory)][string]$WorkspaceDir, [datetime]$Now = (Get-SgNow), [switch]$Depth)
     $f = Get-SendForecast -WorkspaceDir $WorkspaceDir -Now $Now
-    if ($Depth) { $f.Queued + @($f.Held | Where-Object Why -EQ 'whatsapp offline').Count } else { $f.Sent + $f.Ready }
+    if ($Depth) { $f.Queued } else { $f.Sent + $f.Ready }
 }
 function Test-SendWindowOpen([datetime]$Now = (Get-SgNow)) { $Now.Hour -lt $script:EndHour }   # today's end hour is still ahead
 
