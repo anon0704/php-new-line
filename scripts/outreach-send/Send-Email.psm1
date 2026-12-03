@@ -110,11 +110,13 @@ function Send-SmtpMessage {
         & $say ([Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes((Get-SendSetting SENDER_SMTP_USER)))) 334
         & $say ([Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes((Get-SendSetting SENDER_SMTP_PASSWORD)))) 235
         & $say "MAIL FROM:<$($Message.From)>" 250
-        foreach ($rcpt in @($Message.To) + @($Message.Cc)) { if ($rcpt) { & $say "RCPT TO:<$rcpt>" 250, 251 } }
+        try { & $say "RCPT TO:<$($Message.To)>" 250, 251 } catch { if ("$_" -match 'refused: 5') { throw "Recipient refused: $_" }; throw }
+        foreach ($rcpt in @($Message.Cc)) { if ($rcpt) { & $say "RCPT TO:<$rcpt>" 250, 251 } }
         & $say 'DATA' 354
         $body = $Message.Mime -split "`r`n" | ForEach-Object { if ($_.StartsWith('.')) { ".$_" } else { $_ } }
         $state.Writer.Write(($body -join "`r`n") + "`r`n.`r`n")
-        & $read 250
+        # The whole message is with the server now: anything but an outright refusal leaves it unknown, never failed and sent again.
+        try { & $read 250 } catch { if ("$_" -match 'Mail server refused') { throw }; throw [TimeoutException]::new("No clear answer after the message: $_") }
         try { $state.Writer.WriteLine('QUIT') } catch { }
     } finally { $tcp.Dispose() }
 }

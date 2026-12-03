@@ -44,6 +44,7 @@ function Send-WatchAlert {
     )
     $topics = @(@($Report.problems) | ForEach-Object {
         switch -Regex ($_) {
+            '^WhatsApp is logged out' { 'WhatsApp is logged out: scan the QR code on the gateway dashboard' }
             '^sending is stopped' { 'sending is stopped by the send-stop file' }
             '^the sender has not run' { 'the sender has not run for over 25 minutes' }
             '^unresolved' { 'a send with an unknown result is holding its channel' }

@@ -6,6 +6,11 @@ Import-Module (Join-Path $PSScriptRoot 'SendLog.psm1')
 if (-not $WorkspaceDir) { $WorkspaceDir = Get-SendSetting WORKSPACE_DIR }
 Invoke-DueSends -WorkspaceDir $WorkspaceDir
 try { & (Join-Path $PSScriptRoot 'Write-OutreachStatus.ps1') -WorkspaceDir $WorkspaceDir } catch { Write-Warning "Status file not written: $_" }
+# This task runs without any Claude session, so it also restarts a dead refill loop and, hourly, tells the owner what is wrong.
+if ($scheduled) {
+    try { & (Join-Path $PSScriptRoot '..\chain\Restart-ChainLoop.ps1') } catch { Write-Warning "Refill loop not checked: $_" }
+    if ((Get-Date).Minute -lt 10) { try { & (Join-Path $PSScriptRoot 'Watch-Sends.ps1') -WorkspaceDir $WorkspaceDir -Alert | Out-Null } catch { Write-Warning "Watch not run: $_" } }
+}
 # A scheduled run from the main checkout takes merged fixes for the next run. Never waited on: a slow pull once held back every send.
 $root = Join-Path $PSScriptRoot '..\..'
 if ($scheduled -and (git -C $root branch --show-current) -eq 'main') {

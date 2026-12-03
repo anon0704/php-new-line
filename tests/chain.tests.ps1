@@ -197,6 +197,7 @@ $stopA = Get-LoopAction -DayTotal 40 -Cap 54 -LastOutput "working...`nSTOP: the 
 Assert-True ($stopA.Action -eq 'stop' -and $stopA.Reason -match 'M: drive is unavailable') 'a run without its closing line stops the loop and names its last line'
 Assert-Equal 'stop' (Get-LoopAction -DayTotal 40 -Cap 54 -LastOutput $ok -NoProgress 2).Action 'two batches in a row that added nothing stop the loop'
 Assert-Equal 'run' (Get-LoopAction -DayTotal 40 -Cap 54 -LastOutput $ok -NoProgress 1).Action 'one such batch does not'
+Assert-Equal 'run' (Get-LoopAction -DayTotal 40 -Cap 54 -LastOutput 'working...' -BadRuns 2).Action 'fewer than three unfinished runs in a row are retried'
 $stopE = Get-LoopAction -DayTotal 40 -Cap 54 -LastOutput ''
 Assert-True ($stopE.Action -eq 'stop' -and $stopE.Reason -match 'no output') 'a run with no output at all stops the loop'
 $hp = Get-HeadlessPrompt 'bca-contractors' 1
@@ -239,9 +240,9 @@ Assert-Equal 5 $st.runs 'a loop whose runs add nothing stops after five'
 Assert-Equal 1 $st.batch 'each run takes one prospect, so it is queued and pinged before the next starts'
 Assert-True ($st.pings[-1] -match 'Loop stopped' -and $st.pings[-1] -match 'added nothing') 'and pings why it stopped'
 Invoke-LoopSmoke { 'working...' } 6 (New-LoopWorkspace)
-Assert-True ($st.runs -eq 1 -and $st.pings[-1] -match 'closing line') 'a run without its closing line stops the loop after one batch'
+Assert-True ($st.runs -eq 3 -and $st.pings[-1] -match 'closing line') 'three runs in a row without a closing line stop the loop'
 Invoke-LoopSmoke { '' } 6 (New-LoopWorkspace)
-Assert-True ($st.runs -eq 1 -and $st.pings[-1] -match 'no output') 'a run that prints nothing stops the loop after one batch'
+Assert-True ($st.runs -eq 3 -and $st.pings[-1] -match 'no output') 'so do three that print nothing'
 Invoke-LoopSmoke { "Run complete - bca-contractors, chain x." } 2 (New-LoopWorkspace) 0
 Assert-Equal 0 $st.runs 'no run starts when the queue target is already met'
 Assert-Equal (Get-NextWake ((Get-SgNow).Date.AddHours(10)) 7) $st.slept[0] 'the loop rests until the next 07:00'
@@ -253,5 +254,30 @@ $wsM = New-LoopWorkspace; $mk = Join-Path $wsM 'lanes/a/chain-run.active'
 Invoke-LoopSmoke ([scriptblock]::Create("Set-Content '$mk' x; 'Run complete - bca-contractors, chain x.'")) 1 $wsM
 Assert-True (-not (Test-Path $mk)) 'the run marker is cleared when its run ends, so the next run does not read it as a live runner'
 $env:WORKSPACE_DIR = $savedWs
+
+# A loop given 'a,b' as one string (pwsh -File) runs the lanes one at a time
+$wsL = New-LoopWorkspace; $env:WORKSPACE_DIR = $wsL; $stateL = New-TestLane; $lanesRun = [Collections.ArrayList]::new()
+& (Join-Path $PSScriptRoot '..\scripts\chain\Start-ChainLoop.ps1') -Lanes 'a,b' -StateDir $stateL -MaxLoops 2 -Ping { param($t) } -Sleep { param($u) } -Runner { param($l, $n) [void]$lanesRun.Add($l); 'Run complete - x.' } | Out-Null
+Assert-Equal 'a|b' ($lanesRun -join '|') 'two lanes given as one string are two lanes'
+$env:WORKSPACE_DIR = $savedWs
+
+# The sender task's restart of a dead loop
+$rs = New-TestLane; $rlog = Join-Path $rs 'loop-log.txt'; $restart = Join-Path $PSScriptRoot '..\scripts\chain\Restart-ChainLoop.ps1'
+Set-Content $rlog '2026-11-13 10:00 | loop start: batch 1, lanes a,b', '2026-11-13 11:00 | stop: x'
+Set-Content (Join-Path $rs 'loop.lock') ''
+$started = [Collections.ArrayList]::new()
+$go = { & $restart -StateDir $rs -Starter { param($l) [void]$started.Add($l) } | Out-Null }
+& $go
+Assert-Equal 0 $started.Count 'a loop log written just now is left alone'
+$old = { (Get-Item $rlog).LastWriteTime = (Get-Date).AddHours(-1) }
+& $old; $held = [IO.File]::Open((Join-Path $rs 'loop.lock'), 'OpenOrCreate', 'ReadWrite', 'None')
+try { & $go } finally { $held.Dispose() }
+Assert-Equal 0 $started.Count 'a running loop, which holds loop.lock, is not started twice'
+& $old; Set-Content (Join-Path $rs 'loop-off') x; & $go; Remove-Item (Join-Path $rs 'loop-off')
+Assert-Equal 0 $started.Count 'a loop-off file keeps it off'
+& $old; & $go
+Assert-Equal 'a,b' ($started -join ';') 'a dead loop is started again with its lanes'
+foreach ($n in 1..4) { & $old; & $go }
+Assert-Equal 3 $started.Count 'at most three restarts a day'
 
 Complete-Test

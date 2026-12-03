@@ -181,11 +181,63 @@ Assert-Equal 1 $script:sent 'the email still goes while a WhatsApp is stopped by
 $ws9 = New-TestLane; $k = New-WaQueueLane $ws9 'k'
 Add-ToSendQueue $k.Lane @($k.Item) -Now ([datetime]'2026-11-02T08:00:00') | Out-Null
 Invoke-DueSends $ws9 -Now ([datetime]'2026-11-02T19:59:59') -WhatsAppCaller { param($p, $b) if ($p -eq '/api/sendText' -and $b.text -eq 'More?') { throw 'refused' } } | Out-Null
-Assert-Equal 0 @(Read-SendQueue $k.Lane).Count 'the row leaves the queue after the attempt'
-Assert-Equal 1 (Add-ToSendQueue $k.Lane @($k.Item) -Now ([datetime]'2026-11-02T08:00:00')) 'a failed message 2 can be queued again'
+$tomorrow = (Get-SgNow).Date.AddDays(1)
+Assert-True ((Read-SendQueue $k.Lane)[0].due.StartsWith($tomorrow.ToString('yyyy-MM-dd'))) 'a failed message 2 stays queued for tomorrow'
 $script:wa = @()
-Invoke-DueSends $ws9 -Now ([datetime]'2026-11-02T19:59:59') -WhatsAppCaller { param($p, $b) $script:wa += $b.text } | Out-Null
-Assert-Equal 'More?' ($script:wa -join ',') 'the requeued send sends message 2 only'
+Invoke-DueSends $ws9 -Now $tomorrow.AddHours(19).AddMinutes(59) -WhatsAppCaller { param($p, $b) $script:wa += $b.text } | Out-Null
+Assert-Equal 'More?' ($script:wa -join ',') 'and the retry sends message 2 only'
+
+# A gateway that cannot send: WhatsApps wait in the queue, emails go
+$wsO = New-TestLane; $o = New-WaQueueLane $wsO 'o'; $oe = New-QueueLane $wsO 'oe' 1
+Add-ToSendQueue $o.Lane @($o.Item) -Now ([datetime]'2026-11-02T08:00:00') | Out-Null
+Add-ToSendQueue $oe.Lane $oe.Items -Now ([datetime]'2026-11-02T08:00:00') | Out-Null
+$script:wa = @(); $script:sent = 0; $late = [datetime]'2026-11-02T19:59:59'
+$run = { param($state) Invoke-DueSends $wsO -Now $late -SessionCaller { $state }.GetNewClosure() -WhatsAppCaller { param($p, $b) $script:wa += $p } -EmailCaller { param($m) $script:sent++ } | Out-Null }
+& $run 'SCAN_QR_CODE'
+Assert-Equal '0,1,1' "$($script:wa.Count),$($script:sent),$(@(Read-SendQueue $o.Lane).Count)" 'logged out: no WhatsApp is tried, the email goes, the WhatsApp row stays'
+Assert-Equal 'whatsapp offline' (Get-SendForecast $wsO -Now $late).Held[0].Why 'the forecast shows it held'
+& $run 'WORKING'
+Assert-Equal 2 $script:wa.Count 'back on, both messages go'
+
+# The gateway losing its session during a send keeps the row, and the try takes no place in the day
+$wsP = New-TestLane; $p = New-WaQueueLane $wsP 'p'
+Add-ToSendQueue $p.Lane @($p.Item) -Now ([datetime]'2026-11-02T08:00:00') | Out-Null
+$before = (Read-SendQueue $p.Lane)[0].due
+Invoke-DueSends $wsP -Now $late -WhatsAppCaller { param($x, $b) throw '422 {"error": "Session status is not as expected"}' } | Out-Null
+Assert-Equal 1 @(Read-SendQueue $p.Lane).Count 'the row survives a lost session'
+Assert-True (Test-Path (Join-Path $wsP 'whatsapp-offline')) 'and the channel waits'
+Assert-Equal 0 (Get-SentToday $wsP) 'a refused session takes no place in the day'
+
+# A refused recipient leaves the queue; any other email failure stays
+$wsR = New-TestLane; $r = New-QueueLane $wsR 'r' 2
+Add-ToSendQueue $r.Lane $r.Items -Now ([datetime]'2026-11-02T08:00:00') | Out-Null
+$fail = { param($m) if ($m.To -eq 'p1@example.com') { throw 'Recipient refused: Mail server refused: 550 no such user' } else { throw 'Mail server refused: 535 login' } }
+Invoke-DueSends $wsR -Now $late -EmailCaller $fail | Out-Null
+Invoke-DueSends $wsR -Now $late -EmailCaller $fail | Out-Null
+Assert-Equal 'K2' (@(Read-SendQueue $r.Lane).key -join ',') 'only the row whose recipient was refused is dropped'
+
+# Items that could never go are refused when queued
+$wsQ = New-TestLane; $z = New-QueueLane $wsQ 'z' 1
+$bad = { param($change) $i = $z.Items[0].PSObject.Copy(); & $change $i; $i }
+Remove-Item (Join-Path $z.Lane 'approvals.csv')
+$wrong = & $bad { param($i) $i.key = 'p1' }
+Approve-TestItems $z.Lane @($z.Items[0])
+Assert-Throws { Add-ToSendQueue $z.Lane @($wrong) -Now $morning } 'a key that is not in the register is refused'
+Set-TestHookArm $z.Lane @{ K1 = '' }
+Assert-Throws { Add-ToSendQueue $z.Lane $z.Items -Now $morning } 'a company with no hook arm is refused'
+Set-TestHookArm $z.Lane @{ K1 = 'A' }
+Set-Content "$($z.Lane)/prospects/p1/whatsapp-2.txt" "To: +65 9123 4567`n`nMore"
+Approve-TestItems $z.Lane @([pscustomobject]@{ key = 'K1'; folder = 'p1'; channel = 'email'; file = 'whatsapp-2.txt' })
+Assert-Throws { Add-ToSendQueue $z.Lane @([pscustomobject]@{ key = 'K1'; folder = 'p1'; channel = 'whatsapp'; file = 'whatsapp-2.txt' }) -Now $morning } 'a further message is not queued by itself'
+
+# A first email written email-1.txt goes today; email-2.txt follows it
+$wsF = New-TestLane; $fl = New-QueueLane $wsF 'f' 1
+Set-Content "$($fl.Lane)/lane.md" "reply_owner: Test Owner`nfollow_up_days: 3"
+$two = foreach ($n in 1, 2) { Set-Content "$($fl.Lane)/prospects/p1/email-$n.txt" "To: p1@example.com`nSubject: Hi $n`n`nBody"; [pscustomobject]@{ key = 'K1'; folder = 'p1'; channel = 'email'; file = "email-$n.txt" } }
+Approve-TestItems $fl.Lane $two
+Add-ToSendQueue $fl.Lane $two -Now $morning | Out-Null
+$f = Get-SendForecast $wsF -Now $morning
+Assert-Equal '1,1' "$($f.Ready),$($f.Waiting)" 'email-1 is ready today and email-2 waits for it'
 
 $ws10 = New-TestLane; $m = New-WaQueueLane $ws10 'm'
 Add-ToSendQueue $m.Lane @($m.Item) -Now ([datetime]'2026-11-02T08:00:00') | Out-Null

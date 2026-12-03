@@ -60,7 +60,7 @@ Run by skills and scheduled tasks; each takes a lane or workspace path, never a 
 | `outreach-send/SendNotice.psm1` | One WhatsApp line per send to the lane's `notify_to` chat |
 | `outreach-send/MorningReport.psm1`, `Send-MorningReport.ps1` | The 8:30 WhatsApp of yesterday's outreach and today's scheduled sends |
 | `outreach-send/TimeoutPings.psm1`, `Send-TimeoutPings.ps1` | Hourly Telegram ping while any send's result is unknown |
-| `outreach-send/Invoke-DueSends.ps1` | Scheduled every 10 minutes, 8:00-20:00: sends what is due, writes the status file and, on `main`, pulls |
+| `outreach-send/Invoke-DueSends.ps1` | Scheduled every 10 minutes, 8:00-20:00: sends what is due, writes the status file, restarts a dead refill loop, alerts hourly and, on `main`, pulls |
 | `outreach-send/Watch-Sends.ps1` | Reports whether today's sends are on track; sends nothing |
 | `outreach-send/Write-OutreachStatus.ps1` | Writes `.local/status/outreach.json` for the owner's dashboard |
 | `outreach-send/Write-HookReview.ps1` | Writes a lane's B- review file and its number map |
