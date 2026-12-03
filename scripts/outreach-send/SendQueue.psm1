@@ -13,7 +13,7 @@ $script:StartHour = 8
 $script:EndHour = 20
 $script:RunMinutes = 10   # the scheduled task's interval
 $script:MaxPerRun = 3     # per channel, when catching up
-$script:FollowUp = @{ 'email-\d+\.txt$' = 'email.txt'; 'whatsapp2\.txt$' = 'whatsapp.txt' }   # Email 2 / WhatsApp 2: due follow_up_days after the first's logged send
+$script:FollowUp = @{ 'email-([2-9]|\d\d+)\.txt$' = 'email.txt'; 'whatsapp2\.txt$' = 'whatsapp.txt' }   # Email 2 / WhatsApp 2: due follow_up_days after the first's logged send
 
 function Get-QueuePath([string]$LaneDir) { Join-Path $LaneDir 'send-queue.csv' }
 
@@ -70,6 +70,21 @@ function Get-FollowUpDays([string]$LaneDir) {
 function Get-FirstFile([string]$File) {
     # For an Email 2 or WhatsApp 2 outbox file, the leaf name of the first one it follows; otherwise nothing.
     foreach ($k in $script:FollowUp.Keys) { if ($File -match $k) { return $script:FollowUp[$k] } }
+}
+
+function Get-FirstSend([string]$LaneDir, $Row, [string]$First) {
+    # The last log row of the message a follow-up follows; a first email may be written email-1.txt.
+    $r = Get-LastSend $LaneDir $Row.channel $Row.key $First
+    if (-not $r -and $First -eq 'email.txt') { $r = Get-LastSend $LaneDir email $Row.key 'email-1.txt' }
+    $r
+}
+
+function Get-OfflinePath([string]$WorkspaceDir) { Join-Path $WorkspaceDir 'whatsapp-offline' }   # present while the WhatsApp gateway session cannot send
+
+function Update-WhatsAppState([string]$WorkspaceDir, [scriptblock]$Caller) {
+    $state = try { "$(& $Caller)" } catch { 'unreachable' }
+    if ($state -eq 'WORKING') { Remove-Item -LiteralPath (Get-OfflinePath $WorkspaceDir) -ErrorAction SilentlyContinue }
+    else { Set-Content -LiteralPath (Get-OfflinePath $WorkspaceDir) -Value $state }
 }
 
 function Get-RowFile([string]$LaneDir, $Row) { Join-Path $LaneDir "prospects/$($Row.folder)/$($Row.file)" }
@@ -143,6 +158,7 @@ function Get-RowHold([string]$LaneDir, $Row, [hashtable]$ArmOf, [string[]]$Stopp
     if (Test-HookPaused $LaneDir $Row $ArmOf) { return 'hook paused' }
     if ($Row.channel -ne 'portal' -and -not (Test-HookArm $ArmOf[$Row.key])) { return 'no hook arm' }
     if ($Row.channel -in $Stopped) { return 'unresolved send' }
+    if ($Row.channel -eq 'whatsapp' -and (Test-Path -LiteralPath (Get-OfflinePath (Split-Path (Split-Path $LaneDir -Parent) -Parent)))) { return 'whatsapp offline' }
     $fault = Get-RowPackFault $LaneDir $Row
     if ($fault) { return "pack fault: $fault" }
     if ($Row.channel -ne 'portal' -and $Row.note -and $Row.note -ne 'pinned') { return "refused: $($Row.note)" }
@@ -152,7 +168,7 @@ function Get-RowHold([string]$LaneDir, $Row, [hashtable]$ArmOf, [string[]]$Stopp
 function Test-AwaitingFirst([string]$LaneDir, $Row) {
     # An Email 2 or WhatsApp 2 whose first has not gone: not due yet.
     $first = Get-FirstFile $Row.file
-    $first -and (Get-LastSend $LaneDir $Row.channel $Row.key $first).result -ne 'sent'
+    $first -and (Get-FirstSend $LaneDir $Row $first).result -ne 'sent'
 }
 
 function Get-ArmOrder($Items) {
@@ -171,6 +187,18 @@ function Get-UnapprovedItems {
     param([Parameter(Mandatory)][string]$LaneDir, [Parameter(Mandatory)][object[]]$Items)
     $latest = Get-LatestApprovals $LaneDir
     @($Items | Where-Object { -not (Test-InLog $LaneDir $_) -and -not (Test-Approved $LaneDir $_ $latest) })
+}
+
+function Get-QueueFault([string]$LaneDir, $Item) {
+    # '' or why a queued email or WhatsApp would wait for ever.
+    if ($Item.channel -eq 'portal') { return '' }
+    if ((Split-Path $Item.file -Leaf) -match '^whatsapp2?-([2-9]|\d\d+)\.txt$') { return 'a further message goes with its first; queue only the first' }
+    $company = Get-Company $LaneDir $Item.key
+    if (-not $company) { return "'$($Item.key)' is not a key in prospects.csv" }
+    if (-not (Test-HookArm $company.hook_arm)) { return 'the company has no hook arm (run Set-HookArm.ps1 first)' }
+    try { foreach ($f in Get-RowFiles $LaneDir $Item) { $to = (Read-Outbox $f).To; if ($Item.channel -eq 'whatsapp') { ConvertTo-ChatId $to | Out-Null } } }
+    catch { return $_.Exception.Message }
+    ''
 }
 
 function Add-ToSendQueue {
@@ -192,6 +220,8 @@ function Add-ToSendQueue {
         $latest = Get-LatestApprovals $LaneDir
         $unapproved = @($new | Where-Object { -not (Test-Approved $LaneDir $_ $latest) } | ForEach-Object { "$($_.folder)/$($_.file)" })
         if ($unapproved) { throw "Not approved in approvals.csv: $($unapproved -join ', ')" }
+        $bad = @($new | ForEach-Object { $why = Get-QueueFault $LaneDir $_; if ($why) { "$($_.folder)/$($_.file): $why" } })
+        if ($bad) { throw "Not queued, these could never be sent: $($bad -join '; ')" }
         foreach ($i in @($new)) {
             $day = if (Get-FirstFile $i.file) { $Now.Date.AddDays([int](Get-FollowUpDays $LaneDir)) } else { $Now.Date }
             # A portal row has no due until the planner gives a portal-only company a day.
@@ -214,7 +244,7 @@ function Get-SentFollowUpsToday([string]$WorkspaceDir) {
     $sgToday = (Get-SgNow).ToString('yyyy-MM-dd'); $n = 0
     foreach ($lane in Get-ChildItem -LiteralPath (Join-Path $WorkspaceDir 'lanes') -Directory -ErrorAction SilentlyContinue) {
         foreach ($ch in 'email', 'whatsapp') {
-            $n += @(Read-SendLog $lane.FullName $ch | Where-Object { $_.result -eq 'attempting' -and $_.time.StartsWith($sgToday) -and "$($_.file)" -match '(^|[\\/])(email-\d+|whatsapp2(-\d+)?)\.txt$' } | Group-Object key, file).Count
+            $n += @(Read-SendLog $lane.FullName $ch | Where-Object { $_.result -eq 'attempting' -and $_.time.StartsWith($sgToday) -and "$($_.file)" -match '(^|[\\/])(email-([2-9]|\d\d+)|whatsapp2(-\d+)?)\.txt$' } | Group-Object key, file).Count
         }
     }
     $n
@@ -289,7 +319,7 @@ function Assert-DayHasRoom([string]$WorkspaceDir, [datetime]$Day, [datetime]$Now
     foreach ($lane in Get-ChildItem -LiteralPath (Join-Path $WorkspaceDir 'lanes') -Directory -ErrorAction SilentlyContinue) {
         foreach ($r in @(Read-SendQueue $lane.FullName)) {
             if ($r.channel -notin 'email', 'whatsapp' -or -not $r.due -or $Exclude -contains (Get-RowId $lane.FullName $r) -or (Test-InLog $lane.FullName $r)) { continue }
-            $d = ([datetime]$r.due).Date; if ($d -ge $Now.Date -and $d -lt $Day.Date) { $days[$d.ToString('yyyy-MM-dd')] = [int]$days[$d.ToString('yyyy-MM-dd')] + (Get-RowWeight $lane.FullName $r) }
+            $at = ([datetime]$r.due).Date; if ($at -ge $Now.Date -and $at -lt $Day.Date) { $days[$at.ToString('yyyy-MM-dd')] = [int]$days[$at.ToString('yyyy-MM-dd')] + (Get-RowWeight $lane.FullName $r) }
         }
     }
     $cap = Get-DailyCap $Day $WorkspaceDir $days
@@ -418,7 +448,7 @@ function Update-SendPlan {
                 }
                 $natural = $null; $logged = $false
                 if ($fu) {
-                    $first = Get-LastSend $lane.FullName $r.channel $r.key $fu
+                    $first = Get-FirstSend $lane.FullName $r $fu
                     if ($first -and $null -ne $days) { $natural = ([datetime]$first.time).AddDays($days); $logged = $true } else { $natural = $due }
                 }
                 $p = $pick[$r.key]
@@ -494,13 +524,15 @@ function Invoke-DueSends {
     # scheduled task. A send-stop file in the workspace sends nothing (R4). Returns one line per item handled.
     param(
         [Parameter(Mandatory)][string]$WorkspaceDir, [datetime]$Now = (Get-SgNow),
-        [scriptblock]$EmailCaller, [scriptblock]$WhatsAppCaller, [scriptblock]$VerifyCaller, [scriptblock]$ImapCaller
+        [scriptblock]$EmailCaller, [scriptblock]$WhatsAppCaller, [scriptblock]$VerifyCaller, [scriptblock]$ImapCaller, [scriptblock]$SessionCaller
     )
     $real = -not $VerifyCaller -and -not $WhatsAppCaller -and -not $EmailCaller -and -not $ImapCaller
+    if ($real -and -not $SessionCaller) { $SessionCaller = { (Invoke-WahaGet "/api/sessions/$(Get-SendSetting WAHA_SESSION)").status } }
     if ($real) { $VerifyCaller = { param($path, $query) Invoke-WahaGet $path $query } }
     Import-Module (Join-Path $PSScriptRoot 'MorningReport.psm1')   # here, not at load: it imports this module
     if (Test-Path -LiteralPath (Join-Path $WorkspaceDir 'send-stop')) { return 'stopped: send-stop file is present' }
     Set-LastRun -WorkspaceDir $WorkspaceDir -Now $Now
+    if ($SessionCaller) { Update-WhatsAppState $WorkspaceDir $SessionCaller }
     if ($VerifyCaller) { Resolve-SentUnknowns $WorkspaceDir $VerifyCaller }
     if ($real -or $ImapCaller) { Resolve-DeadEmails $WorkspaceDir $ImapCaller }
     # Re-plan before the day's first send, and whenever today has fewer rows that can go than the cap allows while later days hold some.
@@ -604,11 +636,11 @@ function Invoke-LaneDue($WorkspaceDir, $lane, [datetime]$Now, $EmailCaller, $Wha
             $keep += $q
             if ($q.channel -eq 'portal') { continue }   # needs Chrome: the portal runner sends it (Get-DuePortalItems)
             $why = Get-RowHold $lane.FullName $q $armOf $stopped
-            if ($why -and $why -notlike 'refused:*') { if ($why -notin 'hook paused', 'unresolved send') { $lines += "held: $($why -replace ':.*'): $($q.key) $($q.channel)" }; continue }
+            if ($why -and $why -notlike 'refused:*') { if ($why -notin 'hook paused', 'unresolved send', 'whatsapp offline') { $lines += "held: $($why -replace ':.*'): $($q.key) $($q.channel)" }; continue }
             $firstFile = Get-FirstFile $q.file
             if ($firstFile) {
                 # Email 2 (WhatsApp 2) is due follow_up_days after Email 1's (WhatsApp 1's) send; until that has gone it is not due.
-                $first = Get-LastSend $lane.FullName $q.channel $q.key $firstFile; $days = Get-FollowUpDays $lane.FullName
+                $first = Get-FirstSend $lane.FullName $q $firstFile; $days = Get-FollowUpDays $lane.FullName
                 if ($first.result -ne 'sent' -or $null -eq $days) { continue }
                 $at = ([datetime]$first.time).AddDays($days)
                 if ($at -gt [datetime]$q.due) { $q.due = $at.ToString('s') }
@@ -651,10 +683,19 @@ function Invoke-LaneDue($WorkspaceDir, $lane, [datetime]$Now, $EmailCaller, $Wha
             if (-not $plan.AtOnce) { $script:SentThisRun[$q.channel]++ }
             # An unknown WhatsApp stays queued until it is resolved.
             if (-not ($r -eq 'unknown' -and $q.channel -eq 'whatsapp')) { $done[(Get-RowId $lane.FullName $q)] = $null }
-            if ($r -eq 'failed' -and $q.channel -eq 'whatsapp') {
-                $l = Read-SendLog $lane.FullName whatsapp | Where-Object key -EQ $q.key | Select-Object -Last 1
-                $at = Get-RetryAt $lane.FullName whatsapp $q.key $l.file $l.error -Now ([datetime]$l.time)   # both deciders use the failure's own time
-                if ($at) { $done[(Get-RowId $lane.FullName $q)] = $at }
+            if ($r -eq 'failed') {
+                $id = Get-RowId $lane.FullName $q
+                $l = Read-SendLog $lane.FullName $q.channel | Where-Object key -EQ $q.key | Select-Object -Last 1
+                if ($l.error -match 'Session status is not as expected') {
+                    # The gateway lost its session: nothing about this item, so it keeps its place and the channel waits.
+                    Set-Content -LiteralPath (Get-OfflinePath $WorkspaceDir) -Value 'send refused: session'
+                    $done.Remove($id); $halted[$q.channel] = $true
+                } else {
+                    $at = Get-RetryAt $lane.FullName $q.channel $q.key $l.file $l.error -Now ([datetime]$l.time)   # both deciders use the failure's own time
+                    # A failed send stays queued for tomorrow unless the recipient itself was refused.
+                    if (-not $at -and $l.error -notmatch 'no LID|numberExists|^Recipient refused') { $at = (Get-SgNow).Date.AddDays(1).AddHours($script:StartHour) }
+                    if ($at) { $done[$id] = $at }
+                }
             }
             "$r`: $($q.key) $($q.channel)"
         } catch {

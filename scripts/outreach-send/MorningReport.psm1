@@ -59,7 +59,7 @@ function Get-MorningReport {
             foreach ($r in Read-SendLog $lane.FullName $ch) {
                 if ($r.result -ne 'sent' -or ([datetime]$r.time).Date -ne $day) { continue }
                 $leaf = Split-Path "$($r.file)" -Leaf
-                if ($leaf -notmatch '^email-\d+\.txt$' -and $leaf -ne 'whatsapp2.txt') { $reached["$($lane.Name)|$($r.key)"] = $true }
+                if ($leaf -notmatch '^email-([2-9]|\d\d+)\.txt$' -and $leaf -ne 'whatsapp2.txt') { $reached["$($lane.Name)|$($r.key)"] = $true }
                 switch ($ch) { 'email' { $emails++ } 'whatsapp' { $whatsapps++ } }
             }
         }

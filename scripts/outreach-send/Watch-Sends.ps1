@@ -28,6 +28,7 @@ $problems = @(
         $last = if (Test-Path -LiteralPath $stamp) { [datetime](Get-Content -LiteralPath $stamp -Raw).Trim() }
         if (-not $last -or ($Now - $last).TotalMinutes -gt 25) { "the sender has not run since $last" }
     }
+    if (Test-Path -LiteralPath (Join-Path $WorkspaceDir 'whatsapp-offline')) { 'WhatsApp is logged out: scan the QR code on the gateway dashboard' }
     foreach ($lane in Get-ChildItem -LiteralPath (Join-Path $WorkspaceDir 'lanes') -Directory -ErrorAction SilentlyContinue) {
         foreach ($o in @(Get-OpenSends $lane.FullName)) { "unresolved $($o.Channel) send: $($lane.Name) $($o.Key) since $($o.Time)" }
     }

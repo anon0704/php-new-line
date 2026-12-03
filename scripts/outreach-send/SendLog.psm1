@@ -8,6 +8,7 @@ $script:Channels = @('email', 'whatsapp', 'linkedin', 'portal', 'call')
 $script:Capped = @('email', 'whatsapp')
 $script:ReplaceLimit = 10   # at most this many never-left sends a day give their place back, so bad numbers cannot lift the cap
 $script:NeverLeft = 'no LID|numberExists'   # the gateway says the number is not on WhatsApp: nothing was sent, and it is never retried
+$script:NoSession = 'Session status is not as expected'   # the gateway refused outright: nothing was sent, and it is retried
 $script:DailyCap = 27   # the target 30-day average
 $script:MaxDay = 54     # a day may send this many while the 30 days before it average under 27
 $script:Rolling30Limit = 900   # backstops under the Spam Control Act's bulk lines: 1,000 in 30 days and 10,000 in a year
@@ -69,6 +70,7 @@ function Read-Outbox {
     $lines = Get-Content -LiteralPath $File -Encoding utf8
     $head = [ordered]@{}; $i = 0
     while ($i -lt $lines.Count -and $lines[$i] -match '^(To|Subject|Attachment):\s*(.*)$') { $head[$Matches[1]] = $Matches[2].Trim(); $i++ }
+    if ($head.To) { $head.To = $head.To -replace '\s+\([^()]*\)$' }   # a note after the address is not part of it
     if (-not $head.To) { throw "No 'To:' line in $File." }
     # An attachment is named relative to the prospect folder, the parent of outbox/.
     $att = if ($head.Attachment) { Join-Path (Split-Path (Split-Path $File -Parent) -Parent) $head.Attachment } else { '' }
@@ -149,7 +151,7 @@ function Get-AttemptStart([string]$LaneDir, [string]$Channel, [string]$Key, [str
 
 function Test-HoldsPlace($Rows, [string]$Channel) {
     # One item's log rows for today: attempted, and not one that clearly never left.
-    $Rows.result -contains 'attempting' -and -not ($Channel -eq 'whatsapp' -and $Rows[-1].result -eq 'failed' -and $Rows[-1].error -match $script:NeverLeft)
+    $Rows.result -contains 'attempting' -and -not ($Channel -eq 'whatsapp' -and $Rows[-1].result -eq 'failed' -and $Rows[-1].error -match "$script:NeverLeft|$script:NoSession")
 }
 
 function Test-AttemptedToday([string]$LaneDir, [string]$Channel, [string]$Key, [string]$File) {

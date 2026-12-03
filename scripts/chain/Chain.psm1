@@ -59,9 +59,9 @@ function Get-ChainBatch {
 function Get-LoopAction {
     # The loop's next move. 'stop' when the last run ended without its closing line or two batches in a row added nothing; 'rest' when the
     # target is met; otherwise 'run'.
-    param([int]$DayTotal, [int]$Cap, $LastOutput = $null, [int]$NoProgress = 0, [int]$StallLimit = 2)   # $LastOutput: $null before any run; a run's output, even empty, is not null
+    param([int]$DayTotal, [int]$Cap, $LastOutput = $null, [int]$NoProgress = 0, [int]$StallLimit = 2, [int]$BadRuns = 3)   # $LastOutput: $null before any run; a run's output, even empty, is not null
     if ($null -ne $LastOutput) {
-        if ("$LastOutput" -notmatch 'Run complete') {
+        if ("$LastOutput" -notmatch 'Run complete' -and $BadRuns -ge 3) {   # one bad run is retried
             $tail = @("$LastOutput" -split "\r?\n" | Where-Object { $_.Trim() }) | Select-Object -Last 1
             return [pscustomobject]@{ Action = 'stop'; Reason = "the run ended without its closing line: $(if ($tail) { $tail } else { '(no output)' })" }
         }

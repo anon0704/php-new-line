@@ -75,7 +75,7 @@ Before you start, you have this repository cloned, a copy of the business's proj
 
 Start every engine session by opening Claude Code in the repository clone; it reads the project folder through the settings above. Anyone may also open Claude Code on the project folder to read files, correct facts and record approvals; the folder's `CLAUDE.md` says how.
 
-To keep the sends supplied unattended, run `pwsh -File scripts/chain/Start-ChainLoop.ps1 -Lanes <lane>` from the main clone in a terminal where the Claude CLI is signed in. It runs fresh headless chain runs, one prospect each, until `-QueueTarget` (150) messages are queued, rests until 07:00 Singapore time, and pings the owner on Telegram, through `owner-services`, when it rests or stops. Ctrl-C stops it; the next run resumes from each prospect's status.
+To keep the sends supplied unattended, run `pwsh -File scripts/chain/Start-ChainLoop.ps1 -Lanes <lane>` from the main clone in a terminal where the Claude CLI is signed in. It runs fresh headless chain runs, one prospect each, until `-QueueTarget` (150) messages are queued, rests until 07:00 Singapore time, and pings the owner on Telegram, through `owner-services`, when it rests or stops. Once started, the sender task restarts it if it dies; a `loop-off` file in `.local/chain-run/` keeps it off. The next run resumes from each prospect's status.
 
 The prospect engine (component 3) keeps a small cache of live ACRA companies on each machine, in `%LOCALAPPDATA%/prospect-engine/`, outside git and the project folder. The prospect-engine skill builds and refreshes it; nothing needs setting up by hand.
 
