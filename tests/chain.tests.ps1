@@ -255,9 +255,16 @@ Invoke-LoopSmoke ([scriptblock]::Create("Set-Content '$mk' x; 'Run complete - bc
 Assert-True (-not (Test-Path $mk)) 'the run marker is cleared when its run ends, so the next run does not read it as a live runner'
 $env:WORKSPACE_DIR = $savedWs
 
+# A loop given 'a,b' as one string (pwsh -File) runs the lanes one at a time
+$wsL = New-LoopWorkspace; $env:WORKSPACE_DIR = $wsL; $stateL = New-TestLane; $lanesRun = [Collections.ArrayList]::new()
+& (Join-Path $PSScriptRoot '..\scripts\chain\Start-ChainLoop.ps1') -Lanes 'a,b' -StateDir $stateL -MaxLoops 2 -Ping { param($t) } -Sleep { param($u) } -Runner { param($l, $n) [void]$lanesRun.Add($l); 'Run complete - x.' } | Out-Null
+Assert-Equal 'a|b' ($lanesRun -join '|') 'two lanes given as one string are two lanes'
+$env:WORKSPACE_DIR = $savedWs
+
 # The sender task's restart of a dead loop
 $rs = New-TestLane; $rlog = Join-Path $rs 'loop-log.txt'; $restart = Join-Path $PSScriptRoot '..\scripts\chain\Restart-ChainLoop.ps1'
 Set-Content $rlog '2026-11-13 10:00 | loop start: batch 1, lanes a,b', '2026-11-13 11:00 | stop: x'
+Set-Content (Join-Path $rs 'loop.lock') ''
 $started = [Collections.ArrayList]::new()
 $go = { & $restart -StateDir $rs -Starter { param($l) [void]$started.Add($l) } | Out-Null }
 & $go

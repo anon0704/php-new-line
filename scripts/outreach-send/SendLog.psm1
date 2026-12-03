@@ -16,6 +16,11 @@ $script:YearLimit = 9855       # 27 x 365
 $script:StaleMinutes = 15
 $script:Columns = 'time', 'key', 'folder', 'account', 'recipient', 'file', 'hash', 'result', 'error'
 
+function Get-SendFault([string]$Message) {
+    # 'session': the gateway refused outright. 'recipient': this recipient can never be sent to. Otherwise nothing.
+    if ($Message -match $script:NoSession) { 'session' } elseif ($Message -match "$script:NeverLeft|^Recipient refused") { 'recipient' }
+}
+
 function Get-SendDays([string]$WorkspaceDir) {
     # Email and WhatsApp items attempted per day ('yyyy-MM-dd'), across every lane.
     $days = @{}
@@ -390,4 +395,4 @@ function Invoke-Send {
     $result
 }
 
-Export-ModuleMember -Function Get-WhatsAppContact, Get-SendPart, Get-LastSend, Get-DailyCap, Get-SendDays, Get-SendSetting, Read-Outbox, Get-SgNow, Read-SendLog, Get-OpenSends, Get-SentToday, Test-AttemptedToday, Get-RetryAt, Get-AttemptStart, Get-LinkedInSettings, Get-ReplyOwner, Get-NotifyMode, Set-NoticeCaller, Get-PackFault, Test-Sendable, Start-Send, Complete-Send, Invoke-Send
+Export-ModuleMember -Function Get-SendFault, Get-WhatsAppContact, Get-SendPart, Get-LastSend, Get-DailyCap, Get-SendDays, Get-SendSetting, Read-Outbox, Get-SgNow, Read-SendLog, Get-OpenSends, Get-SentToday, Test-AttemptedToday, Get-RetryAt, Get-AttemptStart, Get-LinkedInSettings, Get-ReplyOwner, Get-NotifyMode, Set-NoticeCaller, Get-PackFault, Test-Sendable, Start-Send, Complete-Send, Invoke-Send

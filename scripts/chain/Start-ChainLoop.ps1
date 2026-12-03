@@ -15,6 +15,7 @@ param(
     [scriptblock]$Runner, [scriptblock]$Ping, [scriptblock]$Sleep, [scriptblock]$Clock = { Get-SgNow },
     [int]$MaxLoops = 0
 )
+$Lanes = @($Lanes -split ',')   # pwsh -File passes 'a,b' as one string
 Import-Module (Join-Path $PSScriptRoot 'Chain.psm1') -Force -DisableNameChecking
 Import-Module (Join-Path $PSScriptRoot '..\outreach-send\SendLog.psm1') -Force -DisableNameChecking
 Import-Module (Join-Path $PSScriptRoot '..\outreach-send\SendQueue.psm1') -Force -DisableNameChecking
@@ -34,6 +35,7 @@ if (-not $Runner) {
         if ($LASTEXITCODE -ne 0) { return "git pull failed (exit $LASTEXITCODE); no run started" }   # stale engine code never runs; the loop stops and pings
         $prompt = Get-HeadlessPrompt $lane $n
         Remove-Item $outFile -ErrorAction SilentlyContinue   # a failed launch must not leave the last run's closing line behind
+        $env:CLAUDE_CODE_DISABLE_BACKGROUND_TASKS = '1'   # a run once ended its turn while a background agent still worked
         & claude -p $prompt --model sonnet --effort medium --dangerously-skip-permissions --chrome *> $outFile
         "$(Get-Content $outFile -Raw -ErrorAction SilentlyContinue)"
     }

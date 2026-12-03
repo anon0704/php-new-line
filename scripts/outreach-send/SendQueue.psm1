@@ -83,8 +83,13 @@ function Get-OfflinePath([string]$WorkspaceDir) { Join-Path $WorkspaceDir 'whats
 
 function Update-WhatsAppState([string]$WorkspaceDir, [scriptblock]$Caller) {
     $state = try { "$(& $Caller)" } catch { 'unreachable' }
-    if ($state -eq 'WORKING') { Remove-Item -LiteralPath (Get-OfflinePath $WorkspaceDir) -ErrorAction SilentlyContinue }
-    else { Set-Content -LiteralPath (Get-OfflinePath $WorkspaceDir) -Value $state }
+    # Written, not deleted: a deleted file can persist on the synced drive. A write that fails never holds back the emails.
+    try { Set-Content -LiteralPath (Get-OfflinePath $WorkspaceDir) -Value $state -ErrorAction Stop } catch { Write-Warning "WhatsApp state not written: $_" }
+}
+
+function Test-WhatsAppOffline([string]$WorkspaceDir) {
+    $p = Get-OfflinePath $WorkspaceDir
+    (Test-Path -LiteralPath $p) -and "$(Get-Content -LiteralPath $p -Raw)".Trim() -ne 'WORKING'
 }
 
 function Get-RowFile([string]$LaneDir, $Row) { Join-Path $LaneDir "prospects/$($Row.folder)/$($Row.file)" }
@@ -158,7 +163,7 @@ function Get-RowHold([string]$LaneDir, $Row, [hashtable]$ArmOf, [string[]]$Stopp
     if (Test-HookPaused $LaneDir $Row $ArmOf) { return 'hook paused' }
     if ($Row.channel -ne 'portal' -and -not (Test-HookArm $ArmOf[$Row.key])) { return 'no hook arm' }
     if ($Row.channel -in $Stopped) { return 'unresolved send' }
-    if ($Row.channel -eq 'whatsapp' -and (Test-Path -LiteralPath (Get-OfflinePath (Split-Path (Split-Path $LaneDir -Parent) -Parent)))) { return 'whatsapp offline' }
+    if ($Row.channel -eq 'whatsapp' -and (Test-WhatsAppOffline (Split-Path (Split-Path $LaneDir -Parent) -Parent))) { return 'whatsapp offline' }
     $fault = Get-RowPackFault $LaneDir $Row
     if ($fault) { return "pack fault: $fault" }
     if ($Row.channel -ne 'portal' -and $Row.note -and $Row.note -ne 'pinned') { return "refused: $($Row.note)" }
@@ -220,8 +225,7 @@ function Add-ToSendQueue {
         $latest = Get-LatestApprovals $LaneDir
         $unapproved = @($new | Where-Object { -not (Test-Approved $LaneDir $_ $latest) } | ForEach-Object { "$($_.folder)/$($_.file)" })
         if ($unapproved) { throw "Not approved in approvals.csv: $($unapproved -join ', ')" }
-        $bad = @($new | ForEach-Object { $why = Get-QueueFault $LaneDir $_; if ($why) { "$($_.folder)/$($_.file): $why" } })
-        if ($bad) { throw "Not queued, these could never be sent: $($bad -join '; ')" }
+        $bad = @(); $new = @(foreach ($i in @($new)) { $why = Get-QueueFault $LaneDir $i; if ($why) { $bad += "$($i.folder)/$($i.file): $why" } else { $i } })
         foreach ($i in @($new)) {
             $day = if (Get-FirstFile $i.file) { $Now.Date.AddDays([int](Get-FollowUpDays $LaneDir)) } else { $Now.Date }
             # A portal row has no due until the planner gives a portal-only company a day.
@@ -229,6 +233,7 @@ function Add-ToSendQueue {
             $queue.Add([pscustomobject]@{ key = $i.key; folder = $i.folder; channel = $i.channel; file = $i.file; due = $due; note = '' })
         }
         if (@($new).Count) { Write-SendQueue $LaneDir $queue; Update-SendPlan -WorkspaceDir $ws -Now $Now }
+        if ($bad) { throw "Queued $(@($new).Count). Not queued, these could never be sent: $($bad -join '; ')" }
         @($new).Count
     }
 }
@@ -297,7 +302,7 @@ function Get-DayTotal {
     # loop's -QueueTarget is measured against.
     param([Parameter(Mandatory)][string]$WorkspaceDir, [datetime]$Now = (Get-SgNow), [switch]$Depth)
     $f = Get-SendForecast -WorkspaceDir $WorkspaceDir -Now $Now
-    if ($Depth) { $f.Queued } else { $f.Sent + $f.Ready }
+    if ($Depth) { $f.Queued + @($f.Held | Where-Object Why -EQ 'whatsapp offline').Count } else { $f.Sent + $f.Ready }
 }
 function Test-SendWindowOpen([datetime]$Now = (Get-SgNow)) { $Now.Hour -lt $script:EndHour }   # today's end hour is still ahead
 
@@ -686,14 +691,19 @@ function Invoke-LaneDue($WorkspaceDir, $lane, [datetime]$Now, $EmailCaller, $Wha
             if ($r -eq 'failed') {
                 $id = Get-RowId $lane.FullName $q
                 $l = Read-SendLog $lane.FullName $q.channel | Where-Object key -EQ $q.key | Select-Object -Last 1
-                if ($l.error -match 'Session status is not as expected') {
+                $fault = Get-SendFault $l.error
+                if ($fault -eq 'session') {
                     # The gateway lost its session: nothing about this item, so it keeps its place and the channel waits.
                     Set-Content -LiteralPath (Get-OfflinePath $WorkspaceDir) -Value 'send refused: session'
                     $done.Remove($id); $halted[$q.channel] = $true
                 } else {
                     $at = Get-RetryAt $lane.FullName $q.channel $q.key $l.file $l.error -Now ([datetime]$l.time)   # both deciders use the failure's own time
-                    # A failed send stays queued for tomorrow unless the recipient itself was refused.
-                    if (-not $at -and $l.error -notmatch 'no LID|numberExists|^Recipient refused') { $at = (Get-SgNow).Date.AddDays(1).AddHours($script:StartHour) }
+                    # A failed send stays queued unless the recipient itself was refused: tomorrow, or in a week once it has failed on three days.
+                    if (-not $at -and $fault -ne 'recipient') {
+                        $part = Get-SendPart $q.channel $l.file
+                        $failedDays = @(Read-SendLog $lane.FullName $q.channel | Where-Object { $_.key -eq $q.key -and $_.result -eq 'failed' -and (Get-SendPart $q.channel $_.file) -eq $part } | ForEach-Object { "$($_.time)".Substring(0, 10) } | Select-Object -Unique).Count
+                        $at = (Get-SgNow).Date.AddDays($(if ($failedDays -ge 3) { 7 } else { 1 })).AddHours($script:StartHour)
+                    }
                     if ($at) { $done[$id] = $at }
                 }
             }
@@ -723,4 +733,4 @@ function Complete-QueueRows([string]$WorkspaceDir, [string]$LaneDir, [hashtable]
     }
 }
 
-Export-ModuleMember -Function Get-HookPause, Get-LatestApprovals, Get-UnapprovedItems, Test-InLog, Read-SendQueue, Add-ToSendQueue, Invoke-DueSends, Update-SendPlan, Move-SendItem, Switch-SendItems, Get-DuePortalItems, Get-RowWeight, Get-SendForecast, Get-DayTotal, Test-SendWindowOpen, Get-RefusedItems
+Export-ModuleMember -Function Test-WhatsAppOffline, Get-HookPause, Get-LatestApprovals, Get-UnapprovedItems, Test-InLog, Read-SendQueue, Add-ToSendQueue, Invoke-DueSends, Update-SendPlan, Move-SendItem, Switch-SendItems, Get-DuePortalItems, Get-RowWeight, Get-SendForecast, Get-DayTotal, Test-SendWindowOpen, Get-RefusedItems
