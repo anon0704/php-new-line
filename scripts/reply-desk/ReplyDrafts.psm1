@@ -36,12 +36,12 @@ function Add-ReplyDraftRows {
 
 function Set-ReplyDraftStatus {
     # Sets status (and time) on every row of one draft, under the lock.
-    param([Parameter(Mandatory)][string]$LaneDir, [Parameter(Mandatory)][int]$DraftNo, [Parameter(Mandatory)][string]$Status, [string]$Time = (Get-Date).ToString('s'), [int]$LockSeconds = 60)
+    param([Parameter(Mandatory)][string]$LaneDir, [Parameter(Mandatory)][int]$DraftNo, [Parameter(Mandatory)][string]$Status, [string]$Time = (Get-Date).ToString('s'))
     Invoke-WithReplyDraftLock $LaneDir {
         $all = Read-ReplyDrafts $LaneDir
         foreach ($r in $all | Where-Object { [int]$_.draft_no -eq $DraftNo }) { $r.status = $Status; $r.time = $Time }
         Write-ReplyDrafts $LaneDir $all
-    } $LockSeconds
+    }
 }
 
 Export-ModuleMember -Function Invoke-WithReplyDraftLock, Read-ReplyDrafts, Add-ReplyDraftRows, Set-ReplyDraftStatus
