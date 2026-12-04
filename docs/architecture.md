@@ -18,9 +18,9 @@ lane's lead source ──> [3] collect & rank prospects ──> prospect folder 
                          owner audits the send logs
                                       v
                          [6] reply desk: record + classify WhatsApp replies,
-                             ping the Robins group with a chase draft
+                             ping the Robins group with the reply
                                       v
-                         human sends the chase
+                         Claude drafts with the sales skills; human reviews and sends
 ```
 
 [5], the chain-run skill, runs this chain for a batch, up to the send queue. [2] and then [1] work from the prospect folder [3] creates.
@@ -34,7 +34,7 @@ lane's lead source ──> [3] collect & rank prospects ──> prospect folder 
 | 2 → 4 | `contacts.md`: each route with provenance, published/inferred label, role, coverage and uncertainty, and channel readiness |
 | 1 → 4 | Approved files in final sendable form, with no bracket placeholders such as `[Name]`, plus intended recipient and channel. An item sent as several messages (such as a WhatsApp) puts each message under its own heading, "Message 1", "Message 2" and so on in send order, naming any image that message carries; component 4 sends what the item shows. The email item puts each email under its own heading, "Email 1" and "Email 2" in send order, one per Email contacts line, naming its recipient, subject and image; Email 2 waits the lane's `follow_up_days`. With two WhatsApp contacts lines, the WhatsApp item puts each WhatsApp under its own heading, "WhatsApp 1" and "WhatsApp 2", naming its number and holding its Message headings; WhatsApp 2 waits the lane's `follow_up_days` |
 | 4 → 6 | The send logs (who was messaged, when) and, per lane, `notify_to`, the angles in `lane.md` and `rotation-log.csv`; 6 reads them and reads the WhatsApp gateway for replies |
-| 6 → human | One WhatsApp post per human reply to the lane's `notify_to` chat: the prospect, the reply, its class and a short chase draft that offers a no-charge 30-minute review; auto-replies are only counted, in the morning report. 6 posts and never reads the chat, and sends no reply |
+| 6 → human | One WhatsApp post per human reply to the lane's `notify_to` chat: the prospect, the reply, its class and a reply-needed line; auto-replies are only counted, in the morning report. 6 posts and never reads the chat, and sends no reply |
 | 4 → human | Send record: what went, to whom, when, result or error; and a WhatsApp report at 8:30 each morning to the report chat: places scheduled today, and yesterday's companies reached and emails and WhatsApps sent |
 
 Build state, order and acceptance are in [plans/engine-implementation-plan.md](plans/engine-implementation-plan.md), not here.
@@ -68,7 +68,7 @@ Run by skills and scheduled tasks; each takes a lane or workspace path, never a 
 | `outreach-send/Set-SendSettings.ps1`, `Register-SendTasks.ps1`, `Test-SendSetup.ps1` | Setup: save sending settings, register the four scheduled tasks, check readiness |
 | `outreach-send/New-SendTestLane.ps1` | Builds the invented `send-test` lane for an end-to-end test to the owner's own routes |
 | `reply-desk/Invoke-ReplyDesk.ps1`, `ReplyDesk.psm1` | Scheduled every 5 minutes: records new WhatsApp replies and posts each human one to the lane's `notify_to` chat |
-| `reply-desk/ReplyClass.psm1`, `ReplyDraft.psm1` | Classify a reply by its text; write its chase draft |
+| `reply-desk/ReplyClass.psm1` | Classify a reply by its text |
 
 ## Where the rules come from
 
