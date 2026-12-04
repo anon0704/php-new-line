@@ -485,7 +485,7 @@ function Update-SendPlan {
             $free = (Get-DailyCap $day $WorkspaceDir $sendDays) - [int]$pinW[$k]; $fuFree = $script:FollowUpCap - [int]$pinFu[$k]
             if ($i -eq 0) { $free -= $sent; $fuFree -= $sentFu; if ($win[0] -ge $win[1]) { $free = 0 } }
             $waFree = $(if ($i -eq 0) { Get-WhatsAppRoom $WorkspaceDir $day } else { Get-WhatsAppLimit $ramp $day }) - [int]$pinWa[$k]
-            if ($waFree -lt 0) { $free -= $waFree }   # pinned WhatsApps past the warm-up wait, so their places stay open to email
+            if ($waFree -lt 0 -and ($i -or $win[0] -lt $win[1])) { $free -= $waFree }   # pinned WhatsApps past the warm-up wait, so their places stay open to email
             $fits = { param($x) $x.W -le $free -and (-not $x.Wa -or $x.W -le $waFree) }
             $placed = [Collections.Generic.List[object]]::new()
             foreach ($f in @($fups)) {
