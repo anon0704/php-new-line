@@ -796,5 +796,19 @@ $tn = (Get-SgNow).ToString('s')
 Invoke-DueSends $wsUk -Now ([datetime]'2026-11-02T12:00:00') -EmailCaller { param($m) } | Out-Null
 Assert-Equal 0 @(Read-SendQueue $pUk.Lane | Where-Object note).Count 'rows behind an unknown send are not marked refused'
 Assert-Equal 0 (Get-SendForecast -WorkspaceDir $wsUk -Now ([datetime]'2026-11-02T12:00:00')).Ready 'and are not counted as able to go'
+# A row no send could ever read a recipient from is held from the start: it takes no place in today, so another row does
+$wsU = New-TestLane
+$u = New-QueueLane $wsU 'u' 3
+Add-ToSendQueue $u.Lane $u.Items -Now $morning | Out-Null
+Set-Content "$($u.Lane)/prospects/p1/email.txt" "Subject: Hi`n`nBody"
+Set-Content "$($u.Lane)/prospects/p2/whatsapp.txt" "To: +65 6123 4567`nHi"
+& (Get-Module SendQueue | Select-Object -First 1) { param($l) $r = @(Read-SendQueue $l) + [pscustomobject]@{ key = 'K2'; folder = 'p2'; channel = 'whatsapp'; file = 'whatsapp.txt'; due = '2026-11-02T08:00:00'; note = '' }; Write-SendQueue $l $r } $u.Lane
+$f = Get-SendForecast -WorkspaceDir $wsU -Now $morning
+Assert-Equal 2 $f.Ready 'a landline WhatsApp and an email with no To line take no place today'
+Assert-Equal 2 @($f.Held | Where-Object Why -like 'pack fault:*').Count 'both are held as pack faults'
+$uRef = @(Get-RefusedItems -WorkspaceDir $wsU)
+Assert-Equal 2 $uRef.Count 'and both are surfaced to the owner'
+Assert-True (-not ($uRef.Reason -match 'prospect-test-|6123')) 'with no file path or number in the reason'
+
 # Queue writes take the lock
 Complete-Test
