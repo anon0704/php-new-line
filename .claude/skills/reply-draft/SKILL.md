@@ -1,6 +1,6 @@
 ---
 name: reply-draft
-description: Draft, review and post replies to prospects who answered our WhatsApp outreach (component 6, drafting). Reads each new human reply the reply desk recorded, decides SEND or SKIP, researches the company, drafts per the messaging rules, runs two independent reviewers until green, and posts the draft to the lane's notice group for the owner. Use whenever the user asks to draft the replies, answer a prospect, run the reply desk, or a "Draft coming" ping appears, even if they only name the lane or company. Never sends to a prospect; sending a posted draft is scripts/reply-desk/Send-ReplyDraft.ps1, run only on the owner's named yes.
+description: Draft, review and post replies to prospects who answered our WhatsApp outreach (component 6, drafting). Reads each new human reply the reply desk recorded, decides SEND or SKIP, researches the company, drafts per the messaging rules, runs two independent reviewers for up to 3 rounds, and posts the draft to the lane's notice group for the owner. Use whenever the user asks to draft the replies, answer a prospect, run the reply desk, or a "Draft coming" ping appears, even if they only name the lane or company. Never sends to a prospect; sending a posted draft is scripts/reply-desk/Send-ReplyDraft.ps1, run only on the owner's named yes.
 ---
 
 # Reply draft
@@ -14,7 +14,7 @@ Work in `<WORKSPACE_DIR>/lanes/<lane>/`. Read `AGENTS.md` first, then the worksp
 - `replies.csv` (`time,key,folder,number,chat,msg_id,text,class`): every row with `class` other than `auto` is a human reply.
 - `reply-drafts.csv` (`time,key,msg_id,draft_no,action,status,text,post_ids`): one row per reply answered; a draft covering several replies has one row each, same `draft_no`. `action` is `SEND` or `SKIP`; `status` is `posted`, `sent` or `unknown`; `text` holds the bubbles, separated by lines holding only `---`; `post_ids` holds the notice-group posts' full serialized ids (`true_<chat>_<id>[_<participant>]`), separated by `;`.
 - To do: human replies whose `msg_id` has no row in `reply-drafts.csv`, grouped by `key` and `chat`: one draft per chat.
-- A new `draft_no` is the highest in `reply-drafts.csv` plus 1 (1 when empty). Add rows only with `Export-Csv -Append -Encoding utf8`; never hand-edit the file.
+- A new `draft_no` is the highest in `reply-drafts.csv` plus 1 (1 when empty). Write it only with `Add-ReplyDraftRows -LaneDir <lane dir> -Rows <rows>` (`Import-Module ./scripts/reply-desk/ReplyDrafts.psm1`), which holds the lock `Send-ReplyDraft.ps1` uses; never hand-edit the file.
 
 ## Procedure, per chat
 
@@ -29,11 +29,11 @@ Work in `<WORKSPACE_DIR>/lanes/<lane>/`. Read `AGENTS.md` first, then the worksp
 4. **Read the prospect folder** `prospects/<folder>/`: the selling case, `outbox/*` (what we sent, and its angle) and `contacts.md` (how we got the number, for "how did you get my number").
 5. **Research and handle** with the sales skills: `sales:account-research` for the company and the person; `sales:handle-objection` for any pushback; `sales:call-prep` once a meeting is agreed; `pricing` or `proposal-builder` only if fees come up.
 6. **Draft** per messaging.md: apologise when we are late (more than 24 hours since their reply), answer their own words first, build on the outbox angle, and make no claim the pack or research does not support. Offer the 30-minute, no-charge office visit with its purpose and two slots on different weekdays, at least two full working days after `Get-SgNow`, at 10:00 or 15:00 Singapore time, skipping Singapore public holidays. One idea per bubble.
-7. **Review until green.** Two independent subagent reviewers (Sonnet, low effort), given the draft, their words, the outbox and the rules, not your reasoning; the "Replying to a prospect" bullets in messaging.md are their checklist:
+7. **Review, up to 3 rounds.** Two independent subagent reviewers (Sonnet, low effort), given the draft, their words, the outbox and the rules, not your reasoning; the "Replying to a prospect" bullets in messaging.md are their checklist:
    - a Singapore sales director: does it answer their words, with the right posture and tone;
    - a rules-and-pack checker: messaging.md, consistency with the pack, every claim supported.
    Fix blocker, high and medium findings and review again. Stop after 3 rounds and post with the open findings listed.
-8. **Post** to the lane's notice chat (`Get-NoticeChat` in `SendNotice.psm1`, `Invoke-Waha '/api/sendText'`): first `*Draft N · Company* (they said: "...", D days ago)`, then one message per bubble so she sees them as they will go. Keep each result's `id._serialized` (or `id` when it is a string) in `post_ids` and append the rows with `status=posted`. A changed draft: delete every old post at once with `Invoke-WahaDelete -ChatId <notice chat> -MessageId <post id>` (`Send-WhatsApp.psm1`), repost, and append the new rows; the last row of a `draft_no` holds its current text.
+8. **Post** to the lane's notice chat (`Import-Module ./scripts/outreach-send/SendNotice.psm1`; `Get-NoticeChat $laneDir` for the chat; `Invoke-Waha '/api/sendText' @{ chatId = $chat; text = $t }`): first `*Draft N · Company* (they said: "...", D days ago)` (company name from `prospects.csv`; D = whole days since the reply's time), then one message per bubble so she sees them as they will go. Keep each result's `id._serialized` (or `id` when it is a string) in `post_ids` and add the rows with `status=posted`. A changed draft: delete every old post at once with `Invoke-WahaDelete -ChatId <notice chat> -MessageId <post id>` (`Send-WhatsApp.psm1`), repost, and add the new rows; the last row of a `draft_no` holds its current text.
 
 Sending: only on her named yes, with `Send-ReplyDraft.ps1 -Lane <lane> -DraftNo <n>`. Never from this skill.
 

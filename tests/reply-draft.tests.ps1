@@ -92,6 +92,26 @@ $lock = [IO.File]::Open("$ws/lanes/a/reply-drafts.lock", 'OpenOrCreate', 'ReadWr
 try { Assert-Throws { Send-Test $ws 1 $post $read } 'a run is refused while another holds the lock' } finally { $lock.Dispose() }
 Assert-Equal 0 $global:posted.Count 'and nothing went'
 
+$ws = New-DraftLane
+$post, $read = New-Chat
+$global:LASTEXITCODE = 0
+$r = Send-Test $ws 8 $post $read
+Assert-Equal 0 $LASTEXITCODE 'a one-bubble draft that arrived exits 0'
+Assert-Equal 'sent' (Get-Draft $ws 8).status 'and is marked sent'
+
+# The skill's writer waits on the held lock, then appends.
+Import-Module (Join-Path $PSScriptRoot '..\scripts\reply-desk\ReplyDrafts.psm1') -Force
+$laneDir = "$ws/lanes/a"
+$lock = [IO.File]::Open("$laneDir/reply-drafts.lock", 'OpenOrCreate', 'ReadWrite', 'None')
+try { Assert-Throws { Add-ReplyDraftRows -LaneDir $laneDir -Rows @{ key = 'K9'; draft_no = '99' } -LockSeconds 1 } 'Add-ReplyDraftRows waits on a held lock and gives up' } finally { $lock.Dispose() }
+$job = Start-ThreadJob { $l = [IO.File]::Open($using:laneDir + '/reply-drafts.lock', 'OpenOrCreate', 'ReadWrite', 'None'); Start-Sleep -Milliseconds 1500; $l.Dispose() }
+Start-Sleep -Milliseconds 300
+$t0 = Get-Date
+Add-ReplyDraftRows -LaneDir $laneDir -Rows @{ time = 't'; key = 'K9'; msg_id = 'h9'; draft_no = '99'; action = 'SEND'; status = 'posted'; text = 'x'; post_ids = 'p1' }
+Assert-True (((Get-Date) - $t0).TotalMilliseconds -ge 800) 'and appends once the lock is free'
+$job | Wait-Job | Remove-Job
+Assert-Equal 'p1' (Get-Draft $ws 99).post_ids 'the appended row has its columns'
+Assert-True (@(Import-Csv "$laneDir/reply-drafts.csv").Count -gt 10) 'and the earlier rows are kept'
 # Invoke-WahaDelete calls DELETE with the chat and full serialized id escaped.
 $env:WAHA_URL = 'http://invalid.test/'; $env:WAHA_SESSION = 'test'; $env:WAHA_API_KEY = 'x'
 $wa = Import-Module (Join-Path $PSScriptRoot '..\scripts\outreach-send\Send-WhatsApp.psm1') -PassThru -Force
