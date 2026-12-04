@@ -340,7 +340,7 @@ Assert-Equal 0 (Get-WhatsAppLimit $ramp $today.AddDays(-1)) 'day 2 of the ramp'
 Assert-Equal 2 (Get-WhatsAppLimit $ramp $today) 'day 3 of the ramp'
 Assert-Equal 5 (Get-WhatsAppLimit $ramp $today.AddDays(30)) 'the last value holds'
 Assert-Equal 0 (Get-WhatsAppLimit $ramp $today.AddDays(-9)) 'nothing goes before the start day'
-foreach ($bad in 'whatsapp_ramp: 5, 8', "whatsapp_ramp_start: $($today.ToString('yyyy-MM-dd'))", "whatsapp_ramp: lots`nwhatsapp_ramp_start: $($today.ToString('yyyy-MM-dd'))", "whatsapp_ramp: 5`nwhatsapp_ramp_start: 2026-13-45") {
+foreach ($bad in 'whatsapp_ramp: 5, 8', "whatsapp_ramp_start: $($today.ToString('yyyy-MM-dd'))", "whatsapp_ramp: lots`nwhatsapp_ramp_start: $($today.ToString('yyyy-MM-dd'))", "whatsapp_ramp: 15,15;0`nwhatsapp_ramp_start: $($today.ToString('yyyy-MM-dd'))","whatsapp_ramp: 5`nwhatsapp_ramp_start: 2026-13-45") {
     Set-Content $wuPlan $bad
     Assert-Equal 0 (Get-WhatsAppRoom $wuWs) "an unreadable pair allows nothing: $($bad -replace "`n", ' / ')"
 }

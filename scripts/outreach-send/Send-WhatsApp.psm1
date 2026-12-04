@@ -98,9 +98,10 @@ function Send-OutreachWhatsApp {
     if (-not $PSBoundParameters.ContainsKey('Caller') -and -not $VerifyCaller) { $VerifyCaller = { param($path, $query) Invoke-WahaGet $path $query } }
     $todo = @(Get-UnsentWhatsApp $LaneDir $Key $File)
     if (-not $todo.Count) { throw "Not sent: already sent on whatsapp." }
+    $unheld = @($todo | Where-Object { -not (Test-AttemptedToday $LaneDir whatsapp $Key $_) }).Count   # places this send still needs
     $requests = foreach ($f in $todo) {
         $q = Get-WahaRequest $f
-        $why = Test-Sendable -LaneDir $LaneDir -Channel whatsapp -Key $Key -Folder $Folder -Recipient $q.To -File $f -Count $todo.Count
+        $why = Test-Sendable -LaneDir $LaneDir -Channel whatsapp -Key $Key -Folder $Folder -Recipient $q.To -File $f -Count ($unheld + [int](Test-AttemptedToday $LaneDir whatsapp $Key $f))
         if ($why) { throw "Not sent: $why." }
         $q | Add-Member File $f -PassThru
     }

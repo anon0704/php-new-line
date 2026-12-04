@@ -827,5 +827,19 @@ $left = @(Read-SendQueue $pw.Lane | Where-Object channel -EQ whatsapp)
 Assert-Equal 3 $left.Count 'the held WhatsApps stay queued'
 Assert-Equal 0 @($left | Where-Object note).Count 'and are not marked refused'
 
+# A lane headed by a WhatsApp the warm-up cannot take still gets its emails planned beside another lane
+$wsS = New-TestLane
+$sa = New-QueueLane $wsS 'sa' 20; $sb = New-QueueLane $wsS 'sb' 30
+Set-Content "$($sa.Lane)/prospects/p1/contacts.md" "- Email: p1@example.com`n- Mobile: 91234561"
+Set-Content "$($sa.Lane)/prospects/p1/whatsapp.txt" "To: 91234561`nHello"
+$sw = [pscustomobject]@{ key = 'K1'; folder = 'p1'; channel = 'whatsapp'; file = 'whatsapp.txt' }
+Approve-TestItems $sa.Lane (@($sa.Items) + $sw)
+New-Item -ItemType Directory -Path "$wsS/rules" -Force | Out-Null
+Set-Content "$wsS/rules/sales-plan.md" "whatsapp_ramp_start: 2026-11-01`nwhatsapp_ramp: 0"
+Add-ToSendQueue $sa.Lane (@($sw) + @($sa.Items)) -Now $morning | Out-Null
+Add-ToSendQueue $sb.Lane $sb.Items -Now $morning | Out-Null
+$saToday = @(Read-SendQueue $sa.Lane | Where-Object { $_.channel -eq 'email' -and $_.due.StartsWith('2026-11-02') }).Count
+Assert-True ($saToday -ge 13) "its emails keep an equal share ($saToday of 27)"
+
 # Queue writes take the lock
 Complete-Test

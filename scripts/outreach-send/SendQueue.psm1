@@ -280,7 +280,7 @@ function Get-SendForecast {
     # awaiting a first send), those due later, those awaiting a first send, and the held rows. Projected is what today will reach, within what the runs left can send. -Lane limits the queues read.
     param([Parameter(Mandatory)][string]$WorkspaceDir, [datetime]$Now = (Get-SgNow), [string[]]$Lane)
     $ready = 0; $later = 0; $waiting = 0; $held = [Collections.Generic.List[object]]::new(); $rows = @{}; $tomorrow = $Now.Date.AddDays(1)
-    $waRoom = Get-WhatsAppRoom $WorkspaceDir $Now; $wa = 0   # $wa: the queued places that are WhatsApp
+    $waRoom = Get-WhatsAppRoom $WorkspaceDir $Now; $wa = 0   # $wa: the queued places that are WhatsApp, left out of Queued during a warm-up as they drain too slowly
     foreach ($dir in Get-ChildItem -LiteralPath (Join-Path $WorkspaceDir 'lanes') -Directory -ErrorAction SilentlyContinue | Where-Object { $null -eq $Lane -or $_.Name -in $Lane }) {
         $armOf = Get-HookArms $dir.FullName; $stopped = Get-StoppedChannels $dir.FullName
         foreach ($r in @(Read-SendQueue $dir.FullName)) {
@@ -296,16 +296,16 @@ function Get-SendForecast {
     }
     $sent = Get-SentToday $WorkspaceDir; $cap = Get-DailyCap $Now $WorkspaceDir
     $room = if (Test-SendWindowOpen $Now) { (Get-RunsLeft $Now) * $script:MaxPerRun * 2 } else { 0 }   # email and WhatsApp
-    [pscustomobject]@{ Cap = $cap; Sent = $sent; Ready = $ready; Later = $later; Waiting = $waiting; Queued = $ready + $later + $waiting; Projected = [Math]::Max($sent, [Math]::Min($cap, $sent + [Math]::Min($ready, $room))); ReadyRows = $rows; WhatsApp = $wa; Held = $held.ToArray() }
+    if (-not (Get-WhatsAppRamp $WorkspaceDir)) { $wa = 0 }
+    [pscustomobject]@{ Cap = $cap; Sent = $sent; Ready = $ready; Later = $later; Waiting = $waiting; Queued = $ready + $later + $waiting - $wa; Projected = [Math]::Max($sent, [Math]::Min($cap, $sent + [Math]::Min($ready, $room))); ReadyRows = $rows; Held = $held.ToArray() }
 }
 
 function Get-DayTotal {
     # Sent today plus the rows that can go today. -Depth: the rows queued for any day that are not held, and no sends: the queue the
-    # loop's -QueueTarget is measured against. During a WhatsApp warm-up its WhatsApps drain too slowly to count there.
+    # loop's -QueueTarget is measured against.
     param([Parameter(Mandatory)][string]$WorkspaceDir, [datetime]$Now = (Get-SgNow), [switch]$Depth)
     $f = Get-SendForecast -WorkspaceDir $WorkspaceDir -Now $Now
-    if (-not $Depth) { return $f.Sent + $f.Ready }
-    if (Get-WhatsAppRamp $WorkspaceDir) { $f.Queued - $f.WhatsApp } else { $f.Queued }
+    if ($Depth) { $f.Queued } else { $f.Sent + $f.Ready }
 }
 function Test-SendWindowOpen([datetime]$Now = (Get-SgNow)) { $Now.Hour -lt $script:EndHour }   # today's end hour is still ahead
 
@@ -432,7 +432,7 @@ function Update-SendPlan {
     param([Parameter(Mandatory)][string]$WorkspaceDir, [datetime]$Now = (Get-SgNow))
     Invoke-WithQueueLock $WorkspaceDir {
         $laneRows = [ordered]@{}; $plan = [Collections.Generic.List[object]]::new(); $pinW = @{}; $pinFu = @{}; $pinWa = @{}
-        $today = $Now.Date; $ramp = Get-WhatsAppRamp $WorkspaceDir
+        $today = $Now.Date; $ramp = Get-WhatsAppRamp $WorkspaceDir; $waMost = if ($ramp) { ($ramp.Values | Measure-Object -Maximum).Maximum } else { [int]::MaxValue }
         foreach ($lane in Get-ChildItem -LiteralPath (Join-Path $WorkspaceDir 'lanes') -Directory -ErrorAction SilentlyContinue) {
             $rows = @(Read-SendQueue $lane.FullName)
             if (-not $rows.Count) { continue }
@@ -455,6 +455,7 @@ function Update-SendPlan {
                     $pinW[$k] += $w; if ($fu) { $pinFu[$k] += $w }; if ($r.channel -eq 'whatsapp') { $pinWa[$k] += $w }
                     continue
                 }
+                if ($r.channel -eq 'whatsapp' -and $w -gt $waMost) { continue }
                 $natural = $null; $logged = $false
                 if ($fu) {
                     $first = Get-FirstSend $lane.FullName $r $fu
@@ -472,8 +473,8 @@ function Update-SendPlan {
         foreach ($f in @($plan | Where-Object Fu | Sort-Object { $_.Natural }, { $_.Row.key }, Idx)) { $fups.Add($f) }
         $perLane = [ordered]@{}
         foreach ($g in @($plan | Where-Object { -not $_.Fu } | Group-Object Lane)) {
-            $qq = [Collections.Generic.Queue[object]]::new()
-            foreach ($x in @(Get-ArmOrder @($g.Group | Sort-Object NoRank, Batch, Rank, { $_.Row.key }, Idx))) { $qq.Enqueue($x) }
+            $qq = [Collections.Generic.List[object]]::new()
+            foreach ($x in @(Get-ArmOrder @($g.Group | Sort-Object NoRank, Batch, Rank, { $_.Row.key }, Idx))) { $qq.Add($x) }
             $perLane[$g.Name] = $qq
         }
         $sent = Get-SentToday $WorkspaceDir
@@ -484,6 +485,7 @@ function Update-SendPlan {
             $free = (Get-DailyCap $day $WorkspaceDir $sendDays) - [int]$pinW[$k]; $fuFree = $script:FollowUpCap - [int]$pinFu[$k]
             if ($i -eq 0) { $free -= $sent; $fuFree -= $sentFu; if ($win[0] -ge $win[1]) { $free = 0 } }
             $waFree = $(if ($i -eq 0) { Get-WhatsAppRoom $WorkspaceDir $day } else { Get-WhatsAppLimit $ramp $day }) - [int]$pinWa[$k]
+            if ($waFree -lt 0) { $free -= $waFree }   # pinned WhatsApps past the warm-up wait, so their places stay open to email
             $fits = { param($x) $x.W -le $free -and (-not $x.Wa -or $x.W -le $waFree) }
             $placed = [Collections.Generic.List[object]]::new()
             foreach ($f in @($fups)) {
@@ -496,19 +498,13 @@ function Update-SendPlan {
                 $drop = @()
                 for ($j = 0; $j -lt $active.Count -and $free -gt 0; $j++) {
                     $n = $active[($turn + $j) % $active.Count]; $qq = $perLane[$n]
-                    if (-not $qq.Count -or -not (& $fits $qq.Peek())) { $drop += $n; continue }
-                    $x = $qq.Dequeue(); $placed.Add($x); $free -= $x.W; if ($x.Wa) { $waFree -= $x.W }
+                    $x = $qq | Where-Object { & $fits $_ } | Select-Object -First 1   # the next in line may not fit: a two-message WhatsApp, one past the warm-up
+                    if (-not $x) { $drop += $n; continue }
+                    $qq.Remove($x) | Out-Null; $placed.Add($x); $free -= $x.W; if ($x.Wa) { $waFree -= $x.W }
                     if (-not $qq.Count) { $drop += $n }
                 }
                 foreach ($n in $drop) { $active.Remove($n) | Out-Null }
                 $turn = 0
-            }
-            # A place the next in line cannot take (a two-message WhatsApp, one past the warm-up) goes to the first later item that fits.
-            foreach ($n in @($perLane.Keys)) {
-                while ($free -gt 0 -and ($x = $perLane[$n] | Where-Object { & $fits $_ } | Select-Object -First 1)) {
-                    $placed.Add($x); $free -= $x.W; if ($x.Wa) { $waFree -= $x.W }
-                    $perLane[$n] = [Collections.Generic.Queue[object]]::new([object[]]@($perLane[$n] | Where-Object { -not [object]::ReferenceEquals($_, $x) }))
-                }
             }
             $sendDays[$k] = [int]$sendDays[$k] + [int]$pinW[$k] + [int]($placed | Measure-Object W -Sum).Sum
             # Times: a logged follow-up already due keeps now, or its own time on its day; a now lane sends today at once; a row planned
@@ -717,7 +713,7 @@ function Invoke-LaneDue($WorkspaceDir, $lane, [datetime]$Now, $EmailCaller, $Wha
             "$r`: $($q.key) $($q.channel)"
         } catch {
             # A refusal of the whole channel (a limit, a stop, a held lock) is not this row's fault: no note, no more tries this run.
-            if ($_.Exception.Message -match 'cap of|sending is stopped|stopped until|reply_owner|send\.lock') { $halted[$q.channel] = $true }
+            if ($_.Exception.Message -match 'cap of|warm-up limit|sending is stopped|stopped until|reply_owner|send\.lock') { $halted[$q.channel] = $true }
             else { $done[(Get-RowId $lane.FullName $q)] = $_.Exception.Message }
             "not sent: $($q.key) $($q.channel): $($_.Exception.Message)"
         }

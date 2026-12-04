@@ -166,7 +166,7 @@ function Get-WhatsAppRamp([string]$WorkspaceDir) {
     if (-not (Test-Path -LiteralPath $f)) { return }
     $t = try { Get-Content -LiteralPath $f -Raw -Encoding utf8 -ErrorAction Stop } catch { 'whatsapp_ramp' }
     if ($t -notmatch '\bwhatsapp_ramp(_start)?\b') { return }
-    $list = if ($t -match '\bwhatsapp_ramp\b`?\s*:\s*`?(\d+(?:\s*,\s*\d+)*)') { $Matches[1] }
+    $list = if ($t -match '(?m)\bwhatsapp_ramp\b`?[ \t]*:[ \t]*`?(\d+(?:[ \t]*,[ \t]*\d+)*)(?=[ \t]*(?:`|\r?$))') { $Matches[1] }   # a stray character voids the whole list
     $from = [datetime]::MinValue
     $dated = $t -match '\bwhatsapp_ramp_start\b`?\s*:\s*`?(\d{4}-\d\d-\d\d)' -and [datetime]::TryParseExact($Matches[1], 'yyyy-MM-dd', [cultureinfo]::InvariantCulture, 'None', [ref]$from)
     if ($list -and $dated) { @{ From = $from; Values = [int[]]($list -split ',') } } else { @{ From = [datetime]::MinValue; Values = [int[]]@(0) } }
