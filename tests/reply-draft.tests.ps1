@@ -125,7 +125,7 @@ Send-Test $ws 10 $post $read | Out-Null
 Assert-Equal 'Retry' ($global:posted.text -join '|') 'a draft whose last row is posted is sent from that row'
 
 # -Resolve settles an unknown draft from the chat.
-function Resolve-Test([string]$Ws, [int]$No, $Read) { & $send -Lane a -DraftNo $No -WorkspaceDir $Ws -ReadCaller $Read -Session test -LockSeconds 1 -Resolve 2>&1 }
+function Resolve-Test([string]$Ws, [int]$No, $Read, [datetime]$Now = '2026-11-12T09:00:00', [switch]$Close) { & $send -Lane a -DraftNo $No -WorkspaceDir $Ws -ReadCaller $Read -Session test -LockSeconds 1 -Resolve -Close:$Close -Now $Now *>&1 }
 $late = [DateTimeOffset]::new([datetime]'2026-11-11T09:05:00', [timespan]::FromHours(8)).ToUnixTimeSeconds()
 $chatOf = { param($bodies) $msgs = @($bodies | ForEach-Object -Begin { $k = 0 } -Process { [pscustomobject]@{ fromMe = $true; body = $_; timestamp = $late + $k++ } }); { param($path, $query) $msgs }.GetNewClosure() }
 $ws = New-DraftLane
@@ -133,13 +133,23 @@ Resolve-Test $ws 11 (& $chatOf @('A', 'B')) | Out-Null
 Assert-Equal 'sent' (Get-Draft $ws 11 | Select-Object -Last 1).status 'Resolve: every bubble found in order marks it sent'
 $ws = New-DraftLane
 Resolve-Test $ws 11 (& $chatOf @()) | Out-Null
-Assert-Equal 'posted' (Get-Draft $ws 11 | Select-Object -Last 1).status 'Resolve: none found makes it posted, sendable again'
+Assert-Equal 'posted' (Get-Draft $ws 11 | Select-Object -Last 1).status 'Resolve: none found 10 minutes on puts it back to posted'
 $ws = New-DraftLane
 $msg = Resolve-Test $ws 11 (& $chatOf @('A')) | Out-String
 Assert-Equal 'unknown' (Get-Draft $ws 11 | Select-Object -Last 1).status 'Resolve: some found leaves it unknown'
 Assert-True ($msg -match '\[landed\] A' -and $msg -match '\[missing\] B') 'and says which bubbles landed and which did not'
+Assert-Equal 1 $LASTEXITCODE 'and exits 1'
+$msg = Resolve-Test $ws 11 (& $chatOf @('A')) -Close | Out-String
+Assert-Equal 'sent' (Get-Draft $ws 11 | Select-Object -Last 1).status 'Resolve -Close closes a partly delivered draft as sent'
+Assert-True ($msg -match 'closed as sent by the owner') 'with a note'
+$ws = New-DraftLane
+$msg = Resolve-Test $ws 11 (& $chatOf @()) -Now '2026-11-11T09:05:00' | Out-String
+Assert-Equal 'unknown' (Get-Draft $ws 11 | Select-Object -Last 1).status 'Resolve: none found within 10 minutes of marking stays unknown'
+Assert-True ($msg -match 'too early to call: check again after 09:10') 'and says when to check again'
+Assert-Equal 1 $LASTEXITCODE 'and exits 1'
 $msg = Resolve-Test $ws 11 { param($path, $query) throw 'gateway down' } | Out-String
 Assert-True ($msg -match 'read failure') 'Resolve: a failed read is reported as a read failure'
+Assert-Equal 1 $LASTEXITCODE 'and exits 1'
 Assert-Equal 'unknown' (Get-Draft $ws 11 | Select-Object -Last 1).status 'and leaves the status unchanged'
 Assert-Throws { & $send -Lane a -DraftNo 1 -WorkspaceDir $ws -ReadCaller (& $chatOf @()) -Session test -Resolve } 'Resolve refuses a draft that is not unknown'
 

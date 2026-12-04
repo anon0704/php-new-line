@@ -1,11 +1,13 @@
 # Sends posted reply drafts to their prospect's chat, run only on the owner's named yes for those drafts.
 # Each draft's bubbles (text split on lines holding only ---) go ~4s apart; the chat is then re-read and every bubble
 # must be there from us, in order, exactly, else the draft stays unknown. reply-drafts.csv is the reply send log.
-# -Resolve settles an unknown draft from the chat: all bubbles there -> sent; none -> posted (sendable again); some -> stays unknown.
+# -Resolve settles an unknown draft from the chat: all bubbles there -> sent; none, 10 minutes after it was marked -> posted; else stays unknown.
 param(
     [Parameter(Mandatory)][string]$Lane,
     [Parameter(Mandatory)][int[]]$DraftNo,
     [switch]$Resolve,
+    [switch]$Close,   # with -Resolve, owner-only after she checked the chat: a partly delivered draft is closed as sent
+    [Nullable[datetime]]$Now,
     [string]$WorkspaceDir,
     [scriptblock]$Caller = { param($path, $body) Invoke-Waha $path $body -TimeoutSec 60 },
     [scriptblock]$ReadCaller = { param($path, $query) Invoke-WahaGet $path $query },
@@ -19,6 +21,7 @@ Import-Module (Join-Path $PSScriptRoot '..\outreach-send\SendLog.psm1')
 Import-Module (Join-Path $PSScriptRoot '..\outreach-send\Send-WhatsApp.psm1')
 Import-Module (Join-Path $PSScriptRoot 'ReplyDrafts.psm1')
 if (-not $WorkspaceDir) { $WorkspaceDir = Get-SendSetting WORKSPACE_DIR }
+if (-not $Now) { $Now = Get-SgNow }
 if (-not $Session) { $Session = Get-SendSetting WAHA_SESSION }
 $dir = Join-Path $WorkspaceDir "lanes/$Lane"
 
@@ -41,9 +44,9 @@ function Get-Plan([int]$N, [string]$Want = 'posted') {
     $bubbles = @((Get-Plain $last.text) -split '(?m)^[ \t]*---[ \t]*$' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
     if (-not $bubbles.Count) { throw "Not sent: draft $N has no text." }
     $since = [DateTimeOffset]::new([datetime]$last.time, [timespan]::FromHours(8)).ToUnixTimeSeconds() - 60
-    [pscustomobject]@{ No = $N; Key = $last.key; Chat = $chats[0]; Bubbles = $bubbles; Since = $since }
+    [pscustomobject]@{ No = $N; Key = $last.key; Chat = $chats[0]; Bubbles = $bubbles; Since = $since; Marked = [datetime]$last.time }
 }
-function Set-DraftStatus([int]$N, [string]$Status) { Set-ReplyDraftStatus -LaneDir $dir -DraftNo $N -Status $Status -Time (Get-SgNow).ToString('s') }
+function Set-DraftStatus([int]$N, [string]$Status) { Set-ReplyDraftStatus -LaneDir $dir -DraftNo $N -Status $Status -Time (($Resolve ? $Now : (Get-SgNow)).ToString('s')) }
 function Find-Bubbles($Plan, [int]$Limit) {
     # How many of the draft's bubbles are in the chat from us since $Plan.Since, in order, each message used once; throws when the chat cannot be read.
     $mine = @(& $ReadCaller "/api/$Session/chats/$([uri]::EscapeDataString($Plan.Chat))/messages" @{ limit = $Limit; downloadMedia = 'false' } | ForEach-Object { $_ } | Where-Object { $_.fromMe -and [long]$_.timestamp -ge $Plan.Since } | Sort-Object { [long]$_.timestamp } | ForEach-Object { Get-Plain $_.body })
@@ -57,18 +60,22 @@ function Find-Bubbles($Plan, [int]$Limit) {
 }
 
 if ($Resolve) {
+    $left = 0
     foreach ($n in $DraftNo) {
-        Invoke-WithReplyDraftLock $dir {
+        $left += Invoke-WithReplyDraftLock $dir {
             $p = Get-Plan $n 'unknown'
-            $found = try { Find-Bubbles $p 200 } catch { Write-Error "Draft ${n}: read failure, status unchanged: $_" -ErrorAction Continue; return }
-            if ($found -eq $p.Bubbles.Count) { Set-DraftStatus $n 'sent'; "Draft ${n}: sent" }
-            elseif ($found -eq 0) { Set-DraftStatus $n 'posted'; "Draft ${n}: none arrived, posted again (sendable)" }
-            else { "Draft ${n}: stays unknown; landed $found of $($p.Bubbles.Count): " + (($p.Bubbles | ForEach-Object -Begin { $i = 0 } -Process { "[$(if ($i++ -lt $found) { 'landed' } else { 'missing' })] $_" }) -join ' | ') }
+            if ($Close) { Set-DraftStatus $n 'sent'; Write-Host "Draft ${n}: closed as sent by the owner after checking the chat; a new draft may start for this chat."; return 0 }
+            $found = try { Find-Bubbles $p 200 } catch { Write-Error "Draft ${n}: read failure, status unchanged: $_" -ErrorAction Continue; return 1 }
+            if ($found -eq $p.Bubbles.Count) { Set-DraftStatus $n 'sent'; Write-Host "Draft ${n}: sent"; return 0 }
+            if ($found -eq 0 -and $Now -ge $p.Marked.AddMinutes(10)) { Set-DraftStatus $n 'posted'; Write-Host "Draft ${n}: none arrived; back to posted; sending still needs her named yes"; return 0 }
+            if ($found -eq 0) { Write-Host "Draft ${n}: too early to call: check again after $($p.Marked.AddMinutes(10).ToString('HH:mm'))"; return 1 }
+            Write-Host ("Draft ${n}: stays unknown; landed $found of $($p.Bubbles.Count): " + (($p.Bubbles | ForEach-Object -Begin { $i = 0 } -Process { "[$(if ($i++ -lt $found) { 'landed' } else { 'missing' })] $_" }) -join ' | '))
+            1
         } $LockSeconds
     }
+    if ($left) { exit 1 }
     return
 }
-
 $state = try { "$(& $SessionCaller)" } catch { 'unreachable' }
 if ($state -ne 'WORKING') { throw "Not sent: WhatsApp is $state, not WORKING." }
 Invoke-WithReplyDraftLock $dir { foreach ($n in $DraftNo) { Get-Plan $n | Out-Null } } $LockSeconds   # every draft is checked before the first bubble goes
