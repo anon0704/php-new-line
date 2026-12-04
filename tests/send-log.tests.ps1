@@ -333,6 +333,8 @@ New-Item -ItemType Directory -Path (Split-Path $wuPlan) -Force | Out-Null
 Assert-Equal $null (Get-WhatsAppRamp $wuWs) 'no sales-plan.md means no warm-up'
 Set-Content $wuPlan 'nothing here'
 Assert-Equal ([int]::MaxValue) (Get-WhatsAppRoom $wuWs) 'no ramp keys means no WhatsApp limit'
+Set-Content $wuPlan 'Remember to set whatsapp_ramp for a new number.'
+Assert-Equal ([int]::MaxValue) (Get-WhatsAppRoom $wuWs) 'a mention without a key sets no limit'
 $today = (Get-SgNow).Date
 Set-Content $wuPlan "- ``whatsapp_ramp_start: $($today.AddDays(-2).ToString('yyyy-MM-dd'))`` ``whatsapp_ramp: 0, 0, 2, 5``"
 $ramp = Get-WhatsAppRamp $wuWs

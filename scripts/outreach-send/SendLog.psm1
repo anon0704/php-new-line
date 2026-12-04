@@ -164,8 +164,8 @@ function Get-WhatsAppRamp([string]$WorkspaceDir) {
     # $null: neither is there. A pair that cannot be read allows nothing.
     $f = Join-Path $WorkspaceDir 'rules/sales-plan.md'
     if (-not (Test-Path -LiteralPath $f)) { return }
-    $t = try { Get-Content -LiteralPath $f -Raw -Encoding utf8 -ErrorAction Stop } catch { 'whatsapp_ramp' }
-    if ($t -notmatch '\bwhatsapp_ramp(_start)?\b') { return }
+    $t = try { Get-Content -LiteralPath $f -Raw -Encoding utf8 -ErrorAction Stop } catch { 'whatsapp_ramp:' }
+    if ($t -notmatch '\bwhatsapp_ramp(_start)?\b`?[ \t]*:') { return }   # a mention without a key sets nothing
     $list = if ($t -match '(?m)\bwhatsapp_ramp\b`?[ \t]*:[ \t]*`?(\d+(?:[ \t]*,[ \t]*\d+)*)(?=[ \t]*(?:`|\r?$))') { $Matches[1] }   # a stray character voids the whole list
     $from = [datetime]::MinValue
     $dated = $t -match '\bwhatsapp_ramp_start\b`?\s*:\s*`?(\d{4}-\d\d-\d\d)' -and [datetime]::TryParseExact($Matches[1], 'yyyy-MM-dd', [cultureinfo]::InvariantCulture, 'None', [ref]$from)
