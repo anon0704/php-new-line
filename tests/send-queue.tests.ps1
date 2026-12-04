@@ -796,5 +796,36 @@ $tn = (Get-SgNow).ToString('s')
 Invoke-DueSends $wsUk -Now ([datetime]'2026-11-02T12:00:00') -EmailCaller { param($m) } | Out-Null
 Assert-Equal 0 @(Read-SendQueue $pUk.Lane | Where-Object note).Count 'rows behind an unknown send are not marked refused'
 Assert-Equal 0 (Get-SendForecast -WorkspaceDir $wsUk -Now ([datetime]'2026-11-02T12:00:00')).Ready 'and are not counted as able to go'
+# WhatsApp warm-up: the planner gives a day only its limit, emails fill the rest, and a due run leaves the others waiting unrefused
+$wsW = New-TestLane
+$pw = New-QueueLane $wsW 'pw' 3
+$was = @(foreach ($n in 1..3) {
+        Set-Content "$($pw.Lane)/prospects/p$n/contacts.md" "- Email: p$n@example.com`n- Mobile: 9123456$n"
+        Set-Content "$($pw.Lane)/prospects/p$n/whatsapp.txt" "To: 9123456$n`nHello $n"
+        [pscustomobject]@{ key = "K$n"; folder = "p$n"; channel = 'whatsapp'; file = 'whatsapp.txt' }
+    })
+Approve-TestItems $pw.Lane $was
+New-Item -ItemType Directory -Path "$wsW/rules" -Force | Out-Null
+$wuStart = (Get-SgNow).Date
+Set-Content "$wsW/rules/sales-plan.md" "whatsapp_ramp_start: $($wuStart.ToString('yyyy-MM-dd'))`nwhatsapp_ramp: 1"
+$wuNow = $wuStart.AddHours(8)
+Add-ToSendQueue $pw.Lane (@($pw.Items) + $was) -Now $wuNow | Out-Null
+$q = Read-SendQueue $pw.Lane
+$wuToday = @($q | Where-Object { $_.due.StartsWith($wuStart.ToString('yyyy-MM-dd')) })
+Assert-Equal 1 @($wuToday | Where-Object channel -EQ whatsapp).Count 'the planner puts one WhatsApp on a day limited to one'
+Assert-Equal 3 @($wuToday | Where-Object channel -EQ email).Count 'and every email still goes today'
+& (Get-Module SendQueue | Select-Object -First 1) { param($l, $at) $r = @(Read-SendQueue $l); foreach ($x in $r) { $x.due = $at }; Write-SendQueue $l $r } $pw.Lane $wuStart.AddHours(9).ToString('s')
+$f = Get-SendForecast -WorkspaceDir $wsW -Now $wuStart.AddHours(12)
+Assert-Equal 4 $f.Ready 'the forecast counts only the WhatsApps the warm-up allows'
+Assert-Equal 3 (Get-DayTotal -WorkspaceDir $wsW -Now $wuStart.AddHours(12) -Depth) 'queued WhatsApps do not count toward the refill depth during a warm-up'
+Set-Content "$wsW/rules/sales-plan.md" "whatsapp_ramp_start: $($wuStart.ToString('yyyy-MM-dd'))`nwhatsapp_ramp: 0"
+$script:wa = 0; $script:em = 0
+Invoke-DueSends $wsW -Now $wuStart.AddHours(19).AddMinutes(59) -EmailCaller { param($m) $script:em++ } -WhatsAppCaller { param($p, $b) $script:wa++ } | Out-Null
+Assert-Equal 0 $script:wa 'no WhatsApp goes past the warm-up'
+Assert-True ($script:em -ge 1) 'an email still goes'
+$left = @(Read-SendQueue $pw.Lane | Where-Object channel -EQ whatsapp)
+Assert-Equal 3 $left.Count 'the held WhatsApps stay queued'
+Assert-Equal 0 @($left | Where-Object note).Count 'and are not marked refused'
+
 # Queue writes take the lock
 Complete-Test

@@ -324,4 +324,33 @@ Set-History (@(31) * 29)
 'attempting', 'sent' | ForEach-Object { [pscustomobject][ordered]@{ time = (Get-SgNow).ToString('s'); key = 'UEN:TODAY'; folder = ''; account = ''; recipient = ''; file = 'x.txt'; hash = ''; result = $_; error = '' } } | Export-Csv (Join-Path $laneH 'sends-email.csv') -NoTypeInformation -Encoding utf8 -Append
 Assert-True ((Test-Sendable $laneH email 'UEN:T00TEST1A' 'example-t00test1a' 'boss@example.com' $o54) -match 'cap of 1') 'the 901st send in 30 days is refused'
 Set-TestMaxDay 27
+
+# WhatsApp warm-up: a day limit from rules/sales-plan.md, across lanes
+$wuWs = New-TestLane
+$w1 = New-TestSendLane $wuWs 'one'; $w2 = New-TestSendLane $wuWs 'two'
+$wuPlan = Join-Path $wuWs 'rules/sales-plan.md'
+New-Item -ItemType Directory -Path (Split-Path $wuPlan) -Force | Out-Null
+Assert-Equal $null (Get-WhatsAppRamp $wuWs) 'no sales-plan.md means no warm-up'
+Set-Content $wuPlan 'nothing here'
+Assert-Equal ([int]::MaxValue) (Get-WhatsAppRoom $wuWs) 'no ramp keys means no WhatsApp limit'
+$today = (Get-SgNow).Date
+Set-Content $wuPlan "- ``whatsapp_ramp_start: $($today.AddDays(-2).ToString('yyyy-MM-dd'))`` ``whatsapp_ramp: 0, 0, 2, 5``"
+$ramp = Get-WhatsAppRamp $wuWs
+Assert-Equal 0 (Get-WhatsAppLimit $ramp $today.AddDays(-1)) 'day 2 of the ramp'
+Assert-Equal 2 (Get-WhatsAppLimit $ramp $today) 'day 3 of the ramp'
+Assert-Equal 5 (Get-WhatsAppLimit $ramp $today.AddDays(30)) 'the last value holds'
+Assert-Equal 0 (Get-WhatsAppLimit $ramp $today.AddDays(-9)) 'nothing goes before the start day'
+foreach ($bad in 'whatsapp_ramp: 5, 8', "whatsapp_ramp_start: $($today.ToString('yyyy-MM-dd'))", "whatsapp_ramp: lots`nwhatsapp_ramp_start: $($today.ToString('yyyy-MM-dd'))", "whatsapp_ramp: 5`nwhatsapp_ramp_start: 2026-13-45") {
+    Set-Content $wuPlan $bad
+    Assert-Equal 0 (Get-WhatsAppRoom $wuWs) "an unreadable pair allows nothing: $($bad -replace "`n", ' / ')"
+}
+Set-Content $wuPlan "whatsapp_ramp_start: $($today.ToString('yyyy-MM-dd'))`nwhatsapp_ramp: 1"
+$row = { param($res, $err = '') [pscustomobject][ordered]@{ time = (Get-SgNow).ToString('s'); key = 'UEN:OTHER'; folder = 'f'; account = ''; recipient = '6591234567'; file = 'whatsapp.txt'; hash = ''; result = $res; error = $err } }
+$wa = Join-Path $w1 "prospects/$folder/whatsapp.txt"; Set-Content $wa "To: 91234567`nHi"
+@((& $row 'attempting'), (& $row 'failed' 'Session status is not as expected')) | Export-Csv "$w2/sends-whatsapp.csv" -NoTypeInformation
+Assert-Equal 1 (Get-WhatsAppRoom $wuWs) 'a send a logged-out gateway refused takes no warm-up place'
+Assert-Equal '' (Test-Sendable $w1 whatsapp $key $folder '91234567' $wa) 'a WhatsApp inside the limit may go'
+@((& $row 'attempting'), (& $row 'sent')) | Export-Csv "$w2/sends-whatsapp.csv" -NoTypeInformation
+Assert-True ((Test-Sendable $w1 whatsapp $key $folder '91234567' $wa) -match 'warm-up limit') 'a WhatsApp past the limit is refused, counting every lane'
+Assert-Equal '' (Test-Sendable $w1 email $key $folder 'boss@example.com') 'the warm-up does not limit email'
 Complete-Test

@@ -159,6 +159,42 @@ function Test-HoldsPlace($Rows, [string]$Channel) {
     $Rows.result -contains 'attempting' -and -not ($Channel -eq 'whatsapp' -and $Rows[-1].result -eq 'failed' -and $Rows[-1].error -match "$script:NeverLeft|$script:NoSession")
 }
 
+function Get-WhatsAppRamp([string]$WorkspaceDir) {
+    # The warm-up of a new sending number, from `whatsapp_ramp_start: yyyy-MM-dd` and `whatsapp_ramp: n,n,...` in rules/sales-plan.md.
+    # $null: neither is there. A pair that cannot be read allows nothing.
+    $f = Join-Path $WorkspaceDir 'rules/sales-plan.md'
+    if (-not (Test-Path -LiteralPath $f)) { return }
+    $t = try { Get-Content -LiteralPath $f -Raw -Encoding utf8 -ErrorAction Stop } catch { 'whatsapp_ramp' }
+    if ($t -notmatch '\bwhatsapp_ramp(_start)?\b') { return }
+    $list = if ($t -match '\bwhatsapp_ramp\b`?\s*:\s*`?(\d+(?:\s*,\s*\d+)*)') { $Matches[1] }
+    $from = [datetime]::MinValue
+    $dated = $t -match '\bwhatsapp_ramp_start\b`?\s*:\s*`?(\d{4}-\d\d-\d\d)' -and [datetime]::TryParseExact($Matches[1], 'yyyy-MM-dd', [cultureinfo]::InvariantCulture, 'None', [ref]$from)
+    if ($list -and $dated) { @{ From = $from; Values = [int[]]($list -split ',') } } else { @{ From = [datetime]::MinValue; Values = [int[]]@(0) } }
+}
+
+function Get-WhatsAppLimit($Ramp, [datetime]$Day) {
+    # The WhatsApp messages a day allows: by day from the start, the last value holding; nothing before the start. No ramp, no limit.
+    if (-not $Ramp) { return [int]::MaxValue }
+    $i = ($Day.Date - $Ramp.From).Days
+    if ($i -lt 0) { 0 } else { $Ramp.Values[[Math]::Min($i, $Ramp.Values.Count - 1)] }
+}
+
+function Get-WhatsAppToday([string]$WorkspaceDir) {
+    # WhatsApp messages attempted today across every lane that hold a place.
+    $since = (Get-SgNow).Date.ToString('s'); $n = 0
+    foreach ($lane in Get-ChildItem -LiteralPath (Join-Path $WorkspaceDir 'lanes') -Directory -ErrorAction SilentlyContinue) {
+        $n += @(Read-SendLog $lane.FullName whatsapp | Where-Object { $_.time -ge $since } | Group-Object key, file | Where-Object { Test-HoldsPlace $_.Group whatsapp }).Count
+    }
+    $n
+}
+
+function Get-WhatsAppRoom([string]$WorkspaceDir, [datetime]$Now = (Get-SgNow)) {
+    # The WhatsApp messages the warm-up still allows today.
+    $ramp = Get-WhatsAppRamp $WorkspaceDir
+    if (-not $ramp) { return [int]::MaxValue }
+    [Math]::Max(0, (Get-WhatsAppLimit $ramp $Now) - (Get-WhatsAppToday $WorkspaceDir))
+}
+
 function Test-AttemptedToday([string]$LaneDir, [string]$Channel, [string]$Key, [string]$File) {
     # The item already holds one of today's places, so sending it again takes no other.
     $part = Get-SendPart $Channel $File; $today = (Get-SgNow).ToString('yyyy-MM-dd')
@@ -314,6 +350,7 @@ function Test-Sendable {
         $add = [Math]::Max(0, $Count - [int](Test-AttemptedToday $LaneDir $Channel $Key $File))
         $cap = Get-DailyCap -WorkspaceDir $ws
         if ((Get-SentToday $ws) + $add -gt $cap) { return "today's cap of $cap is reached" }
+        if ($Channel -eq 'whatsapp' -and $add -gt (Get-WhatsAppRoom $ws $Now)) { return "today's WhatsApp warm-up limit is reached" }
     }
     if ($Channel -eq 'linkedin') { return Test-LinkedInSendable $ws $Key $File $Now }
     ''
@@ -395,4 +432,4 @@ function Invoke-Send {
     $result
 }
 
-Export-ModuleMember -Function Get-SendFault, Get-WhatsAppContact, Get-SendPart, Get-LastSend, Get-DailyCap, Get-SendDays, Get-SendSetting, Read-Outbox, Get-SgNow, Read-SendLog, Get-OpenSends, Get-SentToday, Test-AttemptedToday, Get-RetryAt, Get-AttemptStart, Get-LinkedInSettings, Get-ReplyOwner, Get-NotifyMode, Set-NoticeCaller, Get-PackFault, Test-Sendable, Start-Send, Complete-Send, Invoke-Send
+Export-ModuleMember -Function Get-WhatsAppRamp, Get-WhatsAppLimit, Get-WhatsAppRoom, Get-SendFault,Get-WhatsAppContact, Get-SendPart, Get-LastSend, Get-DailyCap, Get-SendDays, Get-SendSetting, Read-Outbox, Get-SgNow, Read-SendLog, Get-OpenSends, Get-SentToday, Test-AttemptedToday, Get-RetryAt, Get-AttemptStart, Get-LinkedInSettings, Get-ReplyOwner, Get-NotifyMode, Set-NoticeCaller, Get-PackFault, Test-Sendable, Start-Send, Complete-Send, Invoke-Send
