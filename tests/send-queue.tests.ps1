@@ -808,7 +808,7 @@ Assert-Equal 2 $f.Ready 'a landline WhatsApp and an email with no To line take n
 Assert-Equal 2 @($f.Held | Where-Object Why -like 'pack fault:*').Count 'both are held as pack faults'
 $uRef = @(Get-RefusedItems -WorkspaceDir $wsU)
 Assert-Equal 2 $uRef.Count 'and both are surfaced to the owner'
-Assert-True (-not ($uRef.Reason -match 'prospect-test-')) 'with no file path in the reason'
+Assert-True (-not ($uRef.Reason -match 'prospect-test-|6123')) 'with no file path or number in the reason'
 
 # Queue writes take the lock
 Complete-Test

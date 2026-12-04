@@ -102,7 +102,7 @@ function Get-RowFiles([string]$LaneDir, $Row) {
 function Get-RecipientFault([string]$Channel, [string]$File) {
     # '' or why no send could ever take a recipient from the file: no To line, or a WhatsApp to a number that is not a Singapore mobile.
     if (-not (Test-Path -LiteralPath $File)) { return '' }
-    try { $to = (Read-Outbox $File).To; if ($Channel -eq 'whatsapp') { ConvertTo-ChatId $to | Out-Null }; '' } catch { $_.Exception.Message -replace ' in .*' }
+    try { $to = (Read-Outbox $File).To; if ($Channel -eq 'whatsapp') { ConvertTo-ChatId $to | Out-Null }; '' } catch { $_.Exception.Message -replace '( in |: ).*' }   # no path or number: the reason reaches a ping
 }
 
 function Get-RowPackFault([string]$LaneDir, $Row) {
