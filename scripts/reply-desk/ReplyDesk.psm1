@@ -154,7 +154,7 @@ function Send-ReplyPings {
             $name = if ($co -and $co.name) { $co.name } else { $r.key }
             $age = Get-ReplyAge $Now $r.time
             $head = "*Reply: $($lane.Name) · $name* ($($script:ClassLabel[$r.class])$(if ($age) { ", $age" }))"
-            $text = "$head`n`"$($r.text)`"`n`nReply needed: draft with the sales skills, then review."
+            $text = "$head`n`"$($r.text)`"`n`nDraft coming: the reply-draft skill drafts and reviews it."
             try {
                 & $Caller '/api/sendText' @{ chatId = (Get-NoticeChat $dir); text = $text } | Out-Null
                 [pscustomobject]@{ time = $Now.ToString('s'); key = $r.key; msg_id = $r.msg_id; class = $r.class } | Export-Csv -LiteralPath $files.Pings -Append -NoTypeInformation -Encoding utf8
