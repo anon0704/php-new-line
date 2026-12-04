@@ -249,6 +249,7 @@ Invoke-ReplyDesk -WorkspaceDir $ws9 -ReadCaller (New-Gateway @([pscustomobject]@
 Assert-Equal 0 $global:posts.Count 'a lane with no reply_owner posts nothing'
 # An unset CHASE_SLOT_HOURS must not stop the ping: it posts with the reason in place of a draft.
 $env:CHASE_SLOT_HOURS_SAVE = $env:CHASE_SLOT_HOURS; Remove-Item Env:CHASE_SLOT_HOURS
+$secretsSave = $env:SECRETS_FILE; $env:SECRETS_FILE = Join-Path ([IO.Path]::GetTempPath()) 'no-such-secrets.json'
 $ws10 = New-TestLane
 $lane10 = New-ReplyLane $ws10 'j' @(@{ key = 'U1'; name = 'Unset Pte'; number = '91110061'; status = 'sent'; sent = $sendAt })
 Add-Content "$lane10/lane.md" "chase_lines:`n- Cash across projects: We build a rolling cash forecast."
@@ -256,7 +257,7 @@ $global:posts = @()
 $env:SETTINGS_PROBE = ''
 Invoke-ReplyDesk -WorkspaceDir $ws10 -ReadCaller (New-Gateway @([pscustomobject]@{ id = '6591110061@c.us'; conversationTimestamp = $tsNow }) @() @{ '6591110061@c.us' = @(msg 'u1' $false 'No thanks' ($tsNow - 30)) }) -PostCaller $post -Session 'test' -Now $now | Out-Null
 Assert-True ($global:posts.Count -eq 1 -and $global:posts[0].text -match 'No draft: draft failed') 'an unset CHASE_SLOT_HOURS still posts the ping, with the reason'
-$env:CHASE_SLOT_HOURS = $env:CHASE_SLOT_HOURS_SAVE
+$env:SECRETS_FILE = $secretsSave
 Remove-Item Env:CHASE_SLOT_HOURS
 
 Complete-Test
