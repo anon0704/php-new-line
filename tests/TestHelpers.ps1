@@ -4,6 +4,7 @@
 # Fake sender settings, so no test can reach a real mail server even if ~/.claude/settings.json holds real ones.
 $env:SENDER_SMTP_HOST = 'invalid.test'; $env:SENDER_IMAP_HOST = 'invalid.test'; $env:SENDER_SMTP_PORT = '465'
 $env:SENDER_SMTP_USER = 'test@invalid.test'; $env:SENDER_SMTP_PASSWORD = 'not-a-password'; $env:SENDER_SENT_FOLDER = 'Test'
+$env:SECRETS_FILE = Join-Path ([IO.Path]::GetTempPath()) 'no-secrets-in-tests.json'   # no test reads the machine's real secrets
 
 $script:Failures = 0
 
