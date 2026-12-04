@@ -25,6 +25,11 @@ function New-DraftLane {
         & $d 8 K3 h4 SEND posted 'Second number'
         & $d 9 K2 h2 SEND posted 'Old text'
         & $d 9 K2 h2 SEND posted 'New text'
+        & $d 10 K2 h2 SEND unknown 'Old try'
+        & $d 10 K2 h2 SEND posted 'Retry'
+        & $d 11 K1 h1 SEND unknown "A
+---
+B"
     ) | Export-Csv "$lane/reply-drafts.csv" -Encoding utf8
     $ws
 }
@@ -112,6 +117,37 @@ Assert-True (((Get-Date) - $t0).TotalMilliseconds -ge 800) 'and appends once the
 $job | Wait-Job | Remove-Job
 Assert-Equal 'p1' (Get-Draft $ws 99).post_ids 'the appended row has its columns'
 Assert-True (@(Import-Csv "$laneDir/reply-drafts.csv").Count -gt 10) 'and the earlier rows are kept'
+# A draft whose last row is posted goes, whatever its older rows say.
+$ws = New-DraftLane
+$post, $read = New-Chat
+$global:LASTEXITCODE = 0
+Send-Test $ws 10 $post $read | Out-Null
+Assert-Equal 'Retry' ($global:posted.text -join '|') 'a draft whose last row is posted is sent from that row'
+
+# -Resolve settles an unknown draft from the chat.
+function Resolve-Test([string]$Ws, [int]$No, $Read) { & $send -Lane a -DraftNo $No -WorkspaceDir $Ws -ReadCaller $Read -Session test -LockSeconds 1 -Resolve 2>&1 }
+$late = [DateTimeOffset]::new([datetime]'2026-11-11T09:05:00', [timespan]::FromHours(8)).ToUnixTimeSeconds()
+$chatOf = { param($bodies) $msgs = @($bodies | ForEach-Object -Begin { $k = 0 } -Process { [pscustomobject]@{ fromMe = $true; body = $_; timestamp = $late + $k++ } }); { param($path, $query) $msgs }.GetNewClosure() }
+$ws = New-DraftLane
+Resolve-Test $ws 11 (& $chatOf @('A', 'B')) | Out-Null
+Assert-Equal 'sent' (Get-Draft $ws 11 | Select-Object -Last 1).status 'Resolve: every bubble found in order marks it sent'
+$ws = New-DraftLane
+Resolve-Test $ws 11 (& $chatOf @()) | Out-Null
+Assert-Equal 'posted' (Get-Draft $ws 11 | Select-Object -Last 1).status 'Resolve: none found makes it posted, sendable again'
+$ws = New-DraftLane
+$msg = Resolve-Test $ws 11 (& $chatOf @('A')) | Out-String
+Assert-Equal 'unknown' (Get-Draft $ws 11 | Select-Object -Last 1).status 'Resolve: some found leaves it unknown'
+Assert-True ($msg -match '\[landed\] A' -and $msg -match '\[missing\] B') 'and says which bubbles landed and which did not'
+$msg = Resolve-Test $ws 11 { param($path, $query) throw 'gateway down' } | Out-String
+Assert-True ($msg -match 'read failure') 'Resolve: a failed read is reported as a read failure'
+Assert-Equal 'unknown' (Get-Draft $ws 11 | Select-Object -Last 1).status 'and leaves the status unchanged'
+Assert-Throws { & $send -Lane a -DraftNo 1 -WorkspaceDir $ws -ReadCaller (& $chatOf @()) -Session test -Resolve } 'Resolve refuses a draft that is not unknown'
+
+# A failed read after the send leaves the draft unknown.
+$ws = New-DraftLane
+$post, $null = New-Chat
+Send-Test $ws 1 $post { param($path, $query) throw 'gateway down' } 2>$null | Out-Null
+Assert-Equal 'unknown' (Get-Draft $ws 1).status 'a failed read after sending leaves the draft unknown'
 # Invoke-WahaDelete calls DELETE with the chat and full serialized id escaped.
 $env:WAHA_URL = 'http://invalid.test/'; $env:WAHA_SESSION = 'test'; $env:WAHA_API_KEY = 'x'
 $wa = Import-Module (Join-Path $PSScriptRoot '..\scripts\outreach-send\Send-WhatsApp.psm1') -PassThru -Force
