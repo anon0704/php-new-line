@@ -7,7 +7,6 @@ Import-Module (Join-Path $PSScriptRoot '..\outreach-send\Send-WhatsApp.psm1')
 Import-Module (Join-Path $PSScriptRoot '..\outreach-send\SendNotice.psm1')
 Import-Module (Join-Path $PSScriptRoot '..\prospect-engine\Register.psm1')
 Import-Module (Join-Path $PSScriptRoot 'ReplyClass.psm1')
-Import-Module (Join-Path $PSScriptRoot 'ReplyDraft.psm1')
 
 $script:PageSize = 100
 $script:MaxPages = 200
@@ -153,12 +152,9 @@ function Send-ReplyPings {
             if ($pinged.ContainsKey($r.msg_id)) { continue }
             $co = try { Get-Company $dir $r.key } catch { $null }
             $name = if ($co -and $co.name) { $co.name } else { $r.key }
-            # A draft that cannot be built (an unset CHASE_SLOT_HOURS, a malformed lane.md) must never stop the ping.
-            $draft = try { New-ChaseDraft -LaneDir $dir -Key $r.key -Class $r.class -Now $Now } catch { [pscustomobject]@{ Text = ''; Reason = "draft failed: $($_.Exception.Message)" } }
             $age = Get-ReplyAge $Now $r.time
             $head = "*Reply: $($lane.Name) · $name* ($($script:ClassLabel[$r.class])$(if ($age) { ", $age" }))"
-            $body = if ($draft.Text) { "Draft:`n$($draft.Text)" } else { "No draft: $($draft.Reason)" }
-            $text = "$head`n`"$($r.text)`"`n`n$body"
+            $text = "$head`n`"$($r.text)`"`n`nReply needed: draft with the sales skills, then review."
             try {
                 & $Caller '/api/sendText' @{ chatId = (Get-NoticeChat $dir); text = $text } | Out-Null
                 [pscustomobject]@{ time = $Now.ToString('s'); key = $r.key; msg_id = $r.msg_id; class = $r.class } | Export-Csv -LiteralPath $files.Pings -Append -NoTypeInformation -Encoding utf8
