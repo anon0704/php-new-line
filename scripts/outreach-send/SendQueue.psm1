@@ -99,10 +99,19 @@ function Get-RowFiles([string]$LaneDir, $Row) {
     if ($Row.channel -eq 'whatsapp') { Get-WhatsAppMessages (Get-RowFile $LaneDir $Row) } else { @(Get-RowFile $LaneDir $Row) }
 }
 
+function Get-RecipientFault([string]$Channel, [string]$File) {
+    # '' or why no send could ever take a recipient from the file: no To line, or a WhatsApp to a number that is not a Singapore mobile.
+    if (-not (Test-Path -LiteralPath $File)) { return '' }
+    try { $to = (Read-Outbox $File).To; if ($Channel -eq 'whatsapp') { ConvertTo-ChatId $to | Out-Null }; '' } catch { $_.Exception.Message -replace ' in .*' }
+}
+
 function Get-RowPackFault([string]$LaneDir, $Row) {
     # '' or the first pack fault in the row's outbox file(s). Such a row waits like a no-arm row until the file is fixed.
     if ($Row.channel -notin 'email', 'whatsapp') { return '' }
-    foreach ($f in Get-RowFiles $LaneDir $Row) { $fault = Get-PackFault $f; if ($fault) { return $fault } }
+    foreach ($f in Get-RowFiles $LaneDir $Row) {
+        $fault = Get-PackFault $f; if (-not $fault) { $fault = Get-RecipientFault $Row.channel $f }
+        if ($fault) { return $fault }
+    }
     ''
 }
 
@@ -201,8 +210,7 @@ function Get-QueueFault([string]$LaneDir, $Item) {
     $company = Get-Company $LaneDir $Item.key
     if (-not $company) { return "'$($Item.key)' is not a key in prospects.csv" }
     if (-not (Test-HookArm $company.hook_arm)) { return 'the company has no hook arm (run Set-HookArm.ps1 first)' }
-    try { foreach ($f in Get-RowFiles $LaneDir $Item) { $to = (Read-Outbox $f).To; if ($Item.channel -eq 'whatsapp') { ConvertTo-ChatId $to | Out-Null } } }
-    catch { return $_.Exception.Message }
+    foreach ($f in Get-RowFiles $LaneDir $Item) { $why = Get-RecipientFault $Item.channel $f; if ($why) { return $why } }
     ''
 }
 
