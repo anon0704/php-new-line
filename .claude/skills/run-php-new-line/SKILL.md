@@ -33,6 +33,9 @@ pwsh -NoProfile -File scripts/prospect-engine/Show-ControlLog.ps1 -LaneDir "$(cy
 rm -rf "$T"
 ```
 
+## Replies
+To "draft the replies" or run the reply desk, use the reply-draft skill.
+
 ## Gotchas
 - `git ls-files 'a', 'b'` with two pathspecs in one PowerShell call returned nothing; use one call per pathspec.
 - Show-ControlLog needs a `deadline` in `lane.md` or `-Deadline`.

@@ -30,6 +30,13 @@ function Invoke-WahaGet {
         -Headers @{ 'X-Api-Key' = (Get-SendSetting WAHA_API_KEY) }
 }
 
+function Invoke-WahaDelete {
+    # Deletes one message of ours; MessageId is WAHA's full serialized id (true_<chat>_<id>[_<participant>]).
+    param([Parameter(Mandatory)][string]$ChatId, [Parameter(Mandatory)][string]$MessageId, [int]$TimeoutSec = 20)
+    $path = "/api/$(Get-SendSetting WAHA_SESSION)/chats/$([uri]::EscapeDataString($ChatId))/messages/$([uri]::EscapeDataString($MessageId))"
+    Invoke-RestMethod -Method Delete -Uri ((Get-SendSetting WAHA_URL).TrimEnd('/') + $path) -TimeoutSec $TimeoutSec -Headers @{ 'X-Api-Key' = (Get-SendSetting WAHA_API_KEY) }
+}
+
 function Test-WahaSentMessage {
     # Did this outbox message reach the chat? 'sent' when the chat history lists it from us since $Since; 'missing' when the history
     # is readable and it is not there, or is empty though the gateway lists a message ten minutes after $After; nothing when that
@@ -123,4 +130,4 @@ function Send-OutreachWhatsApp {
     $result
 }
 
-Export-ModuleMember -Function Send-OutreachWhatsApp, ConvertTo-ChatId, ConvertTo-ChatTarget, Get-WhatsAppMessages, Get-UnsentWhatsApp, Invoke-Waha, Invoke-WahaGet, Test-WahaSentMessage
+Export-ModuleMember -Function Send-OutreachWhatsApp, ConvertTo-ChatId, ConvertTo-ChatTarget, Get-WhatsAppMessages, Get-UnsentWhatsApp, Invoke-Waha, Invoke-WahaGet, Invoke-WahaDelete, Test-WahaSentMessage
