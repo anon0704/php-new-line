@@ -53,7 +53,7 @@ Run by skills and scheduled tasks; each takes a lane or workspace path, never a 
 | `prospect-engine/Set-HookArm.ps1` | The only writer of a prospect's hook arm (A, B+ or B-) |
 | `prospect-engine/Show-ControlLog.ps1` | Writes the lane's control log and meeting projection |
 | `chain/Chain.psm1` | The only writer of `approvals.csv`, `rotation-log.csv` and `chain-telemetry.csv` |
-| `chain/Start-ChainLoop.ps1`, `Restart-ChainLoop.ps1` | Runs headless chain runs until enough messages are queued, then rests until morning; the sender task restarts a stopped loop |
+| `chain/Start-ChainLoop.ps1`, `Restart-ChainLoop.ps1` | Runs headless chain runs until enough messages are queued, then rests until morning |
 | `calls/CallTracker.psm1`, `Update-CallTracker.ps1` | Builds the owner's `call-tracker.csv` from every lane and logs the calls recorded in it |
 | `outreach-send/SendLog.psm1`, `SendQueue.psm1` | The only writer of the send logs; the daily queue within the legal cap |
 | `outreach-send/Send-Email.psm1`, `Send-WhatsApp.psm1` | Send one outbox email or WhatsApp exactly as written (WhatsApp through the user's own WAHA gateway) |
