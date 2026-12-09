@@ -1,35 +1,35 @@
-# Handover trial
+# Handover
 
-**Purpose:** test whether a new IT hire can deploy the engine from the docs, on a Windows PC (not GitHub), following [setup.md](setup.md).
+For a team taking the engine onto its own devices and workflow. The repository is shared; every account, number, workspace and lane is the new team's own.
 
-## Time
+## What changes hands
 
-An estimate for someone who has never seen the engine. It has never been timed.
+| Kept from us | Replaced by the new team |
+|---|---|
+| This repository (skills, scripts, tests, docs) | Their clone or fork, and their own branch rules |
+| Our project folder, to read as a worked example | Their own project folder (`WORKSPACE_DIR`) with approved `rules/` and their own lanes |
+| | Sender identity, mailbox, CC list (`SENDER_*`, `SENDER_CC`; unset CC defaults to ours) |
+| | WhatsApp number and gateway, Telegram bot, `notify_to` chats in each `lane.md` |
+| | `owner-services` for the chain's Telegram pings, or skip the pings |
+| | Claude seat, Chrome logins (Sales Navigator, Facebook, JobStreet), brand guide (`BRAND_DIR`) |
 
-| Day | Work | Estimate |
+Nothing in the repository holds our secrets; they live in each user's `~/.claude/settings.json`. Our lane data stays in our folder: never copy it into theirs.
+
+## Programme
+
+| Step | Work | Estimate |
 |---|---|---|
-| 1 (about 8 h) | Read the docs | 3 h |
-| 1 | Install tools and external skills | 2-3 h |
-| 1 | Connect the workspace and settings | 1 h |
-| 1 | Verify that tests pass and skills load | 1 h |
-| 2 (about 8 h) | Sending setup: WhatsApp gateway, Telegram, Chrome, mailbox, scheduled tasks | 4 h |
-| 2 | Send-test lane to own routes | 2 h |
-| 2 | Troubleshooting | 2 h |
+| 1 | Walk-through: README, architecture, our project folder and one lane end to end | 2 h |
+| 2 | Install and settings per [setup.md](setup.md) steps 0-2; tests pass | 3 h |
+| 3 | Their project folder: `rules/` approved, one `lane.md` (copy ours as the pattern) | 2-4 h, plus their approvals |
+| 4 | Sending setup per [setup.md](setup.md) step 3; `Test-SendSetup.ps1` all `ready` | 4 h |
+| 5 | `send-test` lane to their own routes; every channel arrives | 2 h |
+| 6 | One real batch with `chain-run`, reviewed together | 2 h |
 
-Total about 16 h; range 12-24 h.
+About two working days, plus their own business approvals. These are estimates; no handover has been timed.
 
-## Pass test
+## Done when
 
-- Day 1: setup done, with tests passing.
-- By the end of day 2: `Test-SendSetup.ps1` says `ready` on every line, and the `send-test` lane delivers to the trainee's own routes.
-- The trainee explains why nothing sends without approval, and fixes one planted doc bug by pull request.
-
-## Safeguards
-
-- Workspace access limited to what the trial needs.
-- No shared secrets file.
-- A friction log of every question asked.
-
-## Unverified
-
-No fresh install and no cold read of the docs has been done.
+- Tests pass and `run-php-new-line` audit shows 0 gaps on their clone.
+- `send-test` delivers to their routes, and one real batch sends under their approval.
+- Nothing reaches our sender, numbers, chats or project folder.
