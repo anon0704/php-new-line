@@ -18,7 +18,7 @@ lane's lead source ──> [3] collect & rank prospects ──> prospect folder 
                          owner audits the send logs
                                       v
                          [6] reply desk: record + classify WhatsApp replies,
-                             ping the Robins group with the reply
+                             ping the lane's notify_to chat
                                       v
                          Claude drafts with the sales skills; human reviews and sends
 ```

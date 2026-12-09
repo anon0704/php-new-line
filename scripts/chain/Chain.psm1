@@ -193,13 +193,13 @@ function Assert-ChainRun([string]$LaneDir) {
     if (-not ((Test-Path -LiteralPath $marker) -and (Get-Item -LiteralPath $marker).LastWriteTime -gt (Get-Date).AddHours(-24) -and (Get-Content -LiteralPath $marker -Raw) -notmatch '^ended')) { throw 'Refused: approvals come only from a /chain-run (it starts with Start-ChainRun). Invoke the chain-run skill for this lane.' }
 }
 function Add-Approval {
-    # -Named says the owner named this item. Without it a B- item is refused until HookFirstN B- items
+    # -Named says the owner named this item; it may come outside a chain run. Without it a B- item is refused until HookFirstN B- items
     # (portal answers apart) already have an approved row; A and B+ items need no name.
     param(
         [Parameter(Mandatory)][string]$LaneDir, [Parameter(Mandatory)][string]$ItemPath,
         [Parameter(Mandatory)][ValidateSet('approved', 'rejected')][string]$Decision, [string]$Note = '', [switch]$Named
     )
-    if ($Decision -eq 'approved') { Assert-ChainRun $LaneDir }
+    if ($Decision -eq 'approved' -and -not $Named) { Assert-ChainRun $LaneDir }
     $ref = Get-ApprovalRef $LaneDir $ItemPath
     if ($Decision -eq 'approved' -and -not $Named) {
         if ((Get-GatedFolders $LaneDir)[($ref.item -split '/')[1]]) {
