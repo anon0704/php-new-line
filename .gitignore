@@ -1,6 +1,6 @@
 .worktrees/
 .githooks-governance/
-# Prospect and personal data never enter git (see docs/data-boundary.md)
+# Prospect and personal data never enter git (see README "Safety")
 prospects/
 *.csv
 .env

@@ -1,26 +1,60 @@
 # php-new-line: PHP Outreach Engine
 
-An agent-assisted outreach system for Paul Hype Page's accounting service for local Singapore owner-led businesses. It turns a lead from a lane's lead source into a researched prospect, its contact routes and a reviewed first-contact pack, then sends the approved items.
+Outreach software for Paul Hype Page's accounting service for local Singapore owner-led businesses. It finds companies, finds who to contact, writes a researched message pack for each, sends the approved ones and records the replies. Read this page first.
 
-**Status: work in progress.** Only approved items are sent, within the legal daily cap, and every send is logged.
+## The parts
 
-| # | Component | Form | Status |
-|---|---|---|---|
-| 1 | Collateral preparation | skill: [collateral-prep](.claude/skills/collateral-prep/SKILL.md) | Built |
-| 2 | Contact discovery (email, phone, LinkedIn) | skill: [contact-discovery](.claude/skills/contact-discovery/SKILL.md) | Built |
-| 3 | Prospect collection, ranking and control log | skill: [prospect-engine](.claude/skills/prospect-engine/SKILL.md) + [scripts/prospect-engine](scripts/prospect-engine) | Built |
-| 4 | Sending | skill: [outreach-send](.claude/skills/outreach-send/SKILL.md) + [scripts/outreach-send](scripts/outreach-send) | Built |
-| 5 | Run the whole first-contact chain for one batch, stopping only for the owner's B- review | skill: [chain-run](.claude/skills/chain-run/SKILL.md) + [scripts/chain](scripts/chain) | Built |
-| 2, 4 | LinkedIn Sales Navigator operator for contact discovery and sending | skill: [sales-navigator](.claude/skills/sales-navigator/SKILL.md) | Built |
-| 6 | WhatsApp replies recorded and classified; each human one drafted, reviewed and posted by the reply-draft skill, sent on the owner's yes | [scripts/reply-desk](scripts/reply-desk), [reply-draft](.claude/skills/reply-draft/SKILL.md) | Built |
+| Part | What it is | Where |
+|---|---|---|
+| Program | Skills (written instructions Claude follows for judgment work: research, writing, reviewing) and scripts (PowerShell for mechanical work: collecting leads, sending, logging). Skills call scripts; scripts never decide what to say | This repository |
+| Data | The business's project folder: `rules/` (approved business model, sales plan, messaging), `collateral/` (templates), `lanes/` (every prospect, pack and log), `evidence/`, `working/` | Google Drive, reached through `WORKSPACE_DIR`; the brand guide through `BRAND_DIR` |
+| Brain | Claude Code, opened in this repository, runs the skills | The Windows PC |
+| Settings | Folder paths, sender details and keys | `~/.claude/settings.json` and the shared secrets file `SECRETS_FILE`, per machine, never in git |
 
-Claude Code is the supported agent. The engine runs on a Windows PC (PowerShell 7, Task Scheduler, Docker, Claude in Chrome), not on GitHub.
+**Lanes.** A lane is one lead source and segment, set by its `lanes/<lane>/lane.md`. Every lane runs the same steps; only `lane.md` and the lead source differ.
 
-## Start here
+## How it works
 
-- **Set up or run the engine:** [docs/setup.md](docs/setup.md), then [docs/data-boundary.md](docs/data-boundary.md) for what lives here and what lives in the business workspace.
-- **Check a change:** [docs/setup.md](docs/setup.md#checking-your-setup-and-your-changes).
-- **Hand the engine to another team:** [docs/handover-trial.md](docs/handover-trial.md).
-- **Understand or change the engine:** [docs/architecture.md](docs/architecture.md) for how the engine, lanes and workspace fit together, and [docs/plans/engine-implementation-plan.md](docs/plans/engine-implementation-plan.md) for build order and status. [STRATEGY.md](STRATEGY.md) says why the engine exists.
+| Step | Does | Run by |
+|---|---|---|
+| 1. Find prospects | Collects leads from the lane's source, checks them against ACRA, scores and picks the day's companies | [prospect-engine](.claude/skills/prospect-engine/SKILL.md) + [scripts/prospect-engine](scripts/prospect-engine) |
+| 2. Find contacts | Finds owners' and decision-makers' emails, mobiles and LinkedIn, with sources | [contact-discovery](.claude/skills/contact-discovery/SKILL.md), [sales-navigator](.claude/skills/sales-navigator/SKILL.md) |
+| 3. Write the pack | Researches the company and writes its first-contact items (email, WhatsApp, LinkedIn, image) | [collateral-prep](.claude/skills/collateral-prep/SKILL.md) |
+| 4. Approve | An independent review approves A and B+ items; B- items (whose hook cites a negative public source about the company) wait for the owner's "B yes" | [chain-run](.claude/skills/chain-run/SKILL.md) + [scripts/chain](scripts/chain) |
+| 5. Send | Queues and sends within the daily cap; LinkedIn and job portals through Chrome; logs every send | [outreach-send](.claude/skills/outreach-send/SKILL.md) + [scripts/outreach-send](scripts/outreach-send) |
+| 6. Replies | Records WhatsApp replies, posts each human one to the lane's chat, drafts an answer sent only on the owner's yes | [scripts/reply-desk](scripts/reply-desk), [reply-draft](.claude/skills/reply-draft/SKILL.md) |
+| 7. Cold calls | Builds the callers' call list from every lane and logs the calls made | [scripts/calls](scripts/calls) |
 
-Business rules (business model, sales plan, messaging) are in each business's project folder (`WORKSPACE_DIR`) under `rules/`; the skills read them from there.
+`chain-run` runs steps 1-4 for a batch and queues the approved items for step 5; `Start-ChainLoop.ps1` repeats it unattended until enough is queued. Each company's progress is one `status` in the lane's `prospects.csv` (found to meeting-held; the full path is in [architecture](docs/architecture.md#workspace-and-lanes)).
+
+## Background jobs (Windows Task Scheduler)
+
+| Job | When |
+|---|---|
+| Due sends: sends what is due, restarts a stopped chain loop, checks sends are on track | every 10 minutes, 8:00-20:00 |
+| Reply desk | every 5 minutes |
+| Timeout pings: Telegram alert while a send's result is unknown | hourly, 9:00-24:00 |
+| Morning report to the report WhatsApp chat | 8:30 |
+
+## Outside services
+
+WhatsApp through a WAHA gateway in Docker (a spare number, not a personal one); the sending mailbox (SMTP/IMAP); a Telegram bot for alerts; Claude in Chrome for LinkedIn Sales Navigator and other sites; public datasets and job boards for leads; Python for the chain's pings through `owner-services`.
+
+## Safety
+
+- Nothing is sent unapproved, and nothing buys or replies without the owner's named yes. To stop, tell the outreach-send skill "stop sending"; a `loop-off` file in `.local/chain-run/` keeps the chain loop off.
+- Sends stay within the legal daily cap; send logs and `approvals.csv` are add-only, so the owner can audit everything.
+- Each lane has one runner, and only the agent writes its CSVs.
+- Never in git: prospect or personal data (PDPA), including research that names them, contracts, fees, bank details, keys or passwords. They live in the workspace or the secrets file; test data is invented.
+
+## Health checks
+
+- Tests and docs audit: [docs/setup.md](docs/setup.md#checking-your-setup-and-your-changes).
+- Sending: `scripts/outreach-send/Test-SendSetup.ps1` shows every part `ready`.
+
+## Read next
+
+- [docs/setup.md](docs/setup.md): install and settings.
+- [docs/architecture.md](docs/architecture.md): handoffs, scripts, workspace files, status and approval rules.
+- [docs/handover-trial.md](docs/handover-trial.md): taking the engine onto another team's devices.
+- [STRATEGY.md](STRATEGY.md): why the engine exists.
