@@ -165,18 +165,36 @@ function Send-ReplyPings {
     [pscustomobject]@{ Sent = $sent; Failed = $failed }
 }
 
+function Test-DraftDue([string]$WorkspaceDir) {
+    # True when a lane has a human reply with no row in reply-drafts.csv.
+    foreach ($lane in Get-ChildItem -LiteralPath (Join-Path $WorkspaceDir 'lanes') -Directory) {
+        $done = @{}; foreach ($d in Read-Csv (Join-Path $lane.FullName 'reply-drafts.csv')) { $done[$d.msg_id] = $true }
+        if (Read-Csv (Get-ReplyFiles $lane.FullName).Replies | Where-Object { (Test-HumanReplyClass $_.class) -and -not $done[$_.msg_id] }) { return $true }
+    }
+    $false
+}
+
+function Get-ReplyDraftArgs {
+    # The headless reply-draft run: listed tools only, nothing that pushes or deletes, and a spend cap.
+    '-p "/reply-draft" --model sonnet --permission-mode dontAsk --permission-prompts none --max-budget-usd 5 --allowedTools "Read Glob Grep Skill Agent WebSearch WebFetch PowerShell" --disallowedTools "PowerShell(git push:*)" "PowerShell(Remove-Item:*)" "Bash" "Edit" "Write"'
+}
+
 function Invoke-ReplyDesk {
-    # One run: capture and record new replies, then ping the human ones.
+    # One run: capture and record new replies, ping the human ones, and start a headless reply-draft run (at most every 15 minutes) when one has no draft.
     param(
         [Parameter(Mandatory)][string]$WorkspaceDir,
         [scriptblock]$ReadCaller = { param($path, $query) Invoke-WahaGet $path $query },
         [scriptblock]$PostCaller = { param($path, $body) Invoke-Waha $path $body -TimeoutSec 20 },
         [string]$Session = (Get-SendSetting WAHA_SESSION),
-        [datetime]$Now = (Get-SgNow)
+        [datetime]$Now = (Get-SgNow),
+        [scriptblock]$Launcher = { Start-Process pwsh -WindowStyle Hidden -ArgumentList '-NoProfile', '-File', "`"$(Join-Path $PSScriptRoot 'Start-ReplyDraftRun.ps1')`"" }
     )
     $cap = Invoke-ReplyCapture -WorkspaceDir $WorkspaceDir -Caller $ReadCaller -Session $Session -Now $Now
     $ping = Send-ReplyPings -WorkspaceDir $WorkspaceDir -Caller $PostCaller -Now $Now
-    [pscustomobject]@{ New = $cap.New; Pinged = $ping.Sent; PingFailed = $ping.Failed; ReadErrors = $cap.Errors }
+    $stamp = Join-Path $WorkspaceDir 'reply-draft-run.stamp'
+    $launch = (Test-DraftDue $WorkspaceDir) -and -not ((Test-Path -LiteralPath $stamp) -and [datetime](Get-Content -LiteralPath $stamp -Raw).Trim() -gt $Now.AddMinutes(-15))
+    if ($launch) { Set-Content -LiteralPath $stamp $Now.ToString('s'); & $Launcher }
+    [pscustomobject]@{ New = $cap.New; Pinged = $ping.Sent; PingFailed = $ping.Failed; ReadErrors = $cap.Errors; Launched = $launch }
 }
 
-Export-ModuleMember -Function Invoke-ReplyCapture, Send-ReplyPings, Invoke-ReplyDesk, Get-ReplyFiles
+Export-ModuleMember -Function Invoke-ReplyCapture, Send-ReplyPings, Invoke-ReplyDesk, Get-ReplyFiles, Get-ReplyDraftArgs

@@ -2,6 +2,7 @@
 . (Join-Path $PSScriptRoot 'TestHelpers.ps1')
 Import-Module (Join-Path $PSScriptRoot '..\scripts\reply-desk\ReplyDesk.psm1') -Force
 Import-Module (Join-Path $PSScriptRoot '..\scripts\prospect-engine\Register.psm1') -Force -DisableNameChecking
+$global:launches = 0; $launcher = { $global:launches++ }
 
 $regCols = 'key', 'uen', 'name', 'status', 'reasons', 'first_seen', 'last_seen', 'phone', 'website', 'grade', 'sources', 'other_lanes', 'rank_reason', 'skipped', 'digital', 'agency', 'staff', 'hook_arm'
 $sendCols = 'time', 'key', 'folder', 'account', 'recipient', 'file', 'hash', 'result', 'error'
@@ -197,7 +198,7 @@ $chats6 = @(foreach ($k in $msgs6.Keys) { [pscustomobject]@{ id = $k; conversati
 $readGw = New-Gateway $chats6 @() $msgs6
 $global:posts = @()
 $post = { param($path, $body) $global:posts += [pscustomobject]@{ path = $path; chat = $body.chatId; text = $body.text } }
-$res = Invoke-ReplyDesk -WorkspaceDir $ws6 -ReadCaller $readGw -PostCaller $post -Session 'test' -Now $now
+$res = Invoke-ReplyDesk -WorkspaceDir $ws6 -ReadCaller $readGw -PostCaller $post -Session 'test' -Now $now -Launcher $launcher
 Assert-Equal 3 $res.Pinged 'three pings: a refusal, a source question and a stop (the auto-reply is not pinged)'
 Assert-True (@($global:posts | Where-Object { $_.path -ne '/api/sendText' }).Count -eq 0) 'the desk only posts; it never reads the chat'
 Assert-True (@($global:posts | Where-Object { $_.chat -ne '120363000000000001@g.us' }).Count -eq 0) 'every ping goes to the lane notify chat'
@@ -209,11 +210,20 @@ Assert-True ($srcp.text -match 'earlier reply' -and $srcp.text -match 'how do yo
 $stp = $global:posts | Where-Object { $_.text -match 'Quasar' }
 Assert-True ($stp.text -match 'stop request' -and $stp.text -notmatch 'Draft:') 'the stop ping names the class and carries no draft'
 Assert-Equal 3 @(Import-Csv "$lane6/reply-pings.csv").Count 'three ping rows are recorded'
+Assert-True ($res.Launched -and $global:launches -eq 1) 'a human reply with no draft starts one reply-draft run'
 
 $global:posts = @()
-$again = Invoke-ReplyDesk -WorkspaceDir $ws6 -ReadCaller (New-Gateway $chats6 @() $msgs6) -PostCaller $post -Session 'test' -Now $now.AddMinutes(5)
+$again = Invoke-ReplyDesk -WorkspaceDir $ws6 -ReadCaller (New-Gateway $chats6 @() $msgs6) -PostCaller $post -Session 'test' -Now $now.AddMinutes(5) -Launcher $launcher
 Assert-Equal 0 $again.Pinged 'a second run posts nothing'
 Assert-Equal 0 $global:posts.Count 'and no message goes out'
+Assert-True (-not $again.Launched -and $global:launches -eq 1) 'no second run within 15 minutes'
+$late = Invoke-ReplyDesk -WorkspaceDir $ws6 -ReadCaller (New-Gateway $chats6 @() $msgs6) -PostCaller $post -Session 'test' -Now $now.AddMinutes(20) -Launcher $launcher
+Assert-True $late.Launched 'still undrafted after 15 minutes: another run starts'
+Import-Csv "$lane6/replies.csv" | Where-Object { $_.class -ne 'auto' } | ForEach-Object { [pscustomobject]@{ time = ''; key = $_.key; msg_id = $_.msg_id; draft_no = 1; action = 'SKIP'; status = 'posted'; text = ''; post_ids = '' } } | Export-Csv "$lane6/reply-drafts.csv" -Encoding utf8
+$done = Invoke-ReplyDesk -WorkspaceDir $ws6 -ReadCaller (New-Gateway $chats6 @() $msgs6) -PostCaller $post -Session 'test' -Now $now.AddMinutes(60) -Launcher $launcher
+Assert-True (-not $done.Launched) 'every human reply drafted: no run starts'
+$a = Get-ReplyDraftArgs
+Assert-True ($a -match '--max-budget-usd' -and $a -match 'dontAsk' -and $a -notmatch 'dangerously') 'the headless run is capped and runs without skipping permissions'
 
 # A failed post leaves no ping row and is retried on the next run.
 $ws7 = New-TestLane
@@ -221,11 +231,11 @@ $lane7 = New-ReplyLane $ws7 'g' @(@{ key = 'R1'; name = 'Retry Pte'; number = '9
 $m7 = @{ '6591110031@c.us' = @(msg 'r1' $false 'No thanks' ($tsNow - 60)) }
 $c7 = @([pscustomobject]@{ id = '6591110031@c.us'; conversationTimestamp = $tsNow })
 $down = { param($path, $body) throw 'gateway down' }
-$bad = Invoke-ReplyDesk -WorkspaceDir $ws7 -ReadCaller (New-Gateway $c7 @() $m7) -PostCaller $down -Session 'test' -Now $now
+$bad = Invoke-ReplyDesk -WorkspaceDir $ws7 -ReadCaller (New-Gateway $c7 @() $m7) -PostCaller $down -Session 'test' -Now $now -Launcher $launcher
 Assert-Equal 1 $bad.PingFailed 'a failed post is counted'
 Assert-True (-not (Test-Path "$lane7/reply-pings.csv")) 'and leaves no ping row'
 $global:posts = @()
-$ok = Invoke-ReplyDesk -WorkspaceDir $ws7 -ReadCaller (New-Gateway $c7 @() $m7) -PostCaller $post -Session 'test' -Now $now.AddMinutes(5)
+$ok = Invoke-ReplyDesk -WorkspaceDir $ws7 -ReadCaller (New-Gateway $c7 @() $m7) -PostCaller $post -Session 'test' -Now $now.AddMinutes(5) -Launcher $launcher
 Assert-Equal 1 $ok.Pinged 'the next run retries it'
 Assert-True ($global:posts[0].text -match 'Draft coming' -and $global:posts[0].text -notmatch 'Draft:') 'with the draft-coming line'
 
@@ -234,7 +244,7 @@ $ws9 = New-TestLane
 $lane9 = New-ReplyLane $ws9 'i' @(@{ key = 'T1'; name = 'No Owner Pte'; number = '91110051'; status = 'sent'; sent = $sendAt })
 Set-Content "$lane9/lane.md" 'other: x' -Encoding utf8
 $global:posts = @()
-Invoke-ReplyDesk -WorkspaceDir $ws9 -ReadCaller (New-Gateway @([pscustomobject]@{ id = '6591110051@c.us'; conversationTimestamp = $tsNow }) @() @{ '6591110051@c.us' = @(msg 't1' $false 'No thanks' ($tsNow - 30)) }) -PostCaller $post -Session 'test' -Now $now | Out-Null
+Invoke-ReplyDesk -WorkspaceDir $ws9 -ReadCaller (New-Gateway @([pscustomobject]@{ id = '6591110051@c.us'; conversationTimestamp = $tsNow }) @() @{ '6591110051@c.us' = @(msg 't1' $false 'No thanks' ($tsNow - 30)) }) -PostCaller $post -Session 'test' -Now $now -Launcher $launcher | Out-Null
 Assert-Equal 0 $global:posts.Count 'a lane with no reply_owner posts nothing'
 
 Complete-Test
