@@ -177,6 +177,9 @@ Assert-True (-not (Test-AutoSendReady $t)) 'nine clean drafts: not ready'
 Assert-Throws { & $send -Lane a -DraftNo 13 -WorkspaceDir (Split-Path (Split-Path $t)) -Session test -Auto } '-Auto is refused before the trial passes'
 ($rows + @(& $row 14 'clean')) | Export-Csv "$t/reply-drafts.csv" -Encoding utf8
 Assert-True (Test-AutoSendReady $t) 'ten clean drafts in a row: ready'
+$env:REPLY_DRAFT_HEADLESS = '1'
+Assert-Throws { & $send -Lane a -DraftNo 13 -WorkspaceDir (Split-Path (Split-Path $t)) -Session test } 'a headless run cannot send without -Auto'
+Remove-Item Env:REPLY_DRAFT_HEADLESS
 ($rows + @(& $row 14 'first') + @(& $row 14 'changed')) | Export-Csv "$t/reply-drafts.csv" -Encoding utf8
 Assert-Equal 0 (Get-CleanStreak $t) 'a draft whose text changed resets the count'
 Remove-Item "$t/reply-trial-start"

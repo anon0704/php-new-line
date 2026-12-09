@@ -6,6 +6,8 @@ if (-not $WorkspaceDir) { $WorkspaceDir = Get-SendSetting WORKSPACE_DIR }
 try { $lock = [IO.File]::Open((Join-Path $WorkspaceDir 'reply-draft-run.lock'), 'OpenOrCreate', 'ReadWrite', 'None') } catch [IO.IOException] { return }
 try {
     $log = Join-Path (New-Item -ItemType Directory (Join-Path $WorkspaceDir 'logs') -Force) "reply-draft-$((Get-SgNow).ToString('yyyyMMdd-HHmmss')).log"
-    $p = Start-Process claude -ArgumentList (Get-ReplyDraftArgs) -WorkingDirectory (Resolve-Path (Join-Path $PSScriptRoot '..\..')) -RedirectStandardOutput $log -RedirectStandardError "$log.err" -NoNewWindow -PassThru
+    $env:REPLY_DRAFT_HEADLESS = '1'
+    $p = Start-Process (Get-Command claude).Source -ArgumentList (Get-ReplyDraftArgs @($WorkspaceDir, (Get-SendSetting BRAND_DIR))) -WorkingDirectory (Resolve-Path (Join-Path $PSScriptRoot '..\..')) -RedirectStandardOutput $log -RedirectStandardError "$log.err" -NoNewWindow -PassThru
     if (-not $p.WaitForExit($TimeoutMinutes * 60000)) { $p.Kill($true) }
+    Add-Content -LiteralPath $log "exit: $(if ($p.HasExited) { $p.ExitCode } else { 'killed' })"
 } finally { $lock.Dispose() }

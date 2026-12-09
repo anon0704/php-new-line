@@ -47,7 +47,7 @@ function Set-ReplyDraftStatus {
 function Get-CleanStreak([string]$LaneDir) {
     # Trial count: sent SEND drafts after the number in the lane's reply-trial-start, in order; a draft whose text changed resets it.
     $f = Join-Path $LaneDir 'reply-trial-start'
-    $start = if (Test-Path -LiteralPath $f) { [int](Get-Content -LiteralPath $f -Raw).Trim() } else { 0 }
+    $start = 0; if (Test-Path -LiteralPath $f) { [void][int]::TryParse("$(Get-Content -LiteralPath $f -Raw)".Trim(), [ref]$start) }
     $streak = 0
     foreach ($g in Read-ReplyDrafts $LaneDir | Where-Object { $_.action -eq 'SEND' -and [int]$_.draft_no -gt $start } | Group-Object { [int]$_.draft_no } | Sort-Object { [int]$_.Name }) {
         if ($g.Group[-1].status -ne 'sent') { continue }

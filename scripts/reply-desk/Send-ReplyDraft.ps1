@@ -25,6 +25,7 @@ if (-not $WorkspaceDir) { $WorkspaceDir = Get-SendSetting WORKSPACE_DIR }
 if (-not $Now) { $Now = Get-SgNow }
 if (-not $Session) { $Session = Get-SendSetting WAHA_SESSION }
 $dir = Join-Path $WorkspaceDir "lanes/$Lane"
+if ($env:REPLY_DRAFT_HEADLESS -and -not $Auto -and -not $Resolve) { throw 'Not sent: a headless run sends only with -Auto.' }
 if ($Auto -and -not (Test-AutoSendReady $dir)) { throw "Not sent: lane $Lane has $(Get-CleanStreak $dir) of 10 clean drafts in a row." }
 
 function Get-Plain([string]$Text) { ($Text -replace '\r\n?', "`n").Trim() }

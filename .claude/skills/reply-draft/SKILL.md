@@ -5,7 +5,7 @@ description: Draft, review and post replies to prospects who answered our WhatsA
 
 # Reply draft
 
-The reply desk (`scripts/reply-desk/`) records each prospect reply in the lane's `replies.csv` and pings the owner. This skill writes the answer. The reply desk starts it headless when a human reply has no draft. A reply goes out via `Send-ReplyDraft.ps1 -Lane <lane> -DraftNo <n>` on her named yes, or, once `Test-AutoSendReady` passes (10 sent drafts in a row whose text never changed, counted after the draft number in the lane's `reply-trial-start`), with `-Auto` straight after posting a reviewed SEND draft with no open findings. To reset the trial after her feedback, write the lane's highest `draft_no` to `reply-trial-start`.
+The reply desk (`scripts/reply-desk/`) records each prospect reply in the lane's `replies.csv` and pings the owner. This skill writes the answer. The reply desk starts it headless when a human reply has no draft. A reply goes out via `Send-ReplyDraft.ps1 -Lane <lane> -DraftNo <n>` on her named yes, or with `-Auto` once `Test-AutoSendReady` passes, straight after posting a reviewed SEND draft with no open findings. Her feedback on a draft that needs no change resets the trial: write the lane's highest `draft_no` to `reply-trial-start`.
 
 **`compare`** (the in-app trial run): post as `*In-app draft · Company*`, skip replies that already have one in the group, do not read the headless draft, and never write `reply-drafts.csv`, delete, or send.
 

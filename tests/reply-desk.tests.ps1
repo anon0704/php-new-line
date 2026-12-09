@@ -219,11 +219,16 @@ Assert-Equal 0 $global:posts.Count 'and no message goes out'
 Assert-True (-not $again.Launched -and $global:launches -eq 1) 'no second run within 15 minutes'
 $late = Invoke-ReplyDesk -WorkspaceDir $ws6 -ReadCaller (New-Gateway $chats6 @() $msgs6) -PostCaller $post -Session 'test' -Now $now.AddMinutes(20) -Launcher $launcher
 Assert-True $late.Launched 'still undrafted after 15 minutes: another run starts'
+$global:posts = @()
+$third = Invoke-ReplyDesk -WorkspaceDir $ws6 -ReadCaller (New-Gateway $chats6 @() $msgs6) -PostCaller $post -Session 'test' -Now $now.AddMinutes(40) -Launcher $launcher
+Assert-True ($third.Launched -and @($global:posts | Where-Object { $_.text -match 'Auto-drafting has started 3 times' }).Count -eq 1) 'the third start without a draft pings the owner'
+$fourth = Invoke-ReplyDesk -WorkspaceDir $ws6 -ReadCaller (New-Gateway $chats6 @() $msgs6) -PostCaller $post -Session 'test' -Now $now.AddMinutes(60) -Launcher $launcher
+Assert-True (-not $fourth.Launched) 'and no fourth run starts'
 Import-Csv "$lane6/replies.csv" | Where-Object { $_.class -ne 'auto' } | ForEach-Object { [pscustomobject]@{ time = ''; key = $_.key; msg_id = $_.msg_id; draft_no = 1; action = 'SKIP'; status = 'posted'; text = ''; post_ids = '' } } | Export-Csv "$lane6/reply-drafts.csv" -Encoding utf8
 $done = Invoke-ReplyDesk -WorkspaceDir $ws6 -ReadCaller (New-Gateway $chats6 @() $msgs6) -PostCaller $post -Session 'test' -Now $now.AddMinutes(60) -Launcher $launcher
 Assert-True (-not $done.Launched) 'every human reply drafted: no run starts'
-$a = Get-ReplyDraftArgs
-Assert-True ($a -match '--max-budget-usd' -and $a -match 'dontAsk' -and $a -notmatch 'dangerously') 'the headless run is capped and runs without skipping permissions'
+$a = Get-ReplyDraftArgs @('W:\ws')
+Assert-True ($a -match '--max-budget-usd' -and $a -match 'dontAsk' -and $a -notmatch 'dangerously' -and $a.Contains('--add-dir "W:\ws"') -and $a -match '"WebFetch"') 'the headless run is capped and runs without skipping permissions'
 
 # A failed post leaves no ping row and is retried on the next run.
 $ws7 = New-TestLane
