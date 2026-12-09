@@ -2,7 +2,7 @@
 # lane.md. The owner edits that block as plain "key: value" lines; list values
 # are comma-separated.
 
-# 'approved' records the owner's approval of the block (for example '2026-10-23 Letitia'); a lane without it does not run.
+# 'approved' records the owner's approval of the block (for example '<date> <owner>'); a lane without it does not run.
 $script:Required = @('collector', 'sources', 'refresh_days', 'daily_target', 'meeting_target', 'approved')
 $script:ListKeys = @('sources', 'points', 'grade_order', 'search_terms', 'require', 'exclude')
 

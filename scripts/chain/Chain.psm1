@@ -175,7 +175,7 @@ function Get-GatedApproved([string]$LaneDir) {
 }
 
 function Start-ChainRun {
-    # Marks the lane as inside a /chain-run: Add-Approval refuses to approve without a marker from the last 24 hours.
+    # Marks the lane as inside a /chain-run: Add-Approval refuses an unnamed approval without a marker from the last 24 hours.
     param([Parameter(Mandatory)][string]$LaneDir, [Parameter(Mandatory)][string]$RunId)
     Set-Content -LiteralPath (Join-Path $LaneDir 'chain-run.active') -Value $RunId
 }
@@ -190,7 +190,7 @@ function Clear-ChainRun([string]$LaneDir) {
 
 function Assert-ChainRun([string]$LaneDir) {
     $marker = Join-Path $LaneDir 'chain-run.active'
-    if (-not ((Test-Path -LiteralPath $marker) -and (Get-Item -LiteralPath $marker).LastWriteTime -gt (Get-Date).AddHours(-24) -and (Get-Content -LiteralPath $marker -Raw) -notmatch '^ended')) { throw 'Refused: approvals come only from a /chain-run (it starts with Start-ChainRun). Invoke the chain-run skill for this lane.' }
+    if (-not ((Test-Path -LiteralPath $marker) -and (Get-Item -LiteralPath $marker).LastWriteTime -gt (Get-Date).AddHours(-24) -and (Get-Content -LiteralPath $marker -Raw) -notmatch '^ended')) { throw 'Refused: unnamed approvals come only from a /chain-run (it starts with Start-ChainRun). Invoke the chain-run skill for this lane.' }
 }
 function Add-Approval {
     # -Named says the owner named this item; it may come outside a chain run. Without it a B- item is refused until HookFirstN B- items
