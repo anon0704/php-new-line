@@ -11,7 +11,7 @@ Outreach software for Paul Hype Page's accounting service for local Singapore ow
 | Brain | Claude Code, opened in this repository, runs the skills | The Windows PC |
 | Settings | Folder paths, sender details and keys | `~/.claude/settings.json` and the shared secrets file `SECRETS_FILE`, per machine, never in git |
 
-**Lanes.** A lane is one lead source and segment (for example BCA contractors or job-portal ads), set by its `lanes/<lane>/lane.md`. Every lane runs the same steps; only `lane.md` and the lead source differ.
+**Lanes.** A lane is one lead source and segment, set by its `lanes/<lane>/lane.md`. Every lane runs the same steps; only `lane.md` and the lead source differ.
 
 ## How it works
 
@@ -20,12 +20,12 @@ Outreach software for Paul Hype Page's accounting service for local Singapore ow
 | 1. Find prospects | Collects leads from the lane's source, checks them against ACRA, scores and picks the day's companies | [prospect-engine](.claude/skills/prospect-engine/SKILL.md) + [scripts/prospect-engine](scripts/prospect-engine) |
 | 2. Find contacts | Finds owners' and decision-makers' emails, mobiles and LinkedIn, with sources | [contact-discovery](.claude/skills/contact-discovery/SKILL.md), [sales-navigator](.claude/skills/sales-navigator/SKILL.md) |
 | 3. Write the pack | Researches the company and writes its first-contact items (email, WhatsApp, LinkedIn, image) | [collateral-prep](.claude/skills/collateral-prep/SKILL.md) |
-| 4. Approve | An independent review approves A and B+ items; B- items (the bolder hook) wait for the owner's "B yes" | [chain-run](.claude/skills/chain-run/SKILL.md) + [scripts/chain](scripts/chain) |
+| 4. Approve | An independent review approves A and B+ items; B- items (whose hook cites a negative public source about the company) wait for the owner's "B yes" | [chain-run](.claude/skills/chain-run/SKILL.md) + [scripts/chain](scripts/chain) |
 | 5. Send | Queues and sends within the daily cap; LinkedIn and job portals through Chrome; logs every send | [outreach-send](.claude/skills/outreach-send/SKILL.md) + [scripts/outreach-send](scripts/outreach-send) |
 | 6. Replies | Records WhatsApp replies, posts each human one to the lane's chat, drafts an answer sent only on the owner's yes | [scripts/reply-desk](scripts/reply-desk), [reply-draft](.claude/skills/reply-draft/SKILL.md) |
 | 7. Cold calls | Builds the callers' call list from every lane and logs the calls made | [scripts/calls](scripts/calls) |
 
-`chain-run` runs steps 1-5 for a batch; `Start-ChainLoop.ps1` repeats it unattended until enough is queued. Each company's progress is one `status` in the lane's `prospects.csv` (found → selected → pack-ready → approved → sent → replied → meeting).
+`chain-run` runs steps 1-4 for a batch and queues the approved items for step 5; `Start-ChainLoop.ps1` repeats it unattended until enough is queued. Each company's progress is one `status` in the lane's `prospects.csv` (found to meeting-held; the full path is in [architecture](docs/architecture.md#workspace-and-lanes)).
 
 ## Background jobs (Windows Task Scheduler)
 
@@ -38,14 +38,14 @@ Outreach software for Paul Hype Page's accounting service for local Singapore ow
 
 ## Outside services
 
-WhatsApp through a WAHA gateway in Docker (a spare number, not a personal one); the sending mailbox (SMTP/IMAP); a Telegram bot for alerts; Claude in Chrome for LinkedIn Sales Navigator, Facebook, JobStreet and portals; data.gov.sg, ACRA, BCA and MyCareersFuture for leads; Python for the chain's pings through `owner-services`.
+WhatsApp through a WAHA gateway in Docker (a spare number, not a personal one); the sending mailbox (SMTP/IMAP); a Telegram bot for alerts; Claude in Chrome for LinkedIn Sales Navigator and other sites; public datasets and job boards for leads; Python for the chain's pings through `owner-services`.
 
 ## Safety
 
-- Nothing is sent unapproved, and nothing buys or replies without the owner's named yes. Say "stop sending" to the outreach-send skill to stop.
+- Nothing is sent unapproved, and nothing buys or replies without the owner's named yes. To stop, tell the outreach-send skill "stop sending"; a `loop-off` file in `.local/chain-run/` keeps the chain loop off.
 - Sends stay within the legal daily cap; send logs and `approvals.csv` are add-only, so the owner can audit everything.
 - Each lane has one runner, and only the agent writes its CSVs.
-- Never in git: prospect or personal data (PDPA), contracts, fees, bank details, keys or passwords. They live in the workspace or the secrets file; test data is invented.
+- Never in git: prospect or personal data (PDPA), including research that names them, contracts, fees, bank details, keys or passwords. They live in the workspace or the secrets file; test data is invented.
 
 ## Health checks
 
