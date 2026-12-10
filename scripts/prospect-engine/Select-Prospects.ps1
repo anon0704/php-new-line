@@ -7,7 +7,8 @@
     website is not picked; it is listed in NeedsWebsite for the skill to look up,
     and -NoWebsiteKeys records the ones whose lookup found none.
     Confirm (-Confirm): companies in -Skip go back to qualified; every other
-    selected company gets its prospect folder.
+    selected company gets its prospect folder, except one whose live website
+    is not yet confirmed (listed in Unchecked).
 #>
 param(
     [Parameter(Mandatory)][string]$LaneDir,
@@ -24,8 +25,8 @@ $settings = Read-LaneSettings (Join-Path $LaneDir 'lane.md')
 
 if ($Confirm) {
     foreach ($k in $Skip) { Set-ProspectStatus $LaneDir $k 'qualified' -Actor runner -Reason 'skipped' }
-    $made = @(); $existing = @()
-    foreach ($r in Read-Register $LaneDir | Where-Object status -EQ 'selected') {
+    $made = @(); $existing = @(); $unchecked = @(Get-UncheckedPicks $LaneDir | ForEach-Object Key)
+    foreach ($r in Read-Register $LaneDir | Where-Object { $_.status -eq 'selected' -and $_.key -notin $unchecked }) {
         $slug = Get-ProspectSlug $r
         $dir = Join-Path $LaneDir "prospects/$slug"
         if (Test-Path $dir) { $existing += $dir; continue }
@@ -46,7 +47,7 @@ if ($Confirm) {
         Set-Content (Join-Path $dir 'evidence.md') -Encoding utf8 -Value (@("# Source evidence: $($r.name)", '') + $ev)
         $made += $dir
     }
-    return [pscustomobject]@{ Folders = $made; Existing = $existing }
+    return [pscustomobject]@{ Folders = $made; Existing = $existing; Unchecked = $unchecked }
 }
 
 if ($NoWebsiteKeys) {

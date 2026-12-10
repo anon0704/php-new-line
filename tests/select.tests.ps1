@@ -101,5 +101,19 @@ foreach ($i in 0..2) {
     Assert-Equal "rank $($i + 1)" ($sel | Where-Object key -EQ $k).reason "pick $($i + 1) logs its rank on the selected row"
 }
 Remove-Item -Recurse -Force $rk
+
+# A pick made once the live-website check began gets no folder until the check is recorded, and is reported until then.
+$wc = New-TestLane
+$env:WEBSITE_CHECK_FROM = '2000-01-01'; Import-Module (Join-Path $engine 'Register.psm1') -Force
+Set-Content (Join-Path $wc 'lane.md') -Encoding utf8 -Value (Get-Content (Join-Path $lane 'lane.md'))
+foreach ($u in 'W1', 'W2') { Add-Company $wc @{ key = $u; uen = $u; name = "$u PTE. LTD."; sources = 'bca'; website = "$($u.ToLower()).invalid" }; Set-ProspectStatus $wc $u 'qualified' -Actor engine }
+& $select -LaneDir $wc | Out-Null
+Assert-Equal 'W1,W2' ((Get-UncheckedPicks $wc).Key -join ',') 'new picks wait for the website check'
+Update-Company $wc 'W1' @{ website_checked = '2026-12-11' }
+$c = & $select -LaneDir $wc -Confirm
+Assert-Equal 'W2' ($c.Unchecked -join ',') 'an unchecked pick is listed'
+Assert-True (Test-Path (Join-Path $wc 'prospects/w1-w1')) 'a checked pick gets its folder'
+Assert-True (-not (Test-Path (Join-Path $wc 'prospects/w2-w2'))) 'an unchecked pick gets no folder'
+Remove-Item -Recurse -Force $wc
 Remove-Item -Recurse -Force $lane, $twin, $bare
 Complete-Test

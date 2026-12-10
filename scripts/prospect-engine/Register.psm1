@@ -4,7 +4,7 @@
 
 $script:MainPath = @('found', 'qualified', 'selected', 'contacts-found', 'pack-ready', 'approved', 'sent', 'replied', 'meeting-booked', 'meeting-held')
 $script:OffPath = @('not-qualified', 'closed')
-$script:RegisterColumns = @('key', 'uen', 'name', 'status', 'reasons', 'first_seen', 'last_seen', 'phone', 'website', 'grade', 'sources', 'other_lanes', 'skipped', 'agency', 'staff', 'hook_arm')
+$script:RegisterColumns = @('key', 'uen', 'name', 'status', 'reasons', 'first_seen', 'last_seen', 'phone', 'website', 'grade', 'sources', 'other_lanes', 'skipped', 'agency', 'staff', 'hook_arm', 'website_checked')
 
 function Get-LaneFiles {
     param([Parameter(Mandatory)][string]$LaneDir)
@@ -340,6 +340,17 @@ function Get-StatusLog {
     Read-Rows (Get-LaneFiles $LaneDir).Log
 }
 
+$script:WebsiteCheckFrom = if ($env:WEBSITE_CHECK_FROM) { $env:WEBSITE_CHECK_FROM } else { '2026-12-11' }   # picks before this date predate the live-website check
+
+function Get-UncheckedPicks {
+    # Selected companies (picked since the check began) whose live website is not yet confirmed, each with its pick time.
+    param([Parameter(Mandatory)][string]$LaneDir)
+    $open = @{}; foreach ($r in Read-Register $LaneDir | Where-Object { $_.status -eq 'selected' -and -not ($_.website -and $_.website_checked) }) { $open[$r.key] = $true }
+    foreach ($l in Get-StatusLog $LaneDir | Where-Object { $_.to -eq 'selected' -and $open[$_.key] -and "$($_.time)" -ge $script:WebsiteCheckFrom }) {
+        $open.Remove($l.key); [pscustomobject]@{ Key = $l.key; Picked = [datetime]$l.time }
+    }
+}
+
 function Add-MatchAnswer {
     param([Parameter(Mandatory)][string]$LaneDir, [Parameter(Mandatory)][string]$KeyA, [Parameter(Mandatory)][string]$KeyB, [Parameter(Mandatory)][ValidateSet('yes', 'no')][string]$Answer)
     Add-Row (Get-LaneFiles $LaneDir).Matches ([pscustomobject]@{ time = (Get-Date).ToString('s'); key_a = $KeyA; key_b = $KeyB; answer = $Answer })
@@ -373,4 +384,4 @@ function Resolve-UnresolvedAd {
     Add-Row (Get-LaneFiles $LaneDir).Unresolved $copy
 }
 
-Export-ModuleMember -Function Get-MergedInto, Get-LaneFiles, Start-RegisterBatch, Complete-RegisterBatch, Stop-RegisterBatch, Read-Register, Get-Company, Get-MainPath, Get-ProspectSlug, Get-HookArmList, Get-HookArmWeight, Test-HookArm, Set-HookArm, Update-LegacyHookArms, Get-HookArms, Add-HookIncident, Get-HookIncident, Test-StatusMove, Set-ProspectStatus, Add-Company, Update-Company, Merge-Company, Add-Evidence, Get-Evidence, Get-StatusLog, Add-MatchAnswer, Get-MatchAnswer, Add-UnresolvedAd, Get-UnresolvedAd, Resolve-UnresolvedAd
+Export-ModuleMember -Function Get-MergedInto, Get-LaneFiles, Start-RegisterBatch, Complete-RegisterBatch, Stop-RegisterBatch, Read-Register, Get-Company, Get-UncheckedPicks, Get-MainPath, Get-ProspectSlug, Get-HookArmList, Get-HookArmWeight, Test-HookArm, Set-HookArm, Update-LegacyHookArms, Get-HookArms, Add-HookIncident, Get-HookIncident, Test-StatusMove, Set-ProspectStatus, Add-Company, Update-Company, Merge-Company, Add-Evidence, Get-Evidence, Get-StatusLog, Add-MatchAnswer, Get-MatchAnswer, Add-UnresolvedAd, Get-UnresolvedAd, Resolve-UnresolvedAd
