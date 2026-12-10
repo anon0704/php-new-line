@@ -259,6 +259,20 @@ $env:WORKSPACE_DIR = $savedWs
 $wsL = New-LoopWorkspace; $env:WORKSPACE_DIR = $wsL; $stateL = New-TestLane; $lanesRun = [Collections.ArrayList]::new()
 & (Join-Path $PSScriptRoot '..\scripts\chain\Start-ChainLoop.ps1') -Lanes 'a,b' -StateDir $stateL -MaxLoops 2 -Ping { param($t) } -Sleep { param($u) } -Runner { param($l, $n) [void]$lanesRun.Add($l); 'Run complete - x.' } | Out-Null
 Assert-Equal 'a|b' ($lanesRun -join '|') 'two lanes given as one string are two lanes'
+
+# Each lane keeps its own -QueueTarget: a lane at its target takes no run while another is below it
+Import-Module (Join-Path $PSScriptRoot '..\scripts\outreach-send\SendQueue.psm1') -Force -DisableNameChecking
+$wsT = New-LoopWorkspace; $la = Join-Path $wsT 'lanes/a'; $env:WORKSPACE_DIR = $wsT
+Set-Content "$la/lane.md" 'reply_owner: Test Owner'; New-Item -ItemType Directory "$la/prospects/p1" -Force | Out-Null
+Set-Content "$la/prospects/p1/email.txt" "To: p1@example.com`nSubject: Hi`n`nBody"
+Add-TestCompany $la @{ key = 'K1'; name = 'EXAMPLE 1'; hook_arm = 'A' }
+$it = [pscustomobject]@{ key = 'K1'; folder = 'p1'; channel = 'email'; file = 'email.txt' }; Approve-TestItems $la @($it); Add-ToSendQueue $la @($it) | Out-Null
+$lanesRun = [Collections.ArrayList]::new()
+& (Join-Path $PSScriptRoot '..\scripts\chain\Start-ChainLoop.ps1') -Lanes 'a,b' -QueueTarget 1 -StateDir (New-TestLane) -MaxLoops 2 -Ping { param($t) } -Sleep { param($u) } -Runner { param($l, $n) [void]$lanesRun.Add($l); 'Run complete - x.' } | Out-Null
+Assert-Equal 'b|b' ($lanesRun -join '|') 'a lane at its own queue target takes no run while another lane is below it'
+$wsD = New-LoopWorkspace; $env:WORKSPACE_DIR = $wsD; $script:dk = 0; $lanesRun = [Collections.ArrayList]::new()
+& (Join-Path $PSScriptRoot '..\scripts\chain\Start-ChainLoop.ps1') -Lanes 'a,b' -StateDir (New-TestLane) -MaxLoops 5 -Ping { param($t) } -Sleep { param($u) } -Runner { param($l, $n) [void]$lanesRun.Add($l); if ($l -eq 'a') { $script:dk++; Add-LoggedSends (Join-Path $wsD 'lanes/a') $script:dk }; 'Run complete - x.' } | Out-Null
+Assert-Equal 'a|b|a|a|a' ($lanesRun -join '|') 'a lane whose run added nothing yields to one that adds'
 $env:WORKSPACE_DIR = $savedWs
 
 # The sender task's restart of a dead loop

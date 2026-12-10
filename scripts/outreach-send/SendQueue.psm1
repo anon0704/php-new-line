@@ -306,8 +306,7 @@ function Get-SendForecast {
 }
 
 function Get-DayTotal {
-    # Sent today plus the rows that can go today. -Depth: the rows queued for any day that are not held, and no sends: the queue the
-    # loop's -QueueTarget is measured against.
+    # Sent today plus the rows that can go today. -Depth: the rows queued for any day that are not held, and no sends.
     param([Parameter(Mandatory)][string]$WorkspaceDir, [datetime]$Now = (Get-SgNow), [switch]$Depth)
     $f = Get-SendForecast -WorkspaceDir $WorkspaceDir -Now $Now
     if ($Depth) { $f.Queued } else { $f.Sent + $f.Ready }
