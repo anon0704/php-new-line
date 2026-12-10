@@ -1,4 +1,4 @@
-# Sends posted reply drafts to their prospect's chat, run only on the owner's named yes for those drafts.
+# Sends posted reply drafts to their prospect's chat, run on the owner's named yes, or with -Auto by the headless reply-draft run once the lane has 10 clean drafts in a row.
 # Each draft's bubbles (text split on lines holding only ---) go ~4s apart; the chat is then re-read and every bubble
 # must be there from us, in order, exactly, else the draft stays unknown. reply-drafts.csv is the reply send log.
 # -Resolve settles an unknown draft from the chat: all bubbles there -> sent; none, 10 minutes after it was marked -> posted; else stays unknown.
@@ -7,6 +7,7 @@ param(
     [Parameter(Mandatory)][int[]]$DraftNo,
     [switch]$Resolve,
     [switch]$Close,   # with -Resolve, owner-only after she checked the chat: a partly delivered draft is closed as sent
+    [switch]$Auto,
     [Nullable[datetime]]$Now,
     [string]$WorkspaceDir,
     [scriptblock]$Caller = { param($path, $body) Invoke-Waha $path $body -TimeoutSec 60 },
@@ -24,6 +25,8 @@ if (-not $WorkspaceDir) { $WorkspaceDir = Get-SendSetting WORKSPACE_DIR }
 if (-not $Now) { $Now = Get-SgNow }
 if (-not $Session) { $Session = Get-SendSetting WAHA_SESSION }
 $dir = Join-Path $WorkspaceDir "lanes/$Lane"
+if ($env:REPLY_DRAFT_HEADLESS -and -not $Auto -and -not $Resolve) { throw 'Not sent: a headless run sends only with -Auto.' }
+if ($Auto -and -not (Test-AutoSendReady $dir)) { throw "Not sent: lane $Lane has $(Get-CleanStreak $dir) of 10 clean drafts in a row." }
 
 function Get-Plain([string]$Text) { ($Text -replace '\r\n?', "`n").Trim() }
 function Get-Plan([int]$N, [string]$Want = 'posted') {

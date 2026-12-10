@@ -165,18 +165,45 @@ function Send-ReplyPings {
     [pscustomobject]@{ Sent = $sent; Failed = $failed }
 }
 
+function Get-UndraftedLane([string]$WorkspaceDir) {
+    # The first lane with a human reply that has no row in reply-drafts.csv.
+    foreach ($lane in Get-ChildItem -LiteralPath (Join-Path $WorkspaceDir 'lanes') -Directory) {
+        $done = @{}; foreach ($d in Read-Csv (Join-Path $lane.FullName 'reply-drafts.csv')) { $done[$d.msg_id] = $true }
+        if (Read-Csv (Get-ReplyFiles $lane.FullName).Replies | Where-Object { (Test-HumanReplyClass $_.class) -and -not $done[$_.msg_id] }) { return $lane.FullName }
+    }
+}
+
+function Get-ReplyDraftArgs {
+    # The headless reply-draft run: listed tools and folders only, no web calls from the shell, and a spend cap.
+    param([string[]]$Dirs)
+    $add = ($Dirs | ForEach-Object { '"' + $_ + '"' }) -join ' '
+    '-p "/reply-draft" --model sonnet --permission-mode dontAsk --permission-prompts none --max-budget-usd 5 --add-dir ' + $add + ' --allowedTools "Read Glob Grep Skill Agent WebSearch PowerShell" --disallowedTools "PowerShell(git push:*)" "PowerShell(Remove-Item:*)" "PowerShell(Invoke-WebRequest:*)" "PowerShell(curl:*)" "Bash" "Edit" "Write" "WebFetch"'
+}
+
 function Invoke-ReplyDesk {
-    # One run: capture and record new replies, then ping the human ones.
+    # One run: capture and record new replies, ping the human ones, and start a headless reply-draft run (at most every 15 minutes) when one has no draft.
     param(
         [Parameter(Mandatory)][string]$WorkspaceDir,
         [scriptblock]$ReadCaller = { param($path, $query) Invoke-WahaGet $path $query },
         [scriptblock]$PostCaller = { param($path, $body) Invoke-Waha $path $body -TimeoutSec 20 },
         [string]$Session = (Get-SendSetting WAHA_SESSION),
-        [datetime]$Now = (Get-SgNow)
+        [datetime]$Now = (Get-SgNow),
+        [scriptblock]$Launcher = { Start-Process pwsh -WindowStyle Hidden -ArgumentList '-NoProfile', '-File', "`"$(Join-Path $PSScriptRoot 'Start-ReplyDraftRun.ps1')`"" }
     )
     $cap = Invoke-ReplyCapture -WorkspaceDir $WorkspaceDir -Caller $ReadCaller -Session $Session -Now $Now
     $ping = Send-ReplyPings -WorkspaceDir $WorkspaceDir -Caller $PostCaller -Now $Now
-    [pscustomobject]@{ New = $cap.New; Pinged = $ping.Sent; PingFailed = $ping.Failed; ReadErrors = $cap.Errors }
+    # The stamp holds the last start and the starts since a reply was last drafted; the third start without one stops them and pings.
+    $stamp = Join-Path $WorkspaceDir 'reply-draft-run.stamp'
+    $lane = Get-UndraftedLane $WorkspaceDir
+    $last = [datetime]::MinValue; $tries = 0
+    if (Test-Path -LiteralPath $stamp) { $t, $n = "$(Get-Content -LiteralPath $stamp -Raw)".Trim() -split ' '; [void][datetime]::TryParse($t, [ref]$last); [void][int]::TryParse($n, [ref]$tries) }
+    if (-not $lane) { Remove-Item -LiteralPath $stamp -ErrorAction SilentlyContinue }
+    $launch = $lane -and $tries -lt 3 -and $last -lt $Now.AddMinutes(-15)
+    if ($launch) {
+        Set-Content -LiteralPath $stamp "$($Now.ToString('s')) $($tries + 1)"; & $Launcher
+        if ($tries -eq 2) { try { & $PostCaller '/api/sendText' @{ chatId = (Get-NoticeChat $lane); text = 'Auto-drafting has started 3 times without drafting a reply; it stops until a reply is drafted by hand (/reply-draft).' } | Out-Null } catch { } }
+    }
+    [pscustomobject]@{ New = $cap.New; Pinged = $ping.Sent; PingFailed = $ping.Failed; ReadErrors = $cap.Errors; Launched = $launch }
 }
 
-Export-ModuleMember -Function Invoke-ReplyCapture, Send-ReplyPings, Invoke-ReplyDesk, Get-ReplyFiles
+Export-ModuleMember -Function Invoke-ReplyCapture, Send-ReplyPings, Invoke-ReplyDesk, Get-ReplyFiles, Get-ReplyDraftArgs
