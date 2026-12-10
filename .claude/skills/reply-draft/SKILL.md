@@ -1,11 +1,13 @@
 ---
 name: reply-draft
-description: Draft, review and post replies to prospects who answered our WhatsApp outreach (component 6, drafting). Reads each new human reply the reply desk recorded, decides SEND or SKIP, researches the company, drafts per the messaging rules, runs two independent reviewers for up to 3 rounds, and posts the draft to the lane's notice group for the owner. Use whenever the user asks to draft the replies, answer a prospect, run the reply desk, or a "Draft coming" ping appears, even if they only name the lane or company. Never sends to a prospect; sending a posted draft is scripts/reply-desk/Send-ReplyDraft.ps1, run only on the owner's named yes.
+description: Draft, review and post replies to prospects who answered our WhatsApp outreach (component 6, drafting). Reads each new human reply the reply desk recorded, decides SEND or SKIP, researches the company, drafts per the messaging rules, runs two independent reviewers for up to 3 rounds, and posts the draft to the lane's notice group for the owner. Use whenever the user asks to draft the replies, answer a prospect, run the reply desk, or a "Draft coming" ping appears, even if they only name the lane or company. Sends only through scripts/reply-desk/Send-ReplyDraft.ps1: on the owner's named yes, or with -Auto once the lane has 10 clean drafts in a row. Started headless by the reply desk; the argument `compare` is the in-app trial run.
 ---
 
 # Reply draft
 
-The reply desk (`scripts/reply-desk/`) records each prospect reply in the lane's `replies.csv` and pings the owner. This skill writes the answer. It drafts and posts for the owner's review; it never messages a prospect, because a reply goes out only on her named yes, via `Send-ReplyDraft.ps1 -Lane <lane> -DraftNo <n>`.
+The reply desk (`scripts/reply-desk/`) records each prospect reply in the lane's `replies.csv` and pings the owner. This skill writes the answer. The reply desk starts it headless when a human reply has no draft. A reply goes out via `Send-ReplyDraft.ps1 -Lane <lane> -DraftNo <n>` on her named yes, or with `-Auto` once `Test-AutoSendReady` passes, straight after posting a reviewed SEND draft with no open findings. Her feedback on a draft that needs no change resets the trial: write the lane's highest `draft_no` to `reply-trial-start`.
+
+**`compare`** (the in-app trial run): post as `*In-app draft · Company*`, skip replies that already have one in the group, do not read the headless draft, and never write `reply-drafts.csv`, delete, or send.
 
 Work in `<WORKSPACE_DIR>/lanes/<lane>/`. Read `AGENTS.md` first, then the workspace `rules/messaging.md` sections it lists plus "Replying to a prospect", and the lane's `lane.md` (`notify_to`). Cite those rules; never copy them into the repo.
 

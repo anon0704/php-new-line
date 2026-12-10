@@ -165,4 +165,25 @@ $wa = Import-Module (Join-Path $PSScriptRoot '..\scripts\outreach-send\Send-What
 Invoke-WahaDelete -ChatId '120363000000000001@g.us' -MessageId 'true_120363000000000001@g.us_ABC_1@lid' | Out-Null
 Assert-Equal 'Delete http://invalid.test/api/test/chats/120363000000000001%40g.us/messages/true_120363000000000001%40g.us_ABC_1%40lid' $global:del 'Invoke-WahaDelete deletes by full serialized id'
 
+# The auto-send trial: 10 sent SEND drafts in a row with unchanged text, counted after the lane's reply-trial-start.
+Import-Module (Join-Path $PSScriptRoot '..\scripts\reply-desk\ReplyDrafts.psm1') -Force
+$t = Join-Path (New-TestLane) 'lanes/a'; New-Item -ItemType Directory $t -Force | Out-Null
+$row = { param($no, $text, $status = 'sent', $action = 'SEND') [pscustomobject]@{ time = ''; key = 'K1'; msg_id = "m$no"; draft_no = $no; action = $action; status = $status; text = $text; post_ids = '' } }
+$rows = @(foreach ($n in 1..2) { & $row $n 'before the trial' }) + @(foreach ($n in 3..11) { & $row $n 'clean' }) + @(& $row 12 'skip' 'posted' 'SKIP') + @(& $row 13 'waiting' 'posted')
+Set-Content "$t/reply-trial-start" '2'
+$rows | Export-Csv "$t/reply-drafts.csv" -Encoding utf8
+Assert-Equal 9 (Get-CleanStreak $t) 'drafts up to reply-trial-start, SKIP and unsent drafts do not count'
+Assert-True (-not (Test-AutoSendReady $t)) 'nine clean drafts: not ready'
+Assert-Throws { & $send -Lane a -DraftNo 13 -WorkspaceDir (Split-Path (Split-Path $t)) -Session test -Auto } '-Auto is refused before the trial passes'
+($rows + @(& $row 14 'clean')) | Export-Csv "$t/reply-drafts.csv" -Encoding utf8
+Assert-True (Test-AutoSendReady $t) 'ten clean drafts in a row: ready'
+$env:REPLY_DRAFT_HEADLESS = '1'
+Assert-Throws { & $send -Lane a -DraftNo 13 -WorkspaceDir (Split-Path (Split-Path $t)) -Session test } 'a headless run cannot send without -Auto'
+Remove-Item Env:REPLY_DRAFT_HEADLESS
+($rows + @(& $row 14 'first') + @(& $row 14 'changed')) | Export-Csv "$t/reply-drafts.csv" -Encoding utf8
+Assert-Equal 0 (Get-CleanStreak $t) 'a draft whose text changed resets the count'
+Remove-Item "$t/reply-trial-start"
+($rows | Select-Object -First 11) | Export-Csv "$t/reply-drafts.csv" -Encoding utf8
+Assert-Equal 11 (Get-CleanStreak $t) 'with no reply-trial-start every draft counts'
+
 Complete-Test
