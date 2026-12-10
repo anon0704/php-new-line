@@ -270,6 +270,9 @@ $it = [pscustomobject]@{ key = 'K1'; folder = 'p1'; channel = 'email'; file = 'e
 $lanesRun = [Collections.ArrayList]::new()
 & (Join-Path $PSScriptRoot '..\scripts\chain\Start-ChainLoop.ps1') -Lanes 'a,b' -QueueTarget 1 -StateDir (New-TestLane) -MaxLoops 2 -Ping { param($t) } -Sleep { param($u) } -Runner { param($l, $n) [void]$lanesRun.Add($l); 'Run complete - x.' } | Out-Null
 Assert-Equal 'b|b' ($lanesRun -join '|') 'a lane at its own queue target takes no run while another lane is below it'
+$wsD = New-LoopWorkspace; $env:WORKSPACE_DIR = $wsD; $script:dk = 0; $lanesRun = [Collections.ArrayList]::new()
+& (Join-Path $PSScriptRoot '..\scripts\chain\Start-ChainLoop.ps1') -Lanes 'a,b' -StateDir (New-TestLane) -MaxLoops 5 -Ping { param($t) } -Sleep { param($u) } -Runner { param($l, $n) [void]$lanesRun.Add($l); if ($l -eq 'a') { $script:dk++; Add-LoggedSends (Join-Path $wsD 'lanes/a') $script:dk }; 'Run complete - x.' } | Out-Null
+Assert-Equal 'a|b|a|a|a' ($lanesRun -join '|') 'a lane whose run added nothing yields to one that adds'
 $env:WORKSPACE_DIR = $savedWs
 
 # The sender task's restart of a dead loop
