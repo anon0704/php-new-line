@@ -4,11 +4,11 @@ $scheduled = -not $WorkspaceDir
 Import-Module (Join-Path $PSScriptRoot 'SendQueue.psm1')
 Import-Module (Join-Path $PSScriptRoot 'SendLog.psm1')
 if (-not $WorkspaceDir) { $WorkspaceDir = Get-SendSetting WORKSPACE_DIR }
-# A scheduled run logs each step's time on local disk, so a run the task kills at its limit shows where it stalled.
 $log = Join-Path $PSScriptRoot '..\..\.local\status\send-run.log'
 $note = { param($s) if ($scheduled) { try { Add-Content -LiteralPath $log ('{0:yyyy-MM-dd HH:mm:ss} {1}' -f (Get-Date), $s) } catch { } } }
+if ($scheduled -and (Test-Path -LiteralPath $log) -and (Get-Item -LiteralPath $log).Length -gt 1MB) { Set-Content -LiteralPath $log (Get-Content -LiteralPath $log -Tail 2000) }
 & $note 'start'
-Invoke-DueSends -WorkspaceDir $WorkspaceDir | ForEach-Object { & $note $_; $_ }
+Invoke-DueSends -WorkspaceDir $WorkspaceDir 6>&1 | ForEach-Object { & $note $_; if ($_ -isnot [Management.Automation.InformationRecord]) { $_ } }
 & $note 'sends done'
 try { & (Join-Path $PSScriptRoot 'Write-OutreachStatus.ps1') -WorkspaceDir $WorkspaceDir } catch { Write-Warning "Status file not written: $_" }
 & $note 'status written'
