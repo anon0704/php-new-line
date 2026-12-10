@@ -544,25 +544,25 @@ function Invoke-DueSends {
     Import-Module (Join-Path $PSScriptRoot 'MorningReport.psm1')   # here, not at load: it imports this module
     if (Test-Path -LiteralPath (Join-Path $WorkspaceDir 'send-stop')) { return 'stopped: send-stop file is present' }
     Set-LastRun -WorkspaceDir $WorkspaceDir -Now $Now
-    if ($SessionCaller) { Update-WhatsAppState $WorkspaceDir $SessionCaller }
-    if ($VerifyCaller) { Resolve-SentUnknowns $WorkspaceDir $VerifyCaller }
-    if ($real -or $ImapCaller) { Resolve-DeadEmails $WorkspaceDir $ImapCaller }
+    Write-Information 'gateway check'; if ($SessionCaller) { Update-WhatsAppState $WorkspaceDir $SessionCaller }
+    Write-Information 'unknown WhatsApps'; if ($VerifyCaller) { Resolve-SentUnknowns $WorkspaceDir $VerifyCaller }
+    Write-Information 'dead emails'; if ($real -or $ImapCaller) { Resolve-DeadEmails $WorkspaceDir $ImapCaller }
     # Re-plan before the day's first send, and whenever today has fewer rows that can go than the cap allows while later days hold some.
-    $marker = Join-Path $WorkspaceDir 'send-plan.day'; $today = $Now.ToString('yyyy-MM-dd')
+    Write-Information 'plan check'; $marker = Join-Path $WorkspaceDir 'send-plan.day'; $today = $Now.ToString('yyyy-MM-dd')
     $new = -not (Test-Path -LiteralPath $marker) -or (Get-Content -LiteralPath $marker -Raw).Trim() -ne $today
     $short = if (-not $new -and (Test-SendWindowOpen $Now)) { $f = Get-SendForecast -WorkspaceDir $WorkspaceDir -Now $Now; $f.Projected -lt $f.Cap -and $f.Later }
     if ($new) { Clear-Refusals $WorkspaceDir }   # each refused row gets a fresh try a day
     if ($new -or $short) {
-        Update-SendPlan -WorkspaceDir $WorkspaceDir -Now $Now
+        Write-Information 're-plan'; Update-SendPlan -WorkspaceDir $WorkspaceDir -Now $Now
         Set-Content -LiteralPath $marker -Value $today
     }
     # Per channel, from any lane: one send a run (every 10 minutes) so sends go out spread apart, more (up to MaxPerRun) when the runs
     # left today are too few for the rows still to go; now lanes send all due.
     $script:SentThisRun = @{}
-    $toGo = (Get-SendForecast -WorkspaceDir $WorkspaceDir -Now $Now).ReadyRows
+    Write-Information 'quota'; $toGo = (Get-SendForecast -WorkspaceDir $WorkspaceDir -Now $Now).ReadyRows
     $script:Quota = @{}; foreach ($ch in 'email', 'whatsapp') { $script:Quota[$ch] = Get-RunQuota ([int]$toGo[$ch]) $Now }
     foreach ($lane in Get-ChildItem -LiteralPath (Join-Path $WorkspaceDir 'lanes') -Directory -ErrorAction SilentlyContinue) {
-        Invoke-LaneDue $WorkspaceDir $lane $Now $EmailCaller $WhatsAppCaller
+        Write-Information "lane $($lane.Name)"; Invoke-LaneDue $WorkspaceDir $lane $Now $EmailCaller $WhatsAppCaller
     }
 }
 
