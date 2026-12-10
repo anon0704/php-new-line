@@ -1,30 +1,5 @@
 # Architecture
 
-## Two kinds of building block
-
-- **Skills** (`.claude/skills/<name>/SKILL.md`): written instructions Claude Code follows for work that needs judgment: research, choosing a pitch angle, writing, reviewing.
-- **Scripts** (`scripts/`): code for mechanical work that must run the same way every time: collecting job ads, rendering a PDF, sending a message. Skills call scripts; scripts never decide what to say.
-
-## Runtime flow
-
-```
-lane's lead source ──> [3] collect & rank prospects ──> prospect folder in the lane
-                                      v
-                         [2] contact discovery, then [1] collateral preparation,
-                                work from that folder
-                                      v
-                         [4] send within the daily cap + log each send
-                                      v
-                         owner audits the send logs
-                                      v
-                         [6] reply desk: record + classify WhatsApp replies,
-                             ping the lane's notify_to chat
-                                      v
-                         Claude drafts with the sales skills; human reviews and sends
-```
-
-[5], the chain-run skill, runs this chain for a batch, up to the send queue. [2] and then [1] work from the prospect folder [3] creates.
-
 ## Handoffs
 
 | From → to | What is handed over |
@@ -61,7 +36,7 @@ Run by skills and scheduled tasks; each takes a lane or workspace path, never a 
 | `outreach-send/MorningReport.psm1`, `Send-MorningReport.ps1` | The 8:30 WhatsApp of yesterday's outreach and today's scheduled sends |
 | `outreach-send/TimeoutPings.psm1`, `Send-TimeoutPings.ps1` | Hourly Telegram ping while any send's result is unknown |
 | `outreach-send/Invoke-DueSends.ps1` | Scheduled every 10 minutes, 8:00-20:00: sends what is due, writes the status file, restarts a dead refill loop, alerts hourly and, on `main`, pulls |
-| `outreach-send/Watch-Sends.ps1` | Reports whether today's sends are on track; sends nothing |
+| `outreach-send/Watch-Sends.ps1` | Run hourly by the due-sends task: reports whether today's sends are on track; sends nothing |
 | `outreach-send/Write-OutreachStatus.ps1` | Writes `.local/status/outreach.json` for the owner's dashboard |
 | `outreach-send/Write-HookReview.ps1` | Writes a lane's B- review file and its number map |
 | `outreach-send/Start-PortalRun.ps1` | Headless portal run; not registered, portal runs happen on request in an app session |
@@ -69,11 +44,12 @@ Run by skills and scheduled tasks; each takes a lane or workspace path, never a 
 | `outreach-send/New-SendTestLane.ps1` | Builds the invented `send-test` lane for an end-to-end test to the owner's own routes |
 | `reply-desk/Invoke-ReplyDesk.ps1`, `ReplyDesk.psm1` | Scheduled every 5 minutes: records new WhatsApp replies, posts each human one to the lane's `notify_to` chat and, via `Start-ReplyDraftRun.ps1`, starts one headless reply-draft run when one has no draft |
 | `reply-desk/ReplyClass.psm1` | Classify a reply by its text |
+| `reply-desk/ReplyDrafts.psm1` | Reads and updates `reply-drafts.csv` |
 | `reply-desk/Send-ReplyDraft.ps1` | Sends a posted reply draft on the owner's yes, or with `-Auto` once the lane passes the trial, and verifies it arrived |
 
 ## Where the rules come from
 
-Skills read the business rules at run time from the workspace's `rules/` documents, and each lane's settings from its `lane.md`, found through `WORKSPACE_DIR` (see [data-boundary.md](data-boundary.md)). Changing what the engine says or does for a lane means editing those documents, not the skills or scripts.
+Skills read the business rules at run time from the workspace's `rules/` documents, and each lane's settings from its `lane.md`, found through `WORKSPACE_DIR`. Changing what the engine says or does for a lane means editing those documents, not the skills or scripts.
 
 Engine skills run only in a Claude Code session opened in this repository, which is where `.claude/skills/` and `WORKSPACE_DIR` load. A session opened on the workspace reads it, corrects facts and records approvals (`approvals.csv` keeps its own rule). The outreach-send skill records sends, including calls and resolved unknown sends, through its send log, which sets `sent`. Owner-reported outcomes (replied, meetings, closed) are recorded by the prospect-engine skill, through its write module.
 

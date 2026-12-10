@@ -10,7 +10,7 @@ Build the agent-assisted sales workflow component by component, preserving usefu
 - Sales operating authority: `rules/sales-plan.md` in the business workspace (`WORKSPACE_DIR`).
 - Contact component’s plan, decisions and evidence pointers: contact-discovery-plan.md.
 - Strategy/stage status: `rules/business-model.md` in the workspace. Message rules: `rules/messaging.md`. Collateral production chain: the collateral-prep skill.
-- The engine is this repository. Prospect and contact data stays in the business workspace, one folder per lane (see [../data-boundary.md](../data-boundary.md)).
+- The engine is this repository. Prospect and contact data stays in the business workspace, one folder per lane (see [README](../../README.md#safety)).
 
 ## Delivery priorities
 
