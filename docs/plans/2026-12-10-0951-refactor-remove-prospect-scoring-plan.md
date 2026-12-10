@@ -20,7 +20,7 @@ The owner wants only prospects with a digital presence. The ranking points and t
 ## Kept on purpose
 
 - The `rank <n>` reason on the `selected` log row: it is now the pick order, and the send list reads it from about 500 existing rows.
-- The `grade` column: a source fact used in pitches.
+- The `grade` and `agency` columns: source facts. A recruitment agency no longer sorts after direct employers.
 - The hook-arm rotation weights in `Register.psm1`: they belong to the send rotation of the hook test, not to prospect scoring.
 - Existing prospect folders, and dated plans and ideation docs: records of what was true then.
 - The 74 bca-contractors companies already past the pick with a website but a 0/4 score: the gate applies to new picks.
