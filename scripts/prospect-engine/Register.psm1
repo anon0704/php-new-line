@@ -4,7 +4,7 @@
 
 $script:MainPath = @('found', 'qualified', 'selected', 'contacts-found', 'pack-ready', 'approved', 'sent', 'replied', 'meeting-booked', 'meeting-held')
 $script:OffPath = @('not-qualified', 'closed')
-$script:RegisterColumns = @('key', 'uen', 'name', 'status', 'reasons', 'first_seen', 'last_seen', 'phone', 'website', 'grade', 'sources', 'other_lanes', 'rank_reason', 'skipped', 'digital', 'agency', 'staff', 'hook_arm')
+$script:RegisterColumns = @('key', 'uen', 'name', 'status', 'reasons', 'first_seen', 'last_seen', 'phone', 'website', 'grade', 'sources', 'other_lanes', 'skipped', 'agency', 'staff', 'hook_arm')
 
 function Get-LaneFiles {
     param([Parameter(Mandatory)][string]$LaneDir)
@@ -274,7 +274,7 @@ function Add-Company {
 }
 
 function Update-Company {
-    # Changes non-status fields (last seen, phone, website, grade, sources, overlap, rank reason, reasons, digital presence).
+    # Changes non-status fields (last seen, phone, website, grade, sources, overlap, reasons).
     param([Parameter(Mandatory)][string]$LaneDir, [Parameter(Mandatory)][string]$Key, [Parameter(Mandatory)][hashtable]$Fields)
     if ($Fields.ContainsKey('status')) { throw 'Use Set-ProspectStatus to change status.' }
     Assert-HookArmField $Fields
@@ -301,7 +301,7 @@ function Merge-Company {
         $rankOf = { param($s) if ($s -eq 'closed') { 100 } elseif ($s -eq 'not-qualified') { -1 } else { $script:MainPath.IndexOf($s) } }
         if ((& $rankOf $drop.status) -gt (& $rankOf $keep.status)) { $keep.status = $drop.status; $keep.reasons = $drop.reasons }
         $keep.sources = (@($keep.sources -split ';') + @($drop.sources -split ';') | Where-Object { $_ } | Select-Object -Unique) -join ';'
-        foreach ($f in 'uen', 'phone', 'website', 'grade', 'digital', 'agency', 'staff', 'hook_arm') {
+        foreach ($f in 'uen', 'phone', 'website', 'grade', 'agency', 'staff', 'hook_arm') {
             if ($keep.PSObject.Properties.Name -notcontains $f) { $keep | Add-Member -NotePropertyName $f -NotePropertyValue '' }
             if (-not $keep.$f -and -not ($f -eq 'hook_arm' -and $drop.$f -ceq $script:SourceArm -and $blockSource)) { $keep.$f = $drop.$f }   # never B- onto an approved row from an unapproved one
         }

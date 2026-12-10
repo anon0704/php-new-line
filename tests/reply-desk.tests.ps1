@@ -3,7 +3,7 @@
 Import-Module (Join-Path $PSScriptRoot '..\scripts\reply-desk\ReplyDesk.psm1') -Force
 Import-Module (Join-Path $PSScriptRoot '..\scripts\prospect-engine\Register.psm1') -Force -DisableNameChecking
 
-$regCols = 'key', 'uen', 'name', 'status', 'reasons', 'first_seen', 'last_seen', 'phone', 'website', 'grade', 'sources', 'other_lanes', 'rank_reason', 'skipped', 'digital', 'agency', 'staff', 'hook_arm'
+$regCols = 'key', 'uen', 'name', 'status', 'reasons', 'first_seen', 'last_seen', 'phone', 'website', 'grade', 'sources', 'other_lanes', 'skipped', 'agency', 'staff', 'hook_arm'
 $sendCols = 'time', 'key', 'folder', 'account', 'recipient', 'file', 'hash', 'result', 'error'
 
 function New-ReplyLane([string]$Ws, [string]$Name, [hashtable[]]$Prospects) {

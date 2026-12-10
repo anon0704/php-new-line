@@ -12,8 +12,6 @@ Set-Content -LiteralPath $md -Encoding utf8 -Value @(
     'sources: bca-registered=d_example1, hdb-renovation=d_example2',
     'refresh_days: 30',
     'require: phone, website',
-    'points: datasets, grade',
-    'grade_order: A1, A2, B1',
     'daily_target: 5',
     'meeting_target: 4', 'approved: 2026-10-23 test',
     'sent_to_held_rate: 0.02',
@@ -24,7 +22,6 @@ $s = Read-LaneSettings $md
 Assert-Equal 'contractors' $s.collector 'collector read'
 Assert-Equal 2 $s.sources.Count 'sources read as a list'
 Assert-Equal 30 $s.refresh_days 'refresh_days read as a number'
-Assert-Equal 'B1' $s.grade_order[2] 'grade order kept in order'
 Assert-Equal 'blue' $s.colour 'unknown key kept, not refused'
 
 Set-Content -LiteralPath $md -Encoding utf8 -Value @("${fence}prospect-collection", 'collector: contractors', $fence)

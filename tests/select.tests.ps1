@@ -8,26 +8,25 @@ $lane = New-TestLane
 $fence = '```'
 Set-Content (Join-Path $lane 'lane.md') -Encoding utf8 -Value @(
     "${fence}prospect-collection", 'collector: contractors', 'sources: bca=d_x', 'refresh_days: 30',
-    'require: website', 'points: direct, datasets, grade', 'grade_order: A1, A2, B1', 'daily_target: 2', 'meeting_target: 4', 'approved: 2026-10-23 test', $fence)
+    'require: website', 'daily_target: 2', 'meeting_target: 4', 'approved: 2026-10-23 test', $fence)
 
-function New-Q($key, $sources, $grade, $website) {
-    Add-Company $lane @{ key = $key; uen = $key; name = "$key PTE. LTD."; sources = $sources; grade = $grade; website = $website }
+function New-Q($key, $seen, $website) {
+    Add-Company $lane @{ key = $key; uen = $key; name = "$key PTE. LTD."; sources = 'bca'; website = $website }
+    Update-Company $lane $key @{ first_seen = $seen }
     Set-ProspectStatus $lane $key 'qualified' -Actor engine
 }
-New-Q 'T1' 'bca' 'B1' 't1.invalid'
-New-Q 'T2' 'bca;hdb' 'B1' 't2.invalid'
-New-Q 'T3' 'bca' 'A1' 't3.invalid'
-New-Q 'T4' 'bca;hdb' 'A1' ''
-New-Q 'T5' 'bca;hdb' 'A1' 't5.invalid'; Update-Company $lane 'T5' @{ agency = 'yes' }
+New-Q 'T1' '2026-10-03' 't1.invalid'
+New-Q 'T2' '2026-10-01' 't2.invalid'
+New-Q 'T3' '2026-10-02' 't3.invalid'
+New-Q 'T4' '2026-10-01' ''
+New-Q 'T5' '2026-10-04' 't5.invalid'
 
 $r = & $select -LaneDir $lane
-Assert-Equal 'T2,T3' ($r.Picked -join ',') 'more datasets first, then grade; an agency comes after every direct employer'
+Assert-Equal 'T2,T3' ($r.Picked -join ',') 'oldest first seen first'
 Assert-Equal 'T4' ($r.NeedsWebsite -join ',') 'company without website listed for lookup, not picked'
-Assert-True ((Read-Register $lane | Where-Object key -EQ 'T2').rank_reason -like '*datasets 2*') 'reason stored on the row'
 
-Update-Company $lane 'T2' @{ digital = '3/4: website, LinkedIn, Facebook' }
 & $select -LaneDir $lane -Confirm -Skip 'T3' | Out-Null
-Assert-True ((Get-Content (Join-Path $lane 'prospects/t2-t2/identity.md') -Raw) -like '*Digital presence: 3/4*') 'digital presence shown in the prospect folder'
+Assert-True ((Get-Content (Join-Path $lane 'prospects/t2-t2/identity.md') -Raw) -notmatch 'Digital presence|Why picked') 'identity.md carries no score or pick reason'
 $reg = Read-Register $lane
 Assert-Equal 'qualified' ($reg | Where-Object key -EQ 'T3').status 'skipped pick returns to qualified'
 Assert-True (Test-Path (Join-Path $lane 'prospects/t2-t2/identity.md')) 'folder created for a kept pick'
@@ -38,7 +37,7 @@ $r = & $select -LaneDir $lane -NoWebsiteKeys 'T4'
 Assert-Equal 'no website' (Read-Register $lane | Where-Object key -EQ 'T4').reasons 'no website found is recorded'
 Assert-Equal 0 @($r.Picked).Count 'marking no-website companies picks nothing'
 $r = & $select -LaneDir $lane
-Assert-Equal 'T1,T5' ($r.Picked -join ',') 'a waiting pick never blocks a new batch; a skipped company sorts behind even an agency'
+Assert-Equal 'T1,T5' ($r.Picked -join ',') 'a waiting pick never blocks a new batch; a skipped company sorts behind a newer one'
 Assert-Equal 'T2' ($r.AlreadySelected -join ',') 'picks still waiting for their pack are reported, not re-picked'
 $again = & $select -LaneDir $lane -Confirm
 Assert-True (@($again.Existing | Where-Object { $_ -like '*t2-t2' }).Count -eq 1) 'a confirm lists folders that already exist'

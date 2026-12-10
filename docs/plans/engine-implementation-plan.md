@@ -52,7 +52,7 @@ Decided with component 3: collateral-prep no longer identifies its own prospect;
 Found in chain test 1 (27 Oct 2026, report in the lane's `reports/chain-test-1-2026-10-27.md`). Items 1, 3, 5 and 7 are fixed by the chain controller plan; the rest are open.
 
 1. The angle rotation row had no owner, so parallel agents guessed it.
-2. The presence check scores JavaScript-rendered sites as 0/4.
+2. The website check may miss JavaScript-rendered sites.
 3. The engine dropped facts it held: registry email, workheads, current name.
 4. No officer or owner names without the paid ACRA extract.
 5. The register kept a company's old name after a rename.
