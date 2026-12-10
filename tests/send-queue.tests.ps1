@@ -774,6 +774,12 @@ $loopCase = { param($line, $name) Set-Content $loopLog $line; pwsh -NoProfile -F
 Assert-True (& $loopCase '2026-11-01 01:15 | stop: the run ended without its closing line' 'stop') 'a loop that stopped is reported'
 Assert-True (-not (& $loopCase '2026-11-01 22:00 | rest until 11/03/2026 07:00:00: the target is met (150 of 150)' 'rest')) 'a loop resting until this morning is running'
 Assert-True (& $loopCase '2026-11-01 22:00 | rest until 11/02/2026 07:00:00: the target is met (150 of 150)' 'late') 'but one that rested past its wake time by hours is not'
+# The watcher names a pick left over two hours without its live-website check.
+$env:WEBSITE_CHECK_FROM = '2000-01-01'
+Add-Company $pV.Lane @{ key = 'UC'; uen = 'UC'; name = 'UC PTE. LTD.'; sources = 'bca' }; Set-ProspectStatus $pV.Lane 'UC' 'qualified' -Actor engine; Set-ProspectStatus $pV.Lane 'UC' 'selected' -Actor engine
+pwsh -NoProfile -File (Join-Path $PSScriptRoot '..\scripts\outreach-send\Watch-Sends.ps1') -WorkspaceDir $wsV -Now (Get-Date).AddHours(3).ToString('s') -OutFile $outV | Out-Null
+Assert-True ([bool](@((Get-Content $outV -Raw | ConvertFrom-Json).problems) -match '^pick without a live-website check: .+ UC since')) 'an unchecked pick is reported'
+Remove-Item Env:WEBSITE_CHECK_FROM
 # Catching up never sends a moved or retried (pinned) row before its time.
 $wsPn = New-TestLane
 $pPn = New-PlanLane $wsPn 'pn' 4

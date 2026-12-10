@@ -4,4 +4,4 @@ focus: trace
 weight: 1
 ---
 
-Each new pick is shown with a digital presence score out of 4.
+Each new pick is shown with its live website.

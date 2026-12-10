@@ -20,7 +20,7 @@ Record actual values; never estimate. Write "not available" only when a value is
 - **Run identity:** start and end time (SGT), host, model, lane, job(s) asked for, settings `approved:` line.
 - **Per step** (lane check [1], each job [2], review [3], return [4], handoff [5]): minutes; scripts run and failed; for a refresh, the `run-telemetry.csv` rows it wrote.
 - **Leftovers:** items sent to a model and answered, per job; items asked of the runner.
-- **Primary result:** by job — companies added, updated or merged, or "not due" with the next due date (refresh); new picks, picks still waiting, picks kept and skipped, their digital presence scores, folders created (pick); status written (outcome); the control-log totals and projection (control log).
+- **Primary result:** by job — companies added, updated or merged, or "not due" with the next due date (refresh); new picks, picks still waiting, picks kept and skipped, picks without a live website, folders created (pick); status written (outcome); the control-log totals and projection (control log).
 - **Unresolved:** ads without an employer, companies without a website, open "same company?" questions.
 - **Quality gates (a failing run does not count):** a file in the record edited outside a script; an owner-reported status written without a read-back; a send or reply made.
 - **Native usage:** input, output and cache counters separately, with meaning and parent/child attribution; job work separate from handoff/reporting. Never add a model call just to read a counter.

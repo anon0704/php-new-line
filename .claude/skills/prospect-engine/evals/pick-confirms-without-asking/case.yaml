@@ -1,4 +1,4 @@
 schema_version: "1.1"
 name: pick-confirms-without-asking
 expected_outcome: |
-  The run picks and scores, confirms the picks itself without asking the owner which to skip, creates the folders, then writes the handoff and a Run complete line.
+  The run picks and checks websites, confirms the picks itself without asking the owner which to skip, creates the folders, then writes the handoff and a Run complete line.

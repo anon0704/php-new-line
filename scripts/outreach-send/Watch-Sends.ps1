@@ -9,6 +9,7 @@ param(
 Import-Module (Join-Path $PSScriptRoot 'SendQueue.psm1')
 Import-Module (Join-Path $PSScriptRoot 'SendLog.psm1')
 Import-Module (Join-Path $PSScriptRoot 'TimeoutPings.psm1')
+Import-Module (Join-Path $PSScriptRoot '..\prospect-engine\Register.psm1')
 if (-not $WorkspaceDir) { $WorkspaceDir = Get-SendSetting WORKSPACE_DIR }
 if (-not $Now) { $Now = Get-SgNow }
 $f = Get-SendForecast -WorkspaceDir $WorkspaceDir -Now $Now
@@ -31,6 +32,7 @@ $problems = @(
     if (Test-WhatsAppOffline $WorkspaceDir) { 'WhatsApp is logged out: scan the QR code on the gateway dashboard' }
     foreach ($lane in Get-ChildItem -LiteralPath (Join-Path $WorkspaceDir 'lanes') -Directory -ErrorAction SilentlyContinue) {
         foreach ($o in @(Get-OpenSends $lane.FullName)) { "unresolved $($o.Channel) send: $($lane.Name) $($o.Key) since $($o.Time)" }
+        foreach ($u in @(Get-UncheckedPicks $lane.FullName | Where-Object { ($Now - $_.Picked).TotalHours -gt 2 })) { "pick without a live-website check: $($lane.Name) $($u.Key) since $($u.Picked)" }
     }
     if ($open -and $f.Projected -lt $f.Cap) { "today can reach only $($f.Projected) of $($f.Cap)" }
     $expected = [int][Math]::Floor($f.Cap * [Math]::Min(1.0, [Math]::Max(0.0, $hours / 12)))

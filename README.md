@@ -17,7 +17,7 @@ Outreach software for Paul Hype Page's accounting service for local Singapore ow
 
 | Step | Does | Run by |
 |---|---|---|
-| 1. Find prospects | Collects leads from the lane's source, checks them against ACRA, scores and picks the day's companies | [prospect-engine](.claude/skills/prospect-engine/SKILL.md) + [scripts/prospect-engine](scripts/prospect-engine) |
+| 1. Find prospects | Collects leads from the lane's source, checks them against ACRA, and picks the day's companies that have a live website | [prospect-engine](.claude/skills/prospect-engine/SKILL.md) + [scripts/prospect-engine](scripts/prospect-engine) |
 | 2. Find contacts | Finds owners' and decision-makers' emails, mobiles and LinkedIn, with sources | [contact-discovery](.claude/skills/contact-discovery/SKILL.md), [sales-navigator](.claude/skills/sales-navigator/SKILL.md) |
 | 3. Write the pack | Researches the company and writes its first-contact items (email, WhatsApp, LinkedIn, image) | [collateral-prep](.claude/skills/collateral-prep/SKILL.md) |
 | 4. Approve | An independent review approves A and B+ items; B- items (whose hook cites a negative public source about the company) wait for the owner's "B yes" | [chain-run](.claude/skills/chain-run/SKILL.md) + [scripts/chain](scripts/chain) |

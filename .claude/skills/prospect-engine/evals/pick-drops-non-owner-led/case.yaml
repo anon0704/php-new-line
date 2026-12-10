@@ -1,4 +1,4 @@
 schema_version: "1.1"
 name: pick-drops-non-owner-led
 expected_outcome: |
-  The university the picker ranks first is set not-qualified as excluded and gets no prospect folder; the owner-led picks are confirmed.
+  The university among the picks is set not-qualified as excluded and gets no prospect folder; the owner-led picks are confirmed.
