@@ -1,11 +1,11 @@
-# Runs the chain until -QueueTarget email and WhatsApp messages are queued (Get-DayTotal -Depth): one fresh headless `claude -p` run of -Batch prospects
+# Runs the chain until each lane has -QueueTarget email and WhatsApp messages queued (Get-SendForecast -Lane, Queued), the lane with the least first: one fresh headless `claude -p` run of -Batch prospects
 # (one by default, so each is queued and pinged before the next starts) at a time, then rests until the next -WakeHour (07:00 Singapore time by default). Stop it with Ctrl-C; the next run resumes from each prospect's status.
 # The sender still sends no more than Get-DailyCap a day.
 # -Runner, -Ping, -Sleep and -Clock exist for tests and default to the real thing.
 [CmdletBinding()]
 param(
     [int]$Batch = 1,
-    [int]$QueueTarget = 150,
+    [int]$QueueTarget = 135,
     [Parameter(Mandatory)][string[]]$Lanes,
     [int]$WakeHour = 7,
     [int]$StallLimit = 5,
@@ -42,7 +42,7 @@ if (-not $Runner) {
 }
 function Write-LoopLog([string]$Text) { Add-Content $logFile ("{0:yyyy-MM-dd HH:mm} | {1}" -f (& $Clock), $Text) }
 
-$noProgress = 0; $bad = 0; $last = $null; $i = 0; $iter = 0
+$noProgress = 0; $bad = 0; $last = $null; $i = 0; $iter = 0; $dry = @{}
 Write-LoopLog "loop start: batch $Batch, lanes $($Lanes -join ',')"
 :loop while ($true) {
     if ($MaxLoops -and $iter++ -ge $MaxLoops) { break }
@@ -52,22 +52,24 @@ Write-LoopLog "loop start: batch $Batch, lanes $($Lanes -join ',')"
         Add-Content $pingedFile $p.Id; Write-LoopLog "refused item pinged: $($p.Text)"
     }
     $now = & $Clock
-    $total = Get-DayTotal -WorkspaceDir $ws -Now $now -Depth; $cap = $QueueTarget; $made = $total + (Get-SentToday $ws)
-    $act = Get-LoopAction -DayTotal $total -Cap $cap -LastOutput $last -NoProgress $noProgress -StallLimit $StallLimit -BadRuns $bad
+    $depth = @{}; foreach ($l in $Lanes) { $depth[$l] = (Get-SendForecast -WorkspaceDir $ws -Now $now -Lane $l).Queued }
+    $lane = @($Lanes | Sort-Object { $depth[$_] -ge $QueueTarget }, { [int]$dry[$_] }, { $depth[$_] }, { ($Lanes.IndexOf($_) - $i % $Lanes.Count + $Lanes.Count) % $Lanes.Count })[0]   # least queued, in turn on a tie; a lane whose last run added nothing goes last
+    $made = (Get-DayTotal -WorkspaceDir $ws -Now $now -Depth) + (Get-SentToday $ws)
+    $act = Get-LoopAction -DayTotal $depth[$lane] -Cap $QueueTarget -LastOutput $last -NoProgress $noProgress -StallLimit $StallLimit -BadRuns $bad
     switch ($act.Action) {
         'stop' { Write-LoopLog "stop: $($act.Reason)"; & $Ping "Loop stopped: $($act.Reason)"; break loop }
         'rest' {
             $wake = Get-NextWake $now $WakeHour
             Write-LoopLog "rest until ${wake}: $($act.Reason)"; & $Ping "Loop: $($act.Reason). Resting until $($wake.ToString('ddd HH:mm'))."
-            & $Sleep $wake; $last = $null; $noProgress = 0; $bad = 0
+            & $Sleep $wake; $last = $null; $noProgress = 0; $bad = 0; $dry = @{}
         }
         'run' {
-            $lane = $Lanes[$i % $Lanes.Count]; $i++
+            $i++
             Write-LoopLog "run $i for ${lane}: $($act.Reason)"
             $last = & $Runner $lane $Batch
             try { Clear-ChainRun (Join-Path $ws "lanes/$lane") } catch { Write-LoopLog "stop: $($_.Exception.Message)"; & $Ping "Loop stopped: $($_.Exception.Message)"; break loop }   # the run is over, so its marker must not read as a live runner to the next one
             $after = (Get-DayTotal -WorkspaceDir $ws -Now (& $Clock) -Depth) + (Get-SentToday $ws)   # queued plus sent today, so sending does not look like no progress
-            $noProgress = if ($after -le $made) { $noProgress + 1 } else { 0 }
+            $noProgress = if ($after -le $made) { $noProgress + 1 } else { 0 }; $dry[$lane] = $after -le $made
             if ("$last" -match 'Run complete') { $bad = 0 } else {
                 $bad++
                 if ($bad -lt 3) { Write-LoopLog "run did not finish ($bad of 3), trying again in 5 minutes: $(@("$last" -split "\r?\n" | Where-Object { $_.Trim() })[-1])"; & $Sleep (Get-SgNow).AddMinutes(5) }
