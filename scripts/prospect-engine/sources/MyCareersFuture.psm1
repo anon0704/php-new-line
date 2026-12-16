@@ -31,12 +31,13 @@ function Save-MycareersfutureRaw {
     }
     $cache = Join-Path $LaneDir "raw/$source-companies.json"
     $companies = @{}
-    if (Test-Path $cache) { (Get-Content -LiteralPath $cache -Raw | ConvertFrom-Json).PSObject.Properties | ForEach-Object { $companies[$_.Name] = $_.Value } }
+    try { (Get-Content -LiteralPath $cache -Raw -EA Stop | ConvertFrom-Json).PSObject.Properties | Where-Object { $_.Value.uen } | ForEach-Object { $companies[$_.Name] = $_.Value } } catch { }
     foreach ($j in $jobs.Values) { foreach ($f in 'hiringCompany', 'postedCompany') { $uen = "$($j.$f.uen)".Trim()
             if (-not $uen) { continue }
-            if (-not $companies.ContainsKey($uen)) { try { $companies[$uen] = & $Caller "$($script:Api)/companies/$uen"; Start-Sleep -Milliseconds (250 * $PauseSeconds) } catch { Write-Warning "Company $uen not read: $_"; continue } }
+            if (-not $companies.ContainsKey($uen)) { try { $c = & $Caller "$($script:Api)/companies/$uen"; Start-Sleep -Milliseconds (250 * $PauseSeconds); if (-not $c.uen) { continue }; $companies[$uen] = $c } catch { Write-Warning "Company $uen not read: $_"; continue } }
             $j.$f = $companies[$uen] } }
-    ConvertTo-Json -InputObject $companies -Depth 8 | Set-Content -LiteralPath $cache -Encoding utf8
+    ConvertTo-Json -InputObject $companies -Depth 8 | Set-Content -LiteralPath "$cache.tmp" -Encoding utf8
+    Move-Item -LiteralPath "$cache.tmp" -Destination $cache -Force
     # Written whole and then renamed, so a failed run leaves no file and can be retried the same day.
     ConvertTo-Json -InputObject @($jobs.Values) -Depth 12 | Set-Content -LiteralPath "$path.tmp" -Encoding utf8
     Move-Item -LiteralPath "$path.tmp" -Destination $path -Force
