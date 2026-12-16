@@ -6,7 +6,7 @@ param(
     [string]$StateDir = (Join-Path $RepoRoot '.local\chain-run'),
     [int]$QuietMinutes = 20, [scriptblock]$Starter
 )
-if (-not $Starter) { $Starter = { param($lanes) Start-Process (Get-Process -Id $PID).Path -ArgumentList '-NoProfile', '-File', "`"$(Join-Path $PSScriptRoot 'Start-ChainLoop.ps1')`"", '-Lanes', $lanes, '-StallLimit', 15 -WorkingDirectory $RepoRoot -WindowStyle Hidden } }
+if (-not $Starter) { $Starter = { param($lanes) Start-Process (Get-Process -Id $PID).Path -ArgumentList '-NoProfile', '-File', "`"$(Join-Path $PSScriptRoot 'Start-ChainLoop.ps1')`"", '-Lanes', $lanes, '-StateDir', "`"$StateDir`"", '-StallLimit', 15 -WorkingDirectory $RepoRoot -WindowStyle Hidden } }
 $log = Join-Path $StateDir 'loop-log.txt'
 if (-not (Test-Path -LiteralPath $log) -or -not (Test-Path -LiteralPath (Join-Path $StateDir 'loop.lock')) -or (Test-Path -LiteralPath (Join-Path $StateDir 'loop-off'))) { return }
 if (((Get-Date) - (Get-Item -LiteralPath $log).LastWriteTime).TotalMinutes -lt $QuietMinutes) { return }
