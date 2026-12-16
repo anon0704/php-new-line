@@ -83,5 +83,13 @@ Resolve-UnresolvedAd $lane 'mcf|ad-2' 'UEN:T00TEST5E'
 & $refresh -LaneDir $lane -AcraCache $cache -NoDownload | Out-Null
 Assert-Equal 4 @(Get-Evidence $lane 'UEN:T00TEST5E').Count 'a named ad becomes evidence for that employer'
 
+# An ad whose title matches the lane's exclude_titles is not evidence.
+$ads = @((New-Ad 'ad-6' 'EXAMPLE TRADING PTE. LTD.' 'T00TEST5E' $false '2026-10-22'), (New-Ad 'ad-7' 'EXAMPLE TRADING PTE. LTD.' 'T00TEST5E' $false '2026-10-22'))
+$ads[0].title = 'Sales Executive'; $ads[1].title = 'Account Assistant'
+Remove-Item (Join-Path $lane 'raw/mcf/*') -Force
+Save-MycareersfutureRaw -LaneDir $lane -Settings $settings -Caller $caller -PauseSeconds 0 | Out-Null
+(Get-Content (Join-Path $lane 'lane.md')) -replace '^search_terms:.*', "`$0`nexclude_titles: sales, recruit" | Set-Content (Join-Path $lane 'lane.md') -Encoding utf8
+$titles = @(Get-MycareersfutureEvidence -LaneDir $lane -Settings (Read-LaneSettings (Join-Path $lane 'lane.md'))).detail
+Assert-Equal 'Account Assistant' ($titles -join ',') 'a sales title is dropped and an account title kept'
 Remove-Item -Recurse -Force $lane
 Complete-Test

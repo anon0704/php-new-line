@@ -50,6 +50,7 @@ function Get-MycareersfutureEvidence {
     $file = Get-ChildItem -LiteralPath (Join-Path $LaneDir "raw/$source") -Filter '*.json' -ErrorAction SilentlyContinue | Sort-Object Name | Select-Object -Last 1
     if (-not $file) { Write-Warning "No downloaded ads for '$source'."; return }
     foreach ($j in (Get-Content -LiteralPath $file.FullName -Raw | ConvertFrom-Json)) {
+        if (@($Settings.exclude_titles | Where-Object { $_ -and "$($j.title)" -match "\b$([regex]::Escape($_))" }).Count) { continue }
         $hiring = $j.hiringCompany
         $poster = $j.postedCompany
         $onBehalf = [bool]$j.metadata.isPostedOnBehalf
