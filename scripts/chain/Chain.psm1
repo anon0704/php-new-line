@@ -27,7 +27,7 @@ function Get-ProspectFolder($LaneDir, $Row) {
 }
 
 function Test-PackSettled([string]$LaneDir, [string]$Key, [string]$Folder) {
-    # Settled: every sendable email/WhatsApp outbox item is approved and queued or sent; with none, every LinkedIn item and portal answers are approved.
+    # Settled: some sendable email/WhatsApp outbox item is approved, and every approved one is queued or sent (an A/B+ run leaves unapproved only what it excepted); with none, every LinkedIn item and portal answers are approved.
     Import-Module (Join-Path $PSScriptRoot '..\outreach-send\SendQueue.psm1') -DisableNameChecking   # here, not at the top: SendQueue imports this module
     $outbox = Join-Path $Folder 'outbox'
     if (-not (Test-Path -LiteralPath $outbox)) { return $false }
@@ -38,7 +38,8 @@ function Test-PackSettled([string]$LaneDir, [string]$Key, [string]$Folder) {
     $items = @($all | Where-Object { $_.channel -in 'email', 'whatsapp' }); $queue = Read-SendQueue $LaneDir
     if (-not $items) { return $all.Count -gt 0 -and -not (Get-UnapprovedItems -LaneDir $LaneDir -Items $all) }
     $items = @($items | Where-Object { -not (Get-RecipientFault $_.channel (Join-Path $Folder $_.file)) }); if (-not $items) { return $true }
-    -not (Get-UnapprovedItems -LaneDir $LaneDir -Items $items) -and -not ($items | Where-Object { $i = $_; -not ((Test-InLog $LaneDir $i) -or ($queue | Where-Object { $_.key -eq $i.key -and $_.channel -eq $i.channel -and $_.file -eq $i.file })) })
+    $no = @(Get-UnapprovedItems -LaneDir $LaneDir -Items $items); $items = @($items | Where-Object { $_ -notin $no }); if (-not $items) { return $false }
+    -not ($items | Where-Object { $i = $_; -not ((Test-InLog $LaneDir $i) -or ($queue | Where-Object { $_.key -eq $i.key -and $_.channel -eq $i.channel -and $_.file -eq $i.file })) })
 }
 
 function Get-ChainBatch {
