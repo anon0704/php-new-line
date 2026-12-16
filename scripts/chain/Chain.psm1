@@ -27,16 +27,16 @@ function Get-ProspectFolder($LaneDir, $Row) {
 }
 
 function Test-PackSettled([string]$LaneDir, [string]$Key, [string]$Folder) {
-    # Settled: every email/WhatsApp outbox item is approved and queued or already sent (with none, every item is approved), so only items that can never go (LinkedIn, portal) remain.
+    # Settled: every email/WhatsApp outbox item is approved and queued or sent; with none, every LinkedIn item and portal answers are approved.
     Import-Module (Join-Path $PSScriptRoot '..\outreach-send\SendQueue.psm1') -DisableNameChecking   # here, not at the top: SendQueue imports this module
     $outbox = Join-Path $Folder 'outbox'
     if (-not (Test-Path -LiteralPath $outbox)) { return $false }
     $leaf = Split-Path $Folder -Leaf
-    $all = @(Get-ChildItem -LiteralPath $outbox -File -Filter '*.txt' | Where-Object { $_.Name -match '^(email|whatsapp|linkedin|portal)' -and $_.Name -notmatch '^whatsapp2?-\d+\.txt$' } | ForEach-Object {
-            [pscustomobject]@{ key = $Key; folder = $leaf; channel = ($_.Name -replace '^(email|whatsapp|linkedin|portal).*$', '$1'); file = "outbox/$($_.Name)" } })
-    $items = @($all | Where-Object { $_.channel -in 'email', 'whatsapp' })
+    $all = @(Get-ChildItem -LiteralPath $outbox -File -Filter '*.txt' | Where-Object { $_.Name -match '^(email|whatsapp|linkedin)' -and $_.Name -notmatch '^whatsapp2?-\d+\.txt$' } | ForEach-Object {
+            [pscustomobject]@{ key = $Key; folder = $leaf; channel = ($_.Name -replace '^(email|whatsapp|linkedin).*$', '$1'); file = "outbox/$($_.Name)" } })
+    $all += @(Get-Item -LiteralPath (Join-Path $Folder 'portal-answers.md') -EA SilentlyContinue | ForEach-Object { [pscustomobject]@{ key = $Key; folder = $leaf; channel = 'portal'; file = 'portal-answers.md' } })
+    $items = @($all | Where-Object { $_.channel -in 'email', 'whatsapp' }); $queue = Read-SendQueue $LaneDir
     if (-not $items) { return $all.Count -gt 0 -and -not (Get-UnapprovedItems -LaneDir $LaneDir -Items $all) }
-    $queue = Read-SendQueue $LaneDir
     -not (Get-UnapprovedItems -LaneDir $LaneDir -Items $items) -and -not ($items | Where-Object { $i = $_; -not ((Test-InLog $LaneDir $i) -or ($queue | Where-Object { $_.key -eq $i.key -and $_.channel -eq $i.channel -and $_.file -eq $i.file })) })
 }
 
