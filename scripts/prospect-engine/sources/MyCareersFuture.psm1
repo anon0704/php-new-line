@@ -23,8 +23,8 @@ function Save-MycareersfutureRaw {
     $jobs = @{}
     foreach ($term in $Settings.search_terms) {
         for ($page = 0; $page -lt $MaxPages; $page++) {
-            $res = @((& $Caller "$($script:Api)/search?limit=100&page=$page" (@{ search = $term; sortBy = @('new_posting_date') } | ConvertTo-Json -Compress)).results)   # a GET search now times out
-            foreach ($j in $res) { if ($j.uuid -and -not $jobs[$j.uuid]) { $jobs[$j.uuid] = & $Caller "$($script:Api)/jobs/$($j.uuid)" } }   # search results lack the company's SSIC and size
+            $res = @((& $Caller "$($script:Api)/search?limit=100&page=$page" (@{ search = $term; sortBy = @('new_posting_date') } | ConvertTo-Json -Compress)).results)
+            foreach ($j in $res) { if ($j.uuid -and -not $jobs[$j.uuid]) { try { $jobs[$j.uuid] = & $Caller "$($script:Api)/jobs/$($j.uuid)" } catch { Write-Warning "Skipped job $($j.uuid): $_" } } }
             Start-Sleep -Seconds $PauseSeconds
             if ($res.Count -lt 100) { break }
         }
