@@ -2,7 +2,7 @@
 . (Join-Path $PSScriptRoot 'TestHelpers.ps1')
 Import-Module (Join-Path $PSScriptRoot '..\scripts\outreach-send\SendLog.psm1') -Force
 Import-Module (Join-Path $PSScriptRoot '..\scripts\prospect-engine\Register.psm1') -Force
-Set-TestMaxDay 27
+Set-TestDailyCap 27
 
 function New-TestSendLane([string]$Ws, [string]$Name, [switch]$NoOwner) {
     $lane = Join-Path $Ws "lanes/$Name"
@@ -297,31 +297,24 @@ $vs = New-TestSendLane (New-TestLane) 'lane-v7'; $script:asked = 0
 Assert-Equal 'sent' (Invoke-Send $vs whatsapp $key $folder '91234567' -Sender { } -Verifier { $script:asked++; 'missing' }) 'a send that works is sent'
 Assert-Equal 0 $script:asked 'and the gateway is not asked'
 
-# The daily cap: 54 while the 30 days before average under 27, else 27; never past 900 in 30 days or 9,855 in a year (Spam Control Act)
-Set-TestMaxDay 54
+# The daily cap: 54 a day; never past 1,620 in 30 days or 19,710 in a year
+Set-TestDailyCap 54 1620
 $capWs = New-TestLane; $today = (Get-SgNow).Date; $laneH = New-TestSendLane $capWs 'lane-h'
 function Set-History([int[]]$PerDay) {
     # $PerDay[0] items sent yesterday, $PerDay[1] the day before, and so on.
     @(for ($d = 0; $d -lt $PerDay.Count; $d++) { for ($n = 1; $n -le $PerDay[$d]; $n++) { foreach ($r in 'attempting', 'sent') { [pscustomobject][ordered]@{ time = $today.AddDays(-1 - $d).AddHours(10).ToString('s'); key = "UEN:OLD$d-$n"; folder = ''; account = ''; recipient = ''; file = "email$n.txt"; hash = ''; result = $r; error = '' } } } }) | Export-Csv (Join-Path $laneH 'sends-email.csv') -NoTypeInformation -Encoding utf8
 }
-Assert-Equal 54 (Get-DailyCap $today $capWs) 'with no sends in the last 30 days a day may send 54'
-Set-History (@(27) * 29 + 26)
-Assert-Equal 54 (Get-DailyCap $today $capWs) 'one short of a 27 average, it may send 54'
-Set-History (@(27) * 30)
-Assert-Equal 27 (Get-DailyCap $today $capWs) 'at a 27 average, 27'
-Set-History (@(0) * 30 + @(54) * 30)
-Assert-Equal 54 (Get-DailyCap $today $capWs) 'sends more than 30 days ago do not count toward the average'
-Set-History (@(30) * 29)
-Assert-Equal 27 (Get-DailyCap $today $capWs) 'above the average, 27'
-Set-History (@(31) * 29)
-Assert-Equal 1 (Get-DailyCap $today $capWs) 'never past 900 in 30 days'
-Set-History (@(0) * 30 + @(30) * 328 + 12)
-Assert-Equal 3 (Get-DailyCap $today $capWs) 'never past 9,855 in a year'
-Assert-Equal 27 (Get-DailyCap $today $capWs @{ $today.AddDays(-1).ToString('yyyy-MM-dd') = 810 }) 'places the planner gave earlier days count'
+Assert-Equal 54 (Get-DailyCap $today $capWs) 'with no sends in the last 30 days, 54'
+Set-History (@(54) * 29)
+Assert-Equal 54 (Get-DailyCap $today $capWs) 'at 54 a day, 54'
+Set-History (@(55) * 29)
+Assert-Equal 25 (Get-DailyCap $today $capWs) 'never past 1,620 in 30 days'
+Assert-Equal 18 (Get-DailyCap $today $capWs @{ $today.AddDays(-200).ToString('yyyy-MM-dd') = 19692 }) 'never past 19,710 in a year'
+Assert-Equal 20 (Get-DailyCap $today $capWs @{ $today.AddDays(-1).ToString('yyyy-MM-dd') = 1600 }) 'places the planner gave earlier days count'
 $o54 = Join-Path $laneH 'prospects/example-t00test1a/email.txt'
 Set-Content $o54 "To: boss@example.com`nSubject: Hello`nBody"
-Set-History (@(31) * 29)
+Set-History (@(55) * 28 + 79)
 'attempting', 'sent' | ForEach-Object { [pscustomobject][ordered]@{ time = (Get-SgNow).ToString('s'); key = 'UEN:TODAY'; folder = ''; account = ''; recipient = ''; file = 'x.txt'; hash = ''; result = $_; error = '' } } | Export-Csv (Join-Path $laneH 'sends-email.csv') -NoTypeInformation -Encoding utf8 -Append
-Assert-True ((Test-Sendable $laneH email 'UEN:T00TEST1A' 'example-t00test1a' 'boss@example.com' $o54) -match 'cap of 1') 'the 901st send in 30 days is refused'
-Set-TestMaxDay 27
+Assert-True ((Test-Sendable $laneH email 'UEN:T00TEST1A' 'example-t00test1a' 'boss@example.com' $o54) -match 'cap of 1') 'the 1,621st send in 30 days is refused'
+Set-TestDailyCap 27
 Complete-Test

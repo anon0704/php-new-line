@@ -9,10 +9,9 @@ $script:Capped = @('email', 'whatsapp')
 $script:ReplaceLimit = 10   # at most this many never-left sends a day give their place back, so bad numbers cannot lift the cap
 $script:NeverLeft = 'no LID|numberExists'   # the gateway says the number is not on WhatsApp: nothing was sent, and it is never retried
 $script:NoSession = 'Session status is not as expected'   # the gateway refused outright: nothing was sent, and it is retried
-$script:DailyCap = 27   # the target 30-day average
-$script:MaxDay = 54     # a day may send this many while the 30 days before it average under 27
-$script:Rolling30Limit = 900   # backstops under the Spam Control Act's bulk lines: 1,000 in 30 days and 10,000 in a year
-$script:YearLimit = 9855       # 27 x 365
+$script:DailyCap = 54   # across every lane, the owner's decision of 16 Dec 2026
+$script:Rolling30Limit = 1620   # backstops: 54 x 30
+$script:YearLimit = 19710       # 54 x 365
 $script:StaleMinutes = 15
 $script:Columns = 'time', 'key', 'folder', 'account', 'recipient', 'file', 'hash', 'result', 'error'
 
@@ -35,16 +34,15 @@ function Get-SendDays([string]$WorkspaceDir) {
 }
 
 function Get-DailyCap {
-    # 54 while the 30 days before the day average under 27, else 27; never past 900 in 30 days or 9,855 in 365 days.
+    # 54 a day; never past 1,620 in 30 days or 19,710 in 365 days.
     param([datetime]$Day = (Get-SgNow), [string]$WorkspaceDir = $env:WORKSPACE_DIR, [hashtable]$Days)
     if ($null -eq $Days) { $Days = Get-SendDays $WorkspaceDir }
-    $s29 = 0; $s30 = 0; $s364 = 0
+    $s29 = 0; $s364 = 0
     for ($i = 1; $i -le 364; $i++) {
         $n = [int]$Days[$Day.Date.AddDays(-$i).ToString('yyyy-MM-dd')]; $s364 += $n
-        if ($i -le 30) { $s30 += $n }; if ($i -le 29) { $s29 += $n }
+        if ($i -le 29) { $s29 += $n }
     }
-    $cap = if ($s30 -lt 30 * $script:DailyCap) { $script:MaxDay } else { $script:DailyCap }
-    [Math]::Max(0, [Math]::Min($cap, [Math]::Min($script:Rolling30Limit - $s29, $script:YearLimit - $s364)))
+    [Math]::Max(0, [Math]::Min($script:DailyCap, [Math]::Min($script:Rolling30Limit - $s29, $script:YearLimit - $s364)))
 }
 
 function Set-NoticeCaller([scriptblock]$Caller) { $script:NoticeCaller = $Caller }   # tests: where per-send notices go instead of the gateway
