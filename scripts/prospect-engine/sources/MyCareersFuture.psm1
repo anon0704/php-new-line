@@ -24,11 +24,19 @@ function Save-MycareersfutureRaw {
     foreach ($term in $Settings.search_terms) {
         for ($page = 0; $page -lt $MaxPages; $page++) {
             $res = @((& $Caller "$($script:Api)/search?limit=100&page=$page" (@{ search = $term; sortBy = @('new_posting_date') } | ConvertTo-Json -Compress)).results)
-            foreach ($j in $res) { if ($j.uuid -and -not $jobs[$j.uuid]) { try { $jobs[$j.uuid] = & $Caller "$($script:Api)/jobs/$($j.uuid)" } catch { Write-Warning "Skipped job $($j.uuid): $_" } } }
+            foreach ($j in $res) { if ($j.uuid) { $jobs[$j.uuid] = $j } }
             Start-Sleep -Seconds $PauseSeconds
             if ($res.Count -lt 100) { break }
         }
     }
+    $cache = Join-Path $LaneDir "raw/$source-companies.json"
+    $companies = @{}
+    if (Test-Path $cache) { (Get-Content -LiteralPath $cache -Raw | ConvertFrom-Json).PSObject.Properties | ForEach-Object { $companies[$_.Name] = $_.Value } }
+    foreach ($j in $jobs.Values) { foreach ($f in 'hiringCompany', 'postedCompany') { $uen = "$($j.$f.uen)".Trim()
+            if (-not $uen) { continue }
+            if (-not $companies.ContainsKey($uen)) { try { $companies[$uen] = & $Caller "$($script:Api)/companies/$uen"; Start-Sleep -Milliseconds (250 * $PauseSeconds) } catch { Write-Warning "Company $uen not read: $_"; continue } }
+            $j.$f = $companies[$uen] } }
+    ConvertTo-Json -InputObject $companies -Depth 8 | Set-Content -LiteralPath $cache -Encoding utf8
     # Written whole and then renamed, so a failed run leaves no file and can be retried the same day.
     ConvertTo-Json -InputObject @($jobs.Values) -Depth 12 | Set-Content -LiteralPath "$path.tmp" -Encoding utf8
     Move-Item -LiteralPath "$path.tmp" -Destination $path -Force

@@ -22,13 +22,16 @@ function New-Ad($id, $company, $uen, $onBehalf, $date) {
 $ads = @(
     (New-Ad 'ad-1' 'EXAMPLE TRADING PTE. LTD.' 'T00TEST5E' $false '2026-10-01'),
     (New-Ad 'ad-2' 'EXAMPLE RECRUITERS PTE. LTD.' 'T00TEST6F' $true '2026-10-02'))
-$caller = { param($u, $b) if ($b) { [pscustomobject]@{ results = $ads } } else { $ads | Where-Object uuid -eq (Split-Path $u -Leaf) } }
+$caller = { param($u, $b) if ($b) { [pscustomobject]@{ results = $ads } } else { @($ads.postedCompany) + @($ads.hiringCompany) | Where-Object { $_ -and $_.uen -eq (Split-Path $u -Leaf) } | Select-Object -First 1 } }
 $raw = Save-MycareersfutureRaw -LaneDir $lane -Settings $settings -Caller $caller -PauseSeconds 0
 Assert-True (Test-Path $raw) 'ads saved to the raw folder'
 $script:calls = 0
 $counting = { param($u, $b) $script:calls++; [pscustomobject]@{ results = @() } }
 Save-MycareersfutureRaw -LaneDir $lane -Settings $settings -Caller $counting -PauseSeconds 0 | Out-Null
 Assert-Equal 0 $script:calls 'collected at most once a day'
+Remove-Item (Join-Path $lane 'raw/mcf/*') -Force
+Save-MycareersfutureRaw -LaneDir $lane -Settings $settings -Caller { param($u, $b) if ($b) { [pscustomobject]@{ results = $ads } } else { $script:calls++ } } -PauseSeconds 0 | Out-Null
+Assert-Equal 0 $script:calls 'a company already looked up is read from the cache'
 
 $acraSrc = Join-Path $lane 'acra.csv'
 Set-Content $acraSrc -Encoding utf8 -Value @('uen,entity_name,uen_status_desc', 'T00TEST5E,EXAMPLE TRADING PTE. LTD.,Registered')
@@ -46,7 +49,6 @@ Assert-Equal 1 @(Get-Evidence $lane).Count 'same ad ID twice adds nothing'
 
 $ads = @((New-Ad 'ad-3' 'EXAMPLE TRADING PTE. LTD.' 'T00TEST5E' $false '2026-10-20'))
 Remove-Item (Join-Path $lane 'raw/mcf/*') -Force
-$caller = { param($u, $b) if ($b) { [pscustomobject]@{ results = $ads } } else { $ads | Where-Object uuid -eq (Split-Path $u -Leaf) } }
 Save-MycareersfutureRaw -LaneDir $lane -Settings $settings -Caller $caller -PauseSeconds 0 | Out-Null
 & $refresh -LaneDir $lane -AcraCache $cache -NoDownload | Out-Null
 Assert-Equal 2 @(Get-Evidence $lane).Count 'a new ad ID for a known company is a new signal'
@@ -57,7 +59,6 @@ $agencyAd = New-Ad 'ad-4' 'EXAMPLE RECRUITERS PTE. LTD.' 'T00TEST6F' $true '2026
 $agencyAd.hiringCompany = [pscustomobject]@{ name = 'EXAMPLE TRADING PTE. LTD.'; uen = 'T00TEST5E' }
 $ads = @($agencyAd)
 Remove-Item (Join-Path $lane 'raw/mcf/*') -Force
-$caller = { param($u, $b) if ($b) { [pscustomobject]@{ results = $ads } } else { $ads | Where-Object uuid -eq (Split-Path $u -Leaf) } }
 Save-MycareersfutureRaw -LaneDir $lane -Settings $settings -Caller $caller -PauseSeconds 0 | Out-Null
 & $refresh -LaneDir $lane -AcraCache $cache -NoDownload | Out-Null
 Assert-Equal 1 @(Read-Register $lane).Count 'recruiter with a named employer adds no recruiter row'
@@ -69,8 +70,7 @@ $own.postedCompany | Add-Member ssicCode2020 '78104'
 $own.postedCompany | Add-Member employeeCount 500
 $ads[0].hiringCompany | Add-Member companyUrl 'www.exampletrading.invalid'
 $ads = @($own, $ads[0])
-Remove-Item (Join-Path $lane 'raw/mcf/*') -Force
-$caller = { param($u, $b) if ($b) { [pscustomobject]@{ results = $ads } } else { $ads | Where-Object uuid -eq (Split-Path $u -Leaf) } }
+Remove-Item (Join-Path $lane 'raw/mcf*') -Recurse -Force
 Save-MycareersfutureRaw -LaneDir $lane -Settings $settings -Caller $caller -PauseSeconds 0 | Out-Null
 & $refresh -LaneDir $lane -AcraCache $cache -NoDownload -Force | Out-Null
 Assert-Equal 'yes' (Get-Company $lane 'UEN:T00TEST7G').agency 'an agency posting its own ad is marked as an agency'
