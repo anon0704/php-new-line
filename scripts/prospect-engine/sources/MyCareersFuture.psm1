@@ -4,14 +4,14 @@
 # agency without a named employer has no company and becomes unresolved.
 
 Import-Module (Join-Path $PSScriptRoot 'DataGovSg.psm1') -Force   # for Invoke-DataGovCall
-$script:Api = 'https://api.mycareersfuture.gov.sg/v2/jobs'
+$script:Api = 'https://api.mycareersfuture.gov.sg/v2'
 $script:Headers = @{ 'User-Agent' = 'php-prospect-engine' }
 
 function Save-MycareersfutureRaw {
     param(
         [Parameter(Mandatory)][string]$LaneDir,
         [Parameter(Mandatory)]$Settings,
-        [scriptblock]$Caller = { param($u) Invoke-DataGovCall $u { param($x) Invoke-RestMethod -Uri $x -Headers $script:Headers -TimeoutSec 60 } 5 }, # retries 429 and server errors
+        [scriptblock]$Caller = { param($u, $body) Invoke-DataGovCall $u { param($x) if ($body) { Invoke-RestMethod -Uri $x -Method Post -Body $body -ContentType 'application/json' -Headers $script:Headers -TimeoutSec 60 } else { Invoke-RestMethod -Uri $x -Headers $script:Headers -TimeoutSec 60 } } 5 }, # retries 429 and server errors
         [int]$PauseSeconds = 2,
         [int]$MaxPages = 5
     )
@@ -23,9 +23,8 @@ function Save-MycareersfutureRaw {
     $jobs = @{}
     foreach ($term in $Settings.search_terms) {
         for ($page = 0; $page -lt $MaxPages; $page++) {
-            $q = "search=$([uri]::EscapeDataString($term))&limit=100&page=$page&sortBy=new_posting_date"
-            $res = @((& $Caller "$($script:Api)?$q").results)
-            foreach ($j in $res) { if ($j.uuid) { $jobs[$j.uuid] = $j } }
+            $res = @((& $Caller "$($script:Api)/search?limit=100&page=$page" (@{ search = $term; sortBy = @('new_posting_date') } | ConvertTo-Json -Compress)).results)   # a GET search now times out
+            foreach ($j in $res) { if ($j.uuid -and -not $jobs[$j.uuid]) { $jobs[$j.uuid] = & $Caller "$($script:Api)/jobs/$($j.uuid)" } }   # search results lack the company's SSIC and size
             Start-Sleep -Seconds $PauseSeconds
             if ($res.Count -lt 100) { break }
         }
