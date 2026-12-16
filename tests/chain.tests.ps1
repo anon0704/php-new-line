@@ -164,12 +164,15 @@ New-SettledProspect 'UEN:T00SET1A' @('email.txt', 'whatsapp.txt', 'linkedin-note
 New-SettledProspect 'UEN:T00SET2A' @('email.txt', 'whatsapp.txt', 'linkedin-note-1.txt') @('email.txt')
 New-SettledProspect 'UEN:T00SET3A' @('linkedin-note-1.txt') @()
 New-SettledProspect 'UEN:T00SET4B' @('email.txt', 'whatsapp.txt') @('email.txt', 'whatsapp.txt') 'B-'
+New-SettledProspect 'UEN:T00SET5A' @('linkedin-note-1.txt') @()
+Add-Approval $sp -ItemPath (Get-ChildItem (Join-Path $sp 'prospects') -Recurse -Filter 'linkedin-note-1.txt' | Where-Object FullName -match 't00set5a').FullName -Decision approved -Named
 $queueRows | Export-Csv (Join-Path $sp 'send-queue.csv') -NoTypeInformation -Encoding utf8
 $sb = Get-ChainBatch $sp
 $keys = @($sb.Prospects | ForEach-Object key)
 Assert-True ('UEN:T00SET1A' -notin $keys) 'a pack whose email and WhatsApp are approved and queued is not part-way'
 Assert-True ('UEN:T00SET2A' -in $keys) 'a pack with one unqueued WhatsApp is part-way'
-Assert-True ('UEN:T00SET3A' -in $keys) 'a pack with no email or WhatsApp items is part-way'
+Assert-True ('UEN:T00SET3A' -in $keys) 'a pack with no email or WhatsApp items is part-way until its items are approved'
+Assert-True ('UEN:T00SET5A' -notin $keys) 'an approved LinkedIn-only pack is not part-way'
 Assert-True ('UEN:T00SET4B' -in $keys) 'a gated B- prospect keeps its handling'
 Assert-Equal 2 $sb.NewPicksNeeded 'settled and B- gated packs take no place: 4 minus the 2 part-way'
 

@@ -27,14 +27,15 @@ function Get-ProspectFolder($LaneDir, $Row) {
 }
 
 function Test-PackSettled([string]$LaneDir, [string]$Key, [string]$Folder) {
-    # Settled: the folder has email/WhatsApp outbox items and every one is approved and queued or already sent, so only items that can never go (LinkedIn, portal) remain.
+    # Settled: every email/WhatsApp outbox item is approved and queued or already sent (with none, every item is approved), so only items that can never go (LinkedIn, portal) remain.
     Import-Module (Join-Path $PSScriptRoot '..\outreach-send\SendQueue.psm1') -DisableNameChecking   # here, not at the top: SendQueue imports this module
     $outbox = Join-Path $Folder 'outbox'
     if (-not (Test-Path -LiteralPath $outbox)) { return $false }
     $leaf = Split-Path $Folder -Leaf
-    $items = @(Get-ChildItem -LiteralPath $outbox -File -Filter '*.txt' | Where-Object { $_.Name -match '^(email|whatsapp)' -and $_.Name -notmatch '^whatsapp2?-\d+\.txt$' } | ForEach-Object {
-            [pscustomobject]@{ key = $Key; folder = $leaf; channel = ($_.Name -replace '^(email|whatsapp).*$', '$1'); file = "outbox/$($_.Name)" } })
-    if (-not $items) { return $false }
+    $all = @(Get-ChildItem -LiteralPath $outbox -File -Filter '*.txt' | Where-Object { $_.Name -match '^(email|whatsapp|linkedin|portal)' -and $_.Name -notmatch '^whatsapp2?-\d+\.txt$' } | ForEach-Object {
+            [pscustomobject]@{ key = $Key; folder = $leaf; channel = ($_.Name -replace '^(email|whatsapp|linkedin|portal).*$', '$1'); file = "outbox/$($_.Name)" } })
+    $items = @($all | Where-Object { $_.channel -in 'email', 'whatsapp' })
+    if (-not $items) { return $all.Count -gt 0 -and -not (Get-UnapprovedItems -LaneDir $LaneDir -Items $all) }
     $queue = Read-SendQueue $LaneDir
     -not (Get-UnapprovedItems -LaneDir $LaneDir -Items $items) -and -not ($items | Where-Object { $i = $_; -not ((Test-InLog $LaneDir $i) -or ($queue | Where-Object { $_.key -eq $i.key -and $_.channel -eq $i.channel -and $_.file -eq $i.file })) })
 }
