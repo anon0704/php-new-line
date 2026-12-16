@@ -740,4 +740,4 @@ function Complete-QueueRows([string]$WorkspaceDir, [string]$LaneDir, [hashtable]
     }
 }
 
-Export-ModuleMember -Function Test-WhatsAppOffline, Get-HookPause, Get-LatestApprovals, Get-UnapprovedItems, Test-InLog, Read-SendQueue, Add-ToSendQueue, Invoke-DueSends, Update-SendPlan, Move-SendItem, Switch-SendItems, Get-DuePortalItems, Get-RowWeight, Get-SendForecast, Get-DayTotal, Test-SendWindowOpen, Get-RefusedItems
+Export-ModuleMember -Function Test-WhatsAppOffline, Get-HookPause, Get-LatestApprovals, Get-UnapprovedItems, Test-InLog, Read-SendQueue, Add-ToSendQueue, Invoke-DueSends, Update-SendPlan, Move-SendItem, Switch-SendItems, Get-DuePortalItems, Get-RowWeight, Get-SendForecast, Get-DayTotal, Test-SendWindowOpen, Get-RefusedItems, Get-RecipientFault

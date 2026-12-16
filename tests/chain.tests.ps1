@@ -147,7 +147,7 @@ Assert-Equal 3 @($nb.Prospects).Count 'it is still in the batch for review'
 $sp = New-ChainLane 4
 Start-ChainRun $sp test
 New-Item -ItemType Directory -Force (Join-Path $sp 'prospects') | Out-Null
-$queueRows = @()
+$queueRows = @(); $waTo = '+65 9123 4567'
 function New-SettledProspect([string]$K, [string[]]$Files, [string[]]$Queued, [string]$Arm = 'A', [switch]$All) {
     Add-TestCompany $sp @{ key = $K; uen = $K.Substring(4); name = "Co $K"; hook_arm = $Arm }
     foreach ($st in 'qualified', 'selected', 'contacts-found', 'pack-ready') { Set-ProspectStatus $sp $K $st -Actor agent }
@@ -155,7 +155,7 @@ function New-SettledProspect([string]$K, [string[]]$Files, [string[]]$Queued, [s
     New-Item -ItemType Directory -Force (Join-Path $sp "prospects/$slug/outbox") | Out-Null
     foreach ($f in $Files) {
         $p = Join-Path $sp "prospects/$slug/outbox/$f"
-        Set-Content $p -Value "To: x`n`nbody $f"
+        Set-Content $p -Value "To: $(if ($f -like 'whatsapp*') { $script:waTo } else { 'a@example.invalid' })`n`nbody $f"
         if ($All -or $f -notlike 'linkedin*') { Add-Approval $sp -ItemPath $p -Decision approved -Named }
         if ($f -in $Queued) { $script:queueRows += [pscustomobject]@{ key = $K; folder = $slug; channel = ($f -replace '\..*$'); file = "outbox/$f"; due = ''; note = '' } }
     }
@@ -166,6 +166,7 @@ New-SettledProspect 'UEN:T00SET3A' @('linkedin-note-1.txt') @()
 New-SettledProspect 'UEN:T00SET4B' @('email.txt', 'whatsapp.txt') @('email.txt', 'whatsapp.txt') 'B-'
 New-SettledProspect 'UEN:T00SET5A' @('linkedin-note-1.txt') @() -All
 New-SettledProspect 'UEN:T00SET6A' @('linkedin-note-1.txt') @() -All; Set-Content (Join-Path (Split-Path (Get-ChildItem (Join-Path $sp 'prospects') -Recurse -Filter 'linkedin-note-1.txt' | Where-Object FullName -match 't00set6a').DirectoryName) 'portal-answers.md') 'answers'
+$waTo = '+65 6293 0000'; New-SettledProspect 'UEN:T00SET7A' @('email.txt', 'whatsapp.txt') @('email.txt')
 $queueRows | Export-Csv (Join-Path $sp 'send-queue.csv') -NoTypeInformation -Encoding utf8
 $sb = Get-ChainBatch $sp
 $keys = @($sb.Prospects | ForEach-Object key)
@@ -174,6 +175,7 @@ Assert-True ('UEN:T00SET2A' -in $keys) 'a pack with one unqueued WhatsApp is par
 Assert-True ('UEN:T00SET3A' -in $keys) 'a pack with no email or WhatsApp items is part-way'
 Assert-True ('UEN:T00SET5A' -notin $keys) 'an approved LinkedIn-only pack is not part-way'
 Assert-True ('UEN:T00SET6A' -in $keys) 'unapproved portal answers keep a pack part-way'
+Assert-True ('UEN:T00SET7A' -notin $keys) 'a WhatsApp to a landline, which no send can take, does not keep a pack part-way'
 Assert-True ('UEN:T00SET4B' -in $keys) 'a gated B- prospect keeps its handling'
 Assert-Equal 1 $sb.NewPicksNeeded 'settled and B- gated packs take no place: 4 minus the 3 part-way'
 
