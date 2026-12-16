@@ -168,6 +168,7 @@ New-SettledProspect 'UEN:T00SET5A' @('linkedin-note-1.txt') @() -All
 New-SettledProspect 'UEN:T00SET6A' @('linkedin-note-1.txt') @() -All; Set-Content (Join-Path (Split-Path (Get-ChildItem (Join-Path $sp 'prospects') -Recurse -Filter 'linkedin-note-1.txt' | Where-Object FullName -match 't00set6a').DirectoryName) 'portal-answers.md') 'answers'
 $waTo = '+65 6293 0000'; New-SettledProspect 'UEN:T00SET7A' @('email.txt', 'whatsapp.txt') @('email.txt'); $waTo = '+65 9123 4567'
 New-SettledProspect 'UEN:T00SET8A' @('email.txt', 'whatsapp2.txt') @('email.txt'); Add-Approval $sp -ItemPath (Get-ChildItem (Join-Path $sp 'prospects') -Recurse -Filter 'whatsapp2.txt').FullName -Decision rejected
+New-SettledProspect 'UEN:T00SET9A' @('email.txt', 'whatsapp.txt') @('email.txt'); Add-Content (Get-ChildItem (Join-Path $sp 'prospects') -Recurse -Filter 'whatsapp.txt' | Where-Object FullName -like '*t00set9a*').FullName 'edited'
 $queueRows | Export-Csv (Join-Path $sp 'send-queue.csv') -NoTypeInformation -Encoding utf8
 $sb = Get-ChainBatch $sp
 $keys = @($sb.Prospects | ForEach-Object key)
@@ -178,8 +179,9 @@ Assert-True ('UEN:T00SET5A' -notin $keys) 'an approved LinkedIn-only pack is not
 Assert-True ('UEN:T00SET6A' -in $keys) 'unapproved portal answers keep a pack part-way'
 Assert-True ('UEN:T00SET7A' -notin $keys) 'a WhatsApp to a landline, which no send can take, does not keep a pack part-way'
 Assert-True ('UEN:T00SET8A' -notin $keys) 'a WhatsApp the run left unapproved does not keep a pack part-way'
+Assert-True ('UEN:T00SET9A' -in $keys) 'a WhatsApp edited after its approval keeps a pack part-way'
 Assert-True ('UEN:T00SET4B' -in $keys) 'a gated B- prospect keeps its handling'
-Assert-Equal 1 $sb.NewPicksNeeded 'settled and B- gated packs take no place: 4 minus the 3 part-way'
+Assert-Equal 0 $sb.NewPicksNeeded 'settled and B- gated packs take no place: 4 minus the 4 part-way'
 
 # Get-ChainBatch -Batch: part-way prospects first, then new picks up to the batch size (the daily target is not used).
 $lb = New-ChainLane 8
