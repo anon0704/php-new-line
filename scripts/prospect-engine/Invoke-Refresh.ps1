@@ -4,7 +4,7 @@
     into evidence, adds new companies, records new signals and runs the
     collection checks. Writes only through Register.psm1.
 .EXAMPLE
-    pwsh -NoProfile -File scripts/prospect-engine/Invoke-Refresh.ps1 -LaneDir "$env:WORKSPACE_DIR/lanes/bca-contractors" -AcraCache "$env:LOCALAPPDATA/prospect-engine/acra-live.csv"
+    pwsh -NoProfile -File scripts/prospect-engine/Invoke-Refresh.ps1 -LaneDir "$env:WORKSPACE_DIR/lanes/<lane>" -AcraCache "$env:LOCALAPPDATA/prospect-engine/acra-live.csv"
 #>
 param(
     [Parameter(Mandatory)][string]$LaneDir,

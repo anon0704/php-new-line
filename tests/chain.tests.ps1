@@ -65,6 +65,7 @@ New-Item -ItemType Directory (Join-Path $ap 'prospects\x') | Out-Null
 $item = Join-Path $ap 'prospects\x\email.md'
 Set-Content $item -Value 'first draft'
 Assert-Throws { Add-Approval $ap -ItemPath $item -Decision approved } 'an approval outside a chain run is refused'
+Add-Approval $ap -ItemPath $item -Decision approved -Named -Note 'owner yes in outreach-send'
 Set-Content (Join-Path $ap 'chain-run.active') 'ended 2026-11-18T16:55:00'
 Assert-Throws { Add-Approval $ap -ItemPath $item -Decision approved } 'a marker marked ended does not allow an approval'
 Start-ChainRun $ap test
@@ -73,11 +74,11 @@ Set-Content $item -Value 'edited draft'
 Add-Approval $ap -ItemPath $item -Decision rejected -Note 'wrong tone'
 $a = @(Import-Csv (Join-Path $ap 'approvals.csv'))
 Assert-Equal 'time,item,version,decision,note' ((Get-Content (Join-Path $ap 'approvals.csv') -TotalCount 1) -replace '"', '') 'approvals columns'
-Assert-Equal 2 $a.Count 'rows are only appended'
+Assert-Equal 3 $a.Count 'rows are only appended'
 Assert-Equal 'prospects/x/email.md' $a[0].item 'item is relative to the lane'
 Assert-True ($a[0].version -match '^email\.md@[0-9A-F]{12}$') 'version is file name plus 12-char hash'
-Assert-True ($a[0].version -ne $a[1].version) 'version changes when content changes'
-Assert-Equal 'wrong tone' $a[1].note 'note stored'
+Assert-True ($a[0].version -ne $a[2].version) 'version changes when content changes'
+Assert-Equal 'wrong tone' $a[2].note 'note stored'
 Assert-Throws { Add-Approval $ap -ItemPath $item -Decision maybe } 'unknown decision refused'
 
 # AE2: the first 50 B- items need the owner to name them; a bare yes covers the 51st.

@@ -48,7 +48,7 @@ Read the settings (input 3). If they stop the run, record why and go straight to
 
 ### 2. Do the job
 
-Do only the job the user asked for. A request may name several (for example refresh then pick); do them in that order, each as its own phase in the run record. A request that names a lane but no job ("run the prospect engine on the bca lane") means the daily round: refresh if due, then pick.
+Do only the job the user asked for. A request may name several (for example refresh then pick); do them in that order, each as its own phase in the run record. A request that names a lane but no job ("run the prospect engine on the <lane> lane") means the daily round: refresh if due, then pick.
 
 **Refresh the lane** (only when due; round 1 is the setup collection and later rounds top up):
 1. Check whether a refresh is due: `pwsh -NoProfile -File scripts/prospect-engine/Invoke-Refresh.ps1 -LaneDir <lane> -CheckDue`. It returns `Due`, `LastDownload` and `NextDue` without touching the network. If it is not due, tell the user when the lane was last refreshed and when it is next due, skip the rest of this job and go on to the next one (usually the pick). Refresh anyway only if the user asks after hearing that; then do steps 2 and 3, adding `-Force` in step 3 (without it, step 3 returns not due again and changes nothing).
