@@ -32,7 +32,7 @@ Work in `<WORKSPACE_DIR>/lanes/<lane>/`. Read `AGENTS.md` first, then the worksp
 7. **Review, up to 3 rounds.** Two independent subagent reviewers (Sonnet, low effort), given the draft, their words, the outbox and the rules, not your reasoning; the "Replying to a prospect" bullets in messaging.md are their checklist:
    - a Singapore sales director: does it answer their words, with the right posture and tone;
    - a rules-and-pack checker: messaging.md, consistency with the pack, every claim supported.
-   Fix blocker, high and medium findings and review again. Post only a draft both reviewers approve; after 3 rounds without that, post it with the open findings listed.
+   Fix blocker, high and medium findings, then send the fixed wording back to both. Post only the exact wording both approved; after 3 rounds without that, post it with the open findings listed.
 8. **Post** to the lane's notice chat (`Import-Module ./scripts/outreach-send/SendNotice.psm1`; `Get-NoticeChat $laneDir` for the chat; `Invoke-Waha '/api/sendText' @{ chatId = $chat; text = $t }`): first `*Draft N · Company* (they said: "...", D days ago)` (company name from `prospects.csv`; D = whole days since the reply's time), then one message per bubble so she sees them as they will go. Keep each result's `id._serialized` (or `id` when it is a string) in `post_ids` and add the rows with `status=posted`. A changed draft: post the new one, add its rows with the new `post_ids` (the last row of a `draft_no` holds its current text), then delete every old post with `Invoke-WahaDelete -ChatId <notice chat> -MessageId <post id>` (`Send-WhatsApp.psm1`); if a delete fails, say so in the group.
 
 ## Return

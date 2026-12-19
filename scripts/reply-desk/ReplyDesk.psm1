@@ -202,13 +202,13 @@ function Invoke-ReplyDesk {
     )
     $cap = Invoke-ReplyCapture -WorkspaceDir $WorkspaceDir -Caller $ReadCaller -Session $Session -Now $Now
     $ping = Send-ReplyPings -WorkspaceDir $WorkspaceDir -Caller $PostCaller -Now $Now
-    # The stamp holds the last start and the starts since every reply was drafted; from the third, each start pings and they slow to every 4 hours.
+    # The stamp holds the last start and the starts since every reply was drafted; 30 minutes apart, longer than a run may take; from the third, each start pings and they slow to every 4 hours.
     $stamp = Join-Path $WorkspaceDir 'reply-draft-run.stamp'
     $lane = Get-UndraftedLane $WorkspaceDir
     $last = [datetime]::MinValue; $tries = 0
     if (Test-Path -LiteralPath $stamp) { $t, $n = "$(Get-Content -LiteralPath $stamp -Raw)".Trim() -split ' '; [void][datetime]::TryParse($t, [ref]$last); [void][int]::TryParse($n, [ref]$tries) }
     if (-not $lane) { Remove-Item -LiteralPath $stamp -ErrorAction SilentlyContinue }
-    $launch = $lane -and $last -lt $Now.AddMinutes($(if ($tries -lt 3) { -15 } else { -240 }))
+    $launch = $lane -and $last -lt $Now.AddMinutes($(if ($tries -lt 3) { -30 } else { -240 }))
     if ($launch) {
         Set-Content -LiteralPath $stamp "$($Now.ToString('s')) $($tries + 1)"; & $Launcher
         if ($tries -ge 2) { try { & $PostCaller '/api/sendText' @{ chatId = (Get-NoticeChat $lane); text = "Auto-drafting has started $($tries + 1) times and replies are still waiting; it retries every 4 hours. Cause: the newest reply-draft log in the workspace logs folder." } | Out-Null } catch { } }

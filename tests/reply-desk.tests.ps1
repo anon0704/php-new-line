@@ -213,18 +213,18 @@ Assert-Equal 3 @(Import-Csv "$lane6/reply-pings.csv").Count 'three ping rows are
 Assert-True ($res.Launched -and $global:launches -eq 1) 'a human reply with no draft starts one reply-draft run'
 
 $global:posts = @()
-$again = Invoke-ReplyDesk -WorkspaceDir $ws6 -ReadCaller (New-Gateway $chats6 @() $msgs6) -PostCaller $post -Session 'test' -Now $now.AddMinutes(5) -Launcher $launcher
+$again = Invoke-ReplyDesk -WorkspaceDir $ws6 -ReadCaller (New-Gateway $chats6 @() $msgs6) -PostCaller $post -Session 'test' -Now $now.AddMinutes(26) -Launcher $launcher
 Assert-Equal 0 $again.Pinged 'a second run posts nothing'
 Assert-Equal 0 $global:posts.Count 'and no message goes out'
-Assert-True (-not $again.Launched -and $global:launches -eq 1) 'no second run within 15 minutes'
-$late = Invoke-ReplyDesk -WorkspaceDir $ws6 -ReadCaller (New-Gateway $chats6 @() $msgs6) -PostCaller $post -Session 'test' -Now $now.AddMinutes(20) -Launcher $launcher
-Assert-True $late.Launched 'still undrafted after 15 minutes: another run starts'
+Assert-True (-not $again.Launched -and $global:launches -eq 1) 'no second run while the first may still be working'
+$late = Invoke-ReplyDesk -WorkspaceDir $ws6 -ReadCaller (New-Gateway $chats6 @() $msgs6) -PostCaller $post -Session 'test' -Now $now.AddMinutes(35) -Launcher $launcher
+Assert-True $late.Launched 'still undrafted after 30 minutes: another run starts'
 $global:posts = @()
-$third = Invoke-ReplyDesk -WorkspaceDir $ws6 -ReadCaller (New-Gateway $chats6 @() $msgs6) -PostCaller $post -Session 'test' -Now $now.AddMinutes(40) -Launcher $launcher
+$third = Invoke-ReplyDesk -WorkspaceDir $ws6 -ReadCaller (New-Gateway $chats6 @() $msgs6) -PostCaller $post -Session 'test' -Now $now.AddMinutes(70) -Launcher $launcher
 Assert-True ($third.Launched -and @($global:posts | Where-Object { $_.text -match 'Auto-drafting has started 3 times' }).Count -eq 1) 'the third start without a draft pings the owner'
-$fourth = Invoke-ReplyDesk -WorkspaceDir $ws6 -ReadCaller (New-Gateway $chats6 @() $msgs6) -PostCaller $post -Session 'test' -Now $now.AddMinutes(60) -Launcher $launcher
+$fourth = Invoke-ReplyDesk -WorkspaceDir $ws6 -ReadCaller (New-Gateway $chats6 @() $msgs6) -PostCaller $post -Session 'test' -Now $now.AddMinutes(105) -Launcher $launcher
 Assert-True (-not $fourth.Launched) 'and the next run waits'
-$fifth = Invoke-ReplyDesk -WorkspaceDir $ws6 -ReadCaller (New-Gateway $chats6 @() $msgs6) -PostCaller $post -Session 'test' -Now $now.AddMinutes(290) -Launcher $launcher
+$fifth = Invoke-ReplyDesk -WorkspaceDir $ws6 -ReadCaller (New-Gateway $chats6 @() $msgs6) -PostCaller $post -Session 'test' -Now $now.AddMinutes(315) -Launcher $launcher
 Assert-True $fifth.Launched 'four hours later it tries again, so a fixed login resumes drafting by itself'
 Import-Csv "$lane6/replies.csv" | Where-Object { $_.class -ne 'auto' } | ForEach-Object { [pscustomobject]@{ time = ''; key = $_.key; msg_id = $_.msg_id; draft_no = 1; action = 'SKIP'; status = 'posted'; text = ''; post_ids = '' } } | Export-Csv "$lane6/reply-drafts.csv" -Encoding utf8
 $done = Invoke-ReplyDesk -WorkspaceDir $ws6 -ReadCaller (New-Gateway $chats6 @() $msgs6) -PostCaller $post -Session 'test' -Now $now.AddMinutes(60) -Launcher $launcher
@@ -242,7 +242,7 @@ $bad = Invoke-ReplyDesk -WorkspaceDir $ws7 -ReadCaller (New-Gateway $c7 @() $m7)
 Assert-Equal 1 $bad.PingFailed 'a failed post is counted'
 Assert-True (-not (Test-Path "$lane7/reply-pings.csv")) 'and leaves no ping row'
 $global:posts = @()
-$ok = Invoke-ReplyDesk -WorkspaceDir $ws7 -ReadCaller (New-Gateway $c7 @() $m7) -PostCaller $post -Session 'test' -Now $now.AddMinutes(5) -Launcher $launcher
+$ok = Invoke-ReplyDesk -WorkspaceDir $ws7 -ReadCaller (New-Gateway $c7 @() $m7) -PostCaller $post -Session 'test' -Now $now.AddMinutes(26) -Launcher $launcher
 Assert-Equal 1 $ok.Pinged 'the next run retries it'
 Assert-True ($global:posts[0].text -match 'Draft coming' -and $global:posts[0].text -notmatch 'Draft:') 'with the draft-coming line'
 
