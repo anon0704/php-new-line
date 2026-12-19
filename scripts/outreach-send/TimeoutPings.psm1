@@ -14,6 +14,11 @@ function Send-TimeoutPings {
         [scriptblock]$Caller = { param($t) Send-TelegramText $t }
     )
     if ($Now.Hour -lt 9) { return }
+    # The reply desk watches itself; this is the one fault it cannot report: not running, or not able to read WhatsApp.
+    $desk = Join-Path $WorkspaceDir 'reply-desk-last-run'
+    if ((Test-Path -LiteralPath $desk) -and [DateTimeOffset]::FromUnixTimeSeconds([long](Get-Content -LiteralPath $desk -Raw)).ToOffset([timespan]::FromHours(8)).DateTime -lt $Now.AddMinutes(-30)) {
+        & $Caller 'Outreach: the reply desk has not read WhatsApp for over 30 minutes, so replies are not being answered. Open Claude and say: debug the reply desk.'
+    }
     # A lane.md line `reminder: YYYY-MM-DD <text>` is sent once, on or after its date; a stamp file marks it sent.
     foreach ($lane in Get-ChildItem -LiteralPath (Join-Path $WorkspaceDir 'lanes') -Directory -ErrorAction SilentlyContinue) {
         $md = Join-Path $lane.FullName 'lane.md'
@@ -66,4 +71,4 @@ function Send-WatchAlert {
     $text
 }
 
-Export-ModuleMember -Function Send-TimeoutPings, Send-WatchAlert
+Export-ModuleMember -Function Send-TelegramText, Send-TimeoutPings, Send-WatchAlert

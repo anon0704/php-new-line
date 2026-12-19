@@ -216,6 +216,14 @@ function Get-HookArms {
     $m
 }
 
+function Get-RepliedKeys {
+    # The companies that have replied, gone further or are closed, as a lookup.
+    param([Parameter(Mandatory)][string]$LaneDir)
+    $m = @{}; $from = $script:MainPath.IndexOf('replied')
+    foreach ($r in Read-Register $LaneDir) { if ($r.status -eq 'closed' -or $script:MainPath.IndexOf($r.status) -ge $from) { $m[$r.key] = $true } }
+    $m
+}
+
 function Add-HookIncident {
     # A reported block or report of a sent message, on the owner's word. Kept apart from the status log, which cannot hold it.
     param([Parameter(Mandatory)][string]$LaneDir, [Parameter(Mandatory)][string]$Key, [Parameter(Mandatory)][ValidateSet('whatsapp', 'email')][string]$Channel, [Parameter(Mandatory)][ValidateSet('blocked', 'reported')][string]$Kind)
@@ -374,4 +382,4 @@ function Resolve-UnresolvedAd {
     Add-Row (Get-LaneFiles $LaneDir).Unresolved $copy
 }
 
-Export-ModuleMember -Function Get-MergedInto, Get-LaneFiles, Start-RegisterBatch, Complete-RegisterBatch, Stop-RegisterBatch, Read-Register, Get-Company, Get-MainPath, Get-ProspectSlug, Get-HookArmList, Get-HookArmWeight, Test-HookArm, Set-HookArm, Update-LegacyHookArms, Get-HookArms, Add-HookIncident, Get-HookIncident, Test-StatusMove, Set-ProspectStatus, Add-Company, Update-Company, Merge-Company, Add-Evidence, Get-Evidence, Get-StatusLog, Add-MatchAnswer, Get-MatchAnswer, Add-UnresolvedAd, Get-UnresolvedAd, Resolve-UnresolvedAd
+Export-ModuleMember -Function Get-MergedInto, Get-LaneFiles, Start-RegisterBatch, Complete-RegisterBatch, Stop-RegisterBatch, Read-Register, Get-Company, Get-MainPath, Get-ProspectSlug, Get-HookArmList, Get-HookArmWeight, Test-HookArm, Set-HookArm, Update-LegacyHookArms, Get-HookArms, Get-RepliedKeys, Add-HookIncident, Get-HookIncident, Test-StatusMove, Set-ProspectStatus, Add-Company, Update-Company, Merge-Company, Add-Evidence, Get-Evidence, Get-StatusLog, Add-MatchAnswer, Get-MatchAnswer, Add-UnresolvedAd, Get-UnresolvedAd, Resolve-UnresolvedAd

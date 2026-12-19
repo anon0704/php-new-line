@@ -22,7 +22,7 @@ Outreach software for Paul Hype Page's accounting service for local Singapore ow
 | 3. Write the pack | Researches the company and writes its first-contact items (email, WhatsApp, LinkedIn, image) | [collateral-prep](.claude/skills/collateral-prep/SKILL.md) |
 | 4. Approve | An independent review approves A and B+ items; B- items (whose hook cites a negative public source about the company) wait for the owner's "B yes" | [chain-run](.claude/skills/chain-run/SKILL.md) + [scripts/chain](scripts/chain) |
 | 5. Send | Queues and sends within the daily cap; LinkedIn and job portals through Chrome; logs every send | [outreach-send](.claude/skills/outreach-send/SKILL.md) + [scripts/outreach-send](scripts/outreach-send) |
-| 6. Replies | Records WhatsApp replies, posts each human one to the lane's chat, drafts an answer sent only on the owner's yes | [scripts/reply-desk](scripts/reply-desk), [reply-draft](.claude/skills/reply-draft/SKILL.md) |
+| 6. Replies | Records WhatsApp replies, answers each human one after two reviews, posts the exchange to the lane's chat | [scripts/reply-desk](scripts/reply-desk), [reply-draft](.claude/skills/reply-draft/SKILL.md) |
 | 7. Cold calls | Builds the callers' call list from every lane and logs the calls made | [scripts/calls](scripts/calls) |
 
 `chain-run` runs steps 1-4 for a batch and queues the approved items for step 5; `Start-ChainLoop.ps1` repeats it unattended until enough is queued. Each company's progress is one `status` in the lane's `prospects.csv` (found to meeting-held; the full path is in [architecture](docs/architecture.md#workspace-and-lanes)).
@@ -32,8 +32,8 @@ Outreach software for Paul Hype Page's accounting service for local Singapore ow
 | Job | When |
 |---|---|
 | Due sends: sends what is due, restarts a stopped chain loop, checks sends are on track | every 10 minutes, 8:00-20:00 |
-| Reply desk | every 5 minutes |
-| Timeout pings: Telegram alert while a send's result is unknown | hourly, 9:00-24:00 |
+| Reply desk | every minute |
+| Timeout pings: the hour's send report, and a Telegram alert while a send's result is unknown | hourly, 9:00-24:00 |
 | Morning report to the report WhatsApp chat | 8:30 |
 
 ## Outside services

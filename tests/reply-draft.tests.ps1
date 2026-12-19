@@ -1,189 +1,145 @@
-# Tests for scripts/reply-desk/Send-ReplyDraft.ps1 with a mocked gateway. Invented prospects; nothing real is read or sent.
+# Tests for the reply scripts (Get-PendingReply, Send-ReplyDraft, Save-SecondOpinion) with a mocked gateway. Invented prospects; nothing real is read or sent.
 . (Join-Path $PSScriptRoot 'TestHelpers.ps1')
-$send = Join-Path $PSScriptRoot '..\scripts\reply-desk\Send-ReplyDraft.ps1'
+$desk = Join-Path $PSScriptRoot '..\scripts\reply-desk'
+Import-Module (Join-Path $desk 'ReplyDrafts.psm1') -Force
+Import-Module (Join-Path $desk 'SecondOpinion.psm1') -Force
+$group = '120363000000000001@g.us'
+$today = [TimeZoneInfo]::ConvertTimeBySystemTimeZoneId([datetime]::UtcNow, 'Singapore Standard Time')
+$hourAgo = $today.AddHours(-1).ToString('s'); $epochOf = { param($t) [DateTimeOffset]::new([datetime]$t, [timespan]::FromHours(8)).ToUnixTimeSeconds() }
 
-function New-DraftLane {
+function New-DraftLane([string[]]$Lanes = @('a')) {
     $ws = New-TestLane
-    $lane = Join-Path $ws 'lanes/a'; New-Item -ItemType Directory $lane -Force | Out-Null
-    @(
-        [pscustomobject]@{ time = '2026-11-10T10:00:00'; key = 'K1'; folder = 'f1'; number = '6591110001'; chat = '6591110001@c.us'; msg_id = 'h1'; text = 'What is this about?'; class = 'context' }
-        [pscustomobject]@{ time = '2026-11-10T10:00:00'; key = 'K2'; folder = 'f2'; number = '6591110002'; chat = '222@lid'; msg_id = 'h2'; text = 'Who are you?'; class = 'context' }
-        [pscustomobject]@{ time = '2026-11-10T10:00:00'; key = 'K3'; folder = 'f3'; number = '6591110003'; chat = '6591110003@c.us'; msg_id = 'h3'; text = 'Hi'; class = 'interest' }
-        [pscustomobject]@{ time = '2026-11-10T11:00:00'; key = 'K3'; folder = 'f3'; number = '6591110004'; chat = '6591110004@c.us'; msg_id = 'h4'; text = 'Hello'; class = 'interest' }
-    ) | Export-Csv "$lane/replies.csv" -Encoding utf8
-    $d = { param($no, $key, $id, $action, $status, $text) [pscustomobject]@{ time = '2026-11-11T09:00:00'; key = $key; msg_id = $id; draft_no = $no; action = $action; status = $status; text = $text; post_ids = '' } }
-    @(
-        & $d 1 K1 h1 SEND posted "Sorry for the late reply.`n---`nWe help owners like you."
-        & $d 2 K2 h2 SEND drafted 'Not yet reviewed'
-        & $d 3 K2 h2 SKIP posted ''
-        & $d 4 K2 h2 SEND posted "One`r`n  ---  `r`n`r`n---`r`nTwo"
-        & $d 5 K1 h1 SEND posted "  `n---`n "
-        & $d 6 K3 h3 SEND posted 'Two chats'
-        & $d 6 K3 h4 SEND posted 'Two chats'
-        & $d 7 K1 h1 SEND posted 'Two keys'
-        & $d 7 K2 h2 SEND posted 'Two keys'
-        & $d 8 K3 h4 SEND posted 'Second number'
-        & $d 9 K2 h2 SEND posted 'Old text'
-        & $d 9 K2 h2 SEND posted 'New text'
-        & $d 10 K2 h2 SEND unknown 'Old try'
-        & $d 10 K2 h2 SEND posted 'Retry'
-        & $d 11 K1 h1 SEND unknown "A
----
-B"
-    ) | Export-Csv "$lane/reply-drafts.csv" -Encoding utf8
+    foreach ($n in $Lanes) {
+        $lane = Join-Path $ws "lanes/$n"; New-Item -ItemType Directory $lane -Force | Out-Null
+        Set-Content "$lane/lane.md" "reply_owner: Test`nnotify_to: $group"
+        'K1', 'K2' | ForEach-Object { [pscustomobject]@{ key = $_; name = "$_ Pte"; status = 'replied'; hook_arm = 'A' } } | Export-Csv "$lane/prospects.csv"
+        @(
+            [pscustomobject]@{ time = $hourAgo; key = 'K1'; folder = 'f1'; number = '6591110001'; chat = '6591110001@c.us'; msg_id = 'h1'; text = 'What is this about?'; class = 'context' }
+            [pscustomobject]@{ time = $today.AddMinutes(-30).ToString('s'); key = 'K2'; folder = 'f2'; number = '6591110002'; chat = '222@lid'; msg_id = 'h2'; text = 'Who are you?'; class = 'context' }
+            [pscustomobject]@{ time = $hourAgo; key = 'K2'; folder = 'f2'; number = '6591110002'; chat = '222@lid'; msg_id = 'a1'; text = 'Thanks for contacting us'; class = 'auto' }
+        ) | Export-Csv "$lane/replies.csv" -Encoding utf8
+    }
     $ws
 }
-
-function New-Chat([switch]$Drop, [switch]$Reverse, [string]$Ws) {
-    # Posts land in a fake chat; -Drop loses the second bubble, -Reverse stamps them newest first. Records the draft status at each post.
-    $global:chat = @(); $global:posted = @()
+function New-Chat([int[]]$Drop, $Start = @()) {
+    # Posts to a prospect land in a fake chat; -Drop loses those bubbles. Group posts are kept apart.
+    $global:chat = @($Start); $global:posted = @(); $global:notes = @()
     $post = { param($path, $body)
-        $st = if ($Ws) { (Import-Csv "$Ws/lanes/a/reply-drafts.csv" | Select-Object -First 1).status }
-        $global:posted += [pscustomobject]@{ path = $path; chat = $body.chatId; text = $body.text; status = $st }
-        $ts = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds() + $(if ($Reverse) { 10 - $global:posted.Count } else { $global:posted.Count })
-        if (-not ($Drop -and $global:posted.Count -eq 2)) { $global:chat += [pscustomobject]@{ fromMe = $true; body = $body.text; timestamp = $ts } }
+        if ($body.chatId -eq $group) { $global:notes += $body.text; return }
+        $global:posted += [pscustomobject]@{ chat = $body.chatId; text = $body.text; status = @(Read-ReplyDrafts $global:laneDir)[-1].status }
+        if ($global:posted.Count -notin $Drop) { $global:chat += [pscustomobject]@{ id = "o$($global:posted.Count)"; fromMe = $true; body = $body.text; timestamp = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds() + $global:posted.Count } }
     }.GetNewClosure()
-    $read = { param($path, $query) $global:chat }
-    $post, $read
+    $post, { param($path, $query) $global:chat }
 }
-$working = { 'WORKING' }
+function Send-Test([string]$Ws, [hashtable]$Arg, $Post, $Read, [string]$State = 'WORKING') { $global:laneDir = "$Ws/lanes/a"; & "$desk/Send-ReplyDraft.ps1" -Lane a -WorkspaceDir $Ws -Session test -PauseSeconds 0 -Caller $Post -ReadCaller $Read -SessionCaller { $State }.GetNewClosure() @Arg 3>$null }
 function Get-Draft([string]$Ws, [int]$No) { Import-Csv "$Ws/lanes/a/reply-drafts.csv" | Where-Object { [int]$_.draft_no -eq $No } }
-function Send-Test([string]$Ws, [int[]]$No, $Post, $Read, $Session = $working) { & $send -Lane a -DraftNo $No -WorkspaceDir $Ws -Caller $Post -ReadCaller $Read -SessionCaller $Session -Session test -PauseSeconds 0 -LockSeconds 1 }
+$k1 = @{ Chat = '6591110001@c.us'; LastMsg = 'h1'; Action = 'SEND'; Text = 'Sorry for the late reply. ||| We help owners like you.' }
+$msg = { param($id, $me, $body, $at) [pscustomobject]@{ id = $id; fromMe = $me; body = $body; timestamp = (& $epochOf $at) } }
 
+# What to answer next
 $ws = New-DraftLane
-$post, $read = New-Chat -Ws $ws
-$r = Send-Test $ws 1 $post $read
-Assert-Equal 2 $global:posted.Count 'each bubble goes as its own message'
-Assert-True (@($global:posted | Where-Object { $_.chat -ne '6591110001@c.us' }).Count -eq 0) 'to the prospect chat from replies.csv'
-Assert-Equal 'Sorry for the late reply.' $global:posted[0].text 'the first bubble is sent exactly'
-Assert-Equal 'unknown' $global:posted[0].status 'the draft is written unknown before the first bubble goes'
-Assert-Equal 'sent' $r.Status 'the delivered text matches, so the draft is sent'
-Assert-Equal 'sent' (Get-Draft $ws 1).status 'and reply-drafts.csv marks it sent'
-Assert-Throws { Send-Test $ws 1 $post $read } 'a sent draft is refused'
+$talk = @((& $msg 'o' $true 'our opener' $today.AddHours(-2)), (& $msg 'h1' $false 'What is this about?' $hourAgo), (& $msg 'o2' $true 'our answer' $today.AddMinutes(-5)))
+$next = & "$desk/Get-PendingReply.ps1" -WorkspaceDir $ws -Session test -ReadCaller { param($p, $q) $talk } | Out-String | ConvertFrom-Json
+Assert-True ($next.chat -eq '6591110001@c.us' -and $next.last_msg -eq 'h1' -and $next.lane -eq 'a' -and $next.company -eq 'K1 Pte') 'the oldest waiting chat comes first'
+Assert-True ($next.conversation[0] -match 'US: our opener$' -and $next.conversation[1] -match 'THEM: What is this about\?$') 'with the conversation in order'
+$next = & "$desk/Get-PendingReply.ps1" -Chat '222@lid' -WorkspaceDir $ws -Session test -ReadCaller { param($p, $q) $talk } | Out-String | ConvertFrom-Json
+Assert-Equal 1 @($next.their_words).Count 'an automatic message is not among their words'
 
+# A reviewed answer goes
 $post, $read = New-Chat
-Send-Test $ws 4 $post $read | Out-Null
-Assert-Equal 'One|Two' (($global:posted.text) -join '|') 'CRLF text splits on padded --- lines and drops empty bubbles'
+$r = Send-Test $ws $k1 $post $read
+Assert-Equal 'Sorry for the late reply.|We help owners like you.' ($global:posted.text -join '|') 'each bubble goes as its own message'
+Assert-Equal 'unknown' $global:posted[0].status 'the draft is unknown before the first bubble goes'
+Assert-True ($r -match 'draft 1: sent' -and (Get-Draft $ws 1).status -eq 'sent') 'and sent once the chat shows it'
+Assert-Throws { Send-Test $ws $k1 $post $read } 'the same reply is never answered twice'
+Assert-Throws { Send-Test $ws @{ DraftNo = 1 } $post $read } 'nor a sent draft sent again'
+Assert-Equal 2 $global:posted.Count 'and nothing more went'
 $post, $read = New-Chat
-Send-Test $ws 9 $post $read | Out-Null
-Assert-Equal 'New text' ($global:posted.text -join '|') 'a redrafted draft sends its last row''s text'
+Send-Test $ws @{ Chat = '222@lid'; LastMsg = 'h2'; Action = 'SKIP' } $post $read | Out-Null
+Assert-True ((Get-Draft $ws 2).status -eq 'skipped' -and -not $global:posted) 'a SKIP takes the next number and sends nothing'
+Assert-Equal 'NOTHING' (& "$desk/Get-PendingReply.ps1" -WorkspaceDir $ws -Session test -ReadCaller $read) 'then nothing is waiting'
 
-$ws = New-DraftLane
-$post, $read = New-Chat -Drop
-Send-Test $ws 1 $post $read 2>$null | Out-Null
-Assert-Equal 1 $LASTEXITCODE 'an unknown draft exits 1'
-Assert-Equal 'unknown' (Get-Draft $ws 1).status 'a bubble missing from the chat leaves the draft unknown'
-
-$ws = New-DraftLane
-$post, $read = New-Chat -Reverse
-Send-Test $ws 1 $post $read 2>$null | Out-Null
-Assert-Equal 'unknown' (Get-Draft $ws 1).status 'bubbles found out of order leave the draft unknown'
-
+# What stops a send
 $ws = New-DraftLane
 $post, $read = New-Chat
-Assert-Throws { Send-Test $ws 1 $post $read { 'SCAN_QR_CODE' } } 'WhatsApp not WORKING is refused'
-Assert-Throws { Send-Test $ws 2 $post $read } 'a draft not posted is refused'
-Assert-Throws { Send-Test $ws 3 $post $read } 'a SKIP draft is refused'
-Assert-Throws { Send-Test $ws 5 $post $read } 'a draft with no bubbles is refused'
-Assert-Throws { Send-Test $ws 6 $post $read } 'a draft whose replies are in two chats is refused'
-Assert-Throws { Send-Test $ws 7 $post $read } 'a draft covering two companies is refused'
-Assert-Throws { Send-Test $ws 1, 2 $post $read } 'one bad draft in a list refuses the whole list'
-Assert-Equal 0 $global:posted.Count 'and nothing went'
-[pscustomobject]@{ time = 'x'; key = 'K3'; number = '+65 9111 0004'; msg_id = 's' } | Export-Csv "$ws/lanes/a/do-not-contact.csv"
-Assert-Throws { Send-Test $ws 8 $post $read } 'the number of the draft reply is checked against do-not-contact.csv, any format'
-Assert-Equal 'posted' (Get-Draft $ws 8).status 'a refused draft stays posted'
+Assert-Throws { Send-Test $ws $k1 $post $read 'SCAN_QR_CODE' } 'WhatsApp not WORKING is refused'
+foreach ($bad in 'See www.example.com', 'Call me at 9111 0001', 'Write to me@example.com', 'It is $500 a month', 'Hi [name]', '  ||| ') { Assert-Throws { Send-Test $ws ($k1 + @{} | ForEach-Object { $c = $_.Clone(); $c.Text = $bad; $c }) $post $read } "refused text: $bad" }
+Assert-Throws { Send-Test $ws @{ Chat = '6591110001@c.us'; LastMsg = 'old'; Action = 'SEND'; Text = 'Hi' } $post $read } 'an answer to an older message is refused'
+$post, $read = New-Chat -Start @((& $msg 'h9' $false 'One more thing' $today.AddMinutes(-1)))
+Assert-Throws { Send-Test $ws $k1 $post $read } 'they wrote again: refused, so it is answered whole'
+$env:REPLY_REPAIR = '1'; Assert-Throws { Send-Test $ws $k1 $post $read } 'a repair run cannot message a prospect'; Remove-Item Env:REPLY_REPAIR
+Assert-True (-not (Test-Path "$ws/lanes/a/reply-drafts.csv") -and -not $global:posted) 'none of these left a draft or a message'
+$post, $read = New-Chat -Start @((& $msg 'm9' $true 'Hi, Test here' $today.AddMinutes(-1)))
+Send-Test $ws $k1 $post $read | Out-Null
+Assert-True ((Get-Draft $ws 1).status -eq 'owner-answered' -and -not $global:posted) 'the owner already answered: nothing goes'
+[pscustomobject]@{ time = 'x'; key = 'K2'; number = '+65 9111 0002'; msg_id = 's' } | Export-Csv "$ws/lanes/a/do-not-contact.csv"
+Assert-Throws { Send-Test $ws @{ Chat = '222@lid'; LastMsg = 'h2'; Action = 'SEND'; Text = 'Hi' } $post $read } 'a number that asked to stop is never open'
 
-$lock = [IO.File]::Open("$ws/lanes/a/reply-drafts.lock", 'OpenOrCreate', 'ReadWrite', 'None')
-try { Assert-Throws { Send-Test $ws 1 $post $read } 'a run is refused while another holds the lock' } finally { $lock.Dispose() }
-Assert-Equal 0 $global:posted.Count 'and nothing went'
-
+# HOLD and the daily limit go to the owner
 $ws = New-DraftLane
 $post, $read = New-Chat
-$global:LASTEXITCODE = 0
-$r = Send-Test $ws 8 $post $read
-Assert-Equal 0 $LASTEXITCODE 'a one-bubble draft that arrived exits 0'
-Assert-Equal 'sent' (Get-Draft $ws 8).status 'and is marked sent'
-
-# The skill's writer waits on the held lock, then appends.
-Import-Module (Join-Path $PSScriptRoot '..\scripts\reply-desk\ReplyDrafts.psm1') -Force
-$laneDir = "$ws/lanes/a"
-$lock = [IO.File]::Open("$laneDir/reply-drafts.lock", 'OpenOrCreate', 'ReadWrite', 'None')
-try { Assert-Throws { Add-ReplyDraftRows -LaneDir $laneDir -Rows @{ key = 'K9'; draft_no = '99' } -LockSeconds 1 } 'Add-ReplyDraftRows waits on a held lock and gives up' } finally { $lock.Dispose() }
-$job = Start-ThreadJob { $l = [IO.File]::Open($using:laneDir + '/reply-drafts.lock', 'OpenOrCreate', 'ReadWrite', 'None'); Start-Sleep -Milliseconds 1500; $l.Dispose() }
-Start-Sleep -Milliseconds 300
-$t0 = Get-Date
-Add-ReplyDraftRows -LaneDir $laneDir -Rows @{ time = 't'; key = 'K9'; msg_id = 'h9'; draft_no = '99'; action = 'SEND'; status = 'posted'; text = 'x'; post_ids = 'p1' }
-Assert-True (((Get-Date) - $t0).TotalMilliseconds -ge 800) 'and appends once the lock is free'
-$job | Wait-Job | Remove-Job
-Assert-Equal 'p1' (Get-Draft $ws 99).post_ids 'the appended row has its columns'
-Assert-True (@(Import-Csv "$laneDir/reply-drafts.csv").Count -gt 10) 'and the earlier rows are kept'
-# A draft whose last row is posted goes, whatever its older rows say.
+Send-Test $ws ($k1 + @{ Why = 'they threaten legal action' } | ForEach-Object { $_.Action = 'HOLD'; $_ }) $post $read | Out-Null
+$k1.Action = 'SEND'; $k1.Remove('Why')
+Assert-True ((Get-Draft $ws 1).status -eq 'held' -and -not $global:posted -and $global:notes[0] -match 'What is this about' -and $global:notes[0] -match 'legal action') 'a HOLD sends nothing and shows the owner both sides and why'
+Send-Test $ws @{ DraftNo = 1 } $post $read | Out-Null
+Assert-Equal 'sent' (Get-Draft $ws 1).status 'and goes on the owner''s word'
 $ws = New-DraftLane
+1..5 | ForEach-Object { Add-ReplyDraft "$ws/lanes/a" @([pscustomobject]@{ key = 'K1'; msg_id = "x$_" }) SEND sent 'Hi' | Out-Null }
 $post, $read = New-Chat
-$global:LASTEXITCODE = 0
-Send-Test $ws 10 $post $read | Out-Null
-Assert-Equal 'Retry' ($global:posted.text -join '|') 'a draft whose last row is posted is sent from that row'
+Send-Test $ws $k1 $post $read | Out-Null
+Assert-True ((Get-Draft $ws 6).status -eq 'held' -and -not $global:posted) 'a sixth answer in a day is held: it may be two machines talking'
 
-# -Resolve settles an unknown draft from the chat.
-function Resolve-Test([string]$Ws, [int]$No, $Read, [datetime]$Now = '2026-11-12T09:00:00', [switch]$Close) { & $send -Lane a -DraftNo $No -WorkspaceDir $Ws -ReadCaller $Read -Session test -LockSeconds 1 -Resolve -Close:$Close -Now $Now *>&1 }
-$late = [DateTimeOffset]::new([datetime]'2026-11-11T09:05:00', [timespan]::FromHours(8)).ToUnixTimeSeconds()
-$chatOf = { param($bodies) $msgs = @($bodies | ForEach-Object -Begin { $k = 0 } -Process { [pscustomobject]@{ fromMe = $true; body = $_; timestamp = $late + $k++ } }); { param($path, $query) $msgs }.GetNewClosure() }
+# A send that did not all arrive
 $ws = New-DraftLane
-Resolve-Test $ws 11 (& $chatOf @('A', 'B')) | Out-Null
-Assert-Equal 'sent' (Get-Draft $ws 11 | Select-Object -Last 1).status 'Resolve: every bubble found in order marks it sent'
+$post, $read = New-Chat -Drop 2
+Send-Test $ws $k1 $post $read | Out-Null
+Assert-Equal 'unknown' (Get-Draft $ws 1).status 'a missing bubble leaves it unknown'
+Send-Test $ws @{ DraftNo = 1 } $post $read | Out-Null
+Assert-True ((Get-Draft $ws 1).status -eq 'sent' -and $global:posted.Count -eq 3 -and $global:posted[2].text -eq 'We help owners like you.') 'finishing it sends only the missing bubble'
 $ws = New-DraftLane
-Resolve-Test $ws 11 (& $chatOf @()) | Out-Null
-Assert-Equal 'posted' (Get-Draft $ws 11 | Select-Object -Last 1).status 'Resolve: none found 10 minutes on puts it back to posted'
+$post, $read = New-Chat -Drop 2, 3
+Send-Test $ws $k1 $post $read | Out-Null
+Send-Test $ws @{ DraftNo = 1 } $post $read | Out-Null
+Assert-True ((Get-Draft $ws 1).status -eq 'held' -and $global:notes.Count -eq 1) 'a second failure is held and told, never tried for ever'
 $ws = New-DraftLane
-$msg = Resolve-Test $ws 11 (& $chatOf @('A')) | Out-String
-Assert-Equal 'unknown' (Get-Draft $ws 11 | Select-Object -Last 1).status 'Resolve: some found leaves it unknown'
-Assert-True ($msg -match '\[landed\] A' -and $msg -match '\[missing\] B') 'and says which bubbles landed and which did not'
-Assert-Equal 1 $LASTEXITCODE 'and exits 1'
-$msg = Resolve-Test $ws 11 (& $chatOf @('A')) -Close | Out-String
-Assert-Equal 'sent' (Get-Draft $ws 11 | Select-Object -Last 1).status 'Resolve -Close closes a partly delivered draft as sent'
-Assert-True ($msg -match 'closed as sent by the owner') 'with a note'
-$ws = New-DraftLane
-$msg = Resolve-Test $ws 11 (& $chatOf @()) -Now '2026-11-11T09:05:00' | Out-String
-Assert-Equal 'unknown' (Get-Draft $ws 11 | Select-Object -Last 1).status 'Resolve: none found within 10 minutes of marking stays unknown'
-Assert-True ($msg -match 'too early to call: check again after 09:10') 'and says when to check again'
-Assert-Equal 1 $LASTEXITCODE 'and exits 1'
-$msg = Resolve-Test $ws 11 { param($path, $query) throw 'gateway down' } | Out-String
-Assert-True ($msg -match 'read failure') 'Resolve: a failed read is reported as a read failure'
-Assert-Equal 1 $LASTEXITCODE 'and exits 1'
-Assert-Equal 'unknown' (Get-Draft $ws 11 | Select-Object -Last 1).status 'and leaves the status unchanged'
-Assert-Throws { & $send -Lane a -DraftNo 1 -WorkspaceDir $ws -ReadCaller (& $chatOf @()) -Session test -Resolve } 'Resolve refuses a draft that is not unknown'
-
-# A failed read after the send leaves the draft unknown.
+$post, $read = New-Chat -Drop 1, 2
+Send-Test $ws $k1 $post $read | Out-Null
+$global:chat += [pscustomobject]@{ id = 'z'; fromMe = $true; body = 'altered by the gateway'; timestamp = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds() }
+Send-Test $ws @{ DraftNo = 1 } $post $read | Out-Null
+Assert-True ((Get-Draft $ws 1).status -eq 'held' -and $global:posted.Count -eq 2) 'a message of ours that cannot be matched stops the resend'
 $ws = New-DraftLane
 $post, $null = New-Chat
-Send-Test $ws 1 $post { param($path, $query) throw 'gateway down' } 2>$null | Out-Null
-Assert-Equal 'unknown' (Get-Draft $ws 1).status 'a failed read after sending leaves the draft unknown'
+$script:n = 0
+Send-Test $ws $k1 $post { param($p, $q) $script:n++; if ($script:n -gt 1) { throw 'gateway down' } } | Out-Null
+Assert-Equal 'unknown' (Get-Draft $ws 1).status 'a failed read after sending leaves it unknown'
+
+# One lock for every writer, and one answer for a reply logged in two lanes
+$ws = New-DraftLane 'a', 'b'
+Assert-True (@(Get-OpenChat $ws).Count -eq 2 -and -not (Get-OpenChat $ws | Where-Object Lane -EQ 'b')) 'a reply logged in two lanes is open once'
+$lock = [IO.File]::Open("$ws/lanes/a/reply-drafts.lock", 'OpenOrCreate', 'ReadWrite', 'None')
+try { Assert-Throws { Add-ReplyDraft "$ws/lanes/a" @([pscustomobject]@{ key = 'K1'; msg_id = 'q' }) SKIP skipped -LockSeconds 1 } 'a writer waits on a held lock and gives up' } finally { $lock.Dispose() }
+
+# The blind second opinion
+$ws = New-DraftLane
+$post, $read = New-Chat
+Send-Test $ws $k1 $post $read | Out-Null
+$talk = @((& $msg 'h1' $false 'What is this about?' $hourAgo), (& $msg 'o2' $true 'our secret answer' $today.AddMinutes(-5)))
+$o = & "$desk/Get-PendingReply.ps1" -Opinion -WorkspaceDir $ws -Session test -ReadCaller { param($p, $q) $talk } | Out-String
+Assert-True ($o -match 'What is this about' -and $o -notmatch 'secret|late reply') 'the second reader never sees what was sent'
+$save = { param($a) & "$desk/Save-SecondOpinion.ps1" -Lane a -DraftNo 1 -WorkspaceDir $ws -Caller $post @a }
+Assert-Throws { & $save @{ Verdict = 'same' } } 'no verdict before an own answer'
+Assert-True ((& $save @{ Action = 'SEND'; Text = 'Mine ||| Two' }) -match 'Sorry for the late reply' ) 'saving it shows what went'
+$global:notes = @()
+& $save @{ Verdict = 'material'; Why = 'their question is not answered' } | Out-Null
+Assert-True ($global:notes.Count -eq 1 -and $global:notes[0] -match 'You might want to change this reply' -and $global:notes[0] -match 'Sorry for the late reply' -and $global:notes[0] -match 'Mine' -and $global:notes[0] -match 'not answered') 'a material difference shows the owner both versions and why'
+& $save @{ Verdict = 'material'; Why = 'again' } | Out-Null
+Assert-True ($global:notes.Count -eq 1 -and -not (Get-OpinionDue $ws)) 'once only'
+
 # Invoke-WahaDelete calls DELETE with the chat and full serialized id escaped.
 $env:WAHA_URL = 'http://invalid.test/'; $env:WAHA_SESSION = 'test'; $env:WAHA_API_KEY = 'x'
 $wa = Import-Module (Join-Path $PSScriptRoot '..\scripts\outreach-send\Send-WhatsApp.psm1') -PassThru -Force
 & $wa { function script:Invoke-RestMethod { param($Method, $Uri) $global:del = "$Method $Uri" } }
 Invoke-WahaDelete -ChatId '120363000000000001@g.us' -MessageId 'true_120363000000000001@g.us_ABC_1@lid' | Out-Null
 Assert-Equal 'Delete http://invalid.test/api/test/chats/120363000000000001%40g.us/messages/true_120363000000000001%40g.us_ABC_1%40lid' $global:del 'Invoke-WahaDelete deletes by full serialized id'
-
-# The auto-send trial: 10 sent SEND drafts in a row with unchanged text, counted after the lane's reply-trial-start.
-Import-Module (Join-Path $PSScriptRoot '..\scripts\reply-desk\ReplyDrafts.psm1') -Force
-$t = Join-Path (New-TestLane) 'lanes/a'; New-Item -ItemType Directory $t -Force | Out-Null
-$row = { param($no, $text, $status = 'sent', $action = 'SEND') [pscustomobject]@{ time = ''; key = 'K1'; msg_id = "m$no"; draft_no = $no; action = $action; status = $status; text = $text; post_ids = '' } }
-$rows = @(foreach ($n in 1..2) { & $row $n 'before the trial' }) + @(foreach ($n in 3..11) { & $row $n 'clean' }) + @(& $row 12 'skip' 'posted' 'SKIP') + @(& $row 13 'waiting' 'posted')
-Set-Content "$t/reply-trial-start" '2'
-$rows | Export-Csv "$t/reply-drafts.csv" -Encoding utf8
-Assert-Equal 9 (Get-CleanStreak $t) 'drafts up to reply-trial-start, SKIP and unsent drafts do not count'
-Assert-True (-not (Test-AutoSendReady $t)) 'nine clean drafts: not ready'
-Assert-Throws { & $send -Lane a -DraftNo 13 -WorkspaceDir (Split-Path (Split-Path $t)) -Session test -Auto } '-Auto is refused before the trial passes'
-($rows + @(& $row 14 'clean')) | Export-Csv "$t/reply-drafts.csv" -Encoding utf8
-Assert-True (Test-AutoSendReady $t) 'ten clean drafts in a row: ready'
-$env:REPLY_DRAFT_HEADLESS = '1'
-Assert-Throws { & $send -Lane a -DraftNo 13 -WorkspaceDir (Split-Path (Split-Path $t)) -Session test } 'a headless run cannot send without -Auto'
-Remove-Item Env:REPLY_DRAFT_HEADLESS
-($rows + @(& $row 14 'first') + @(& $row 14 'changed')) | Export-Csv "$t/reply-drafts.csv" -Encoding utf8
-Assert-Equal 0 (Get-CleanStreak $t) 'a draft whose text changed resets the count'
-Remove-Item "$t/reply-trial-start"
-($rows | Select-Object -First 11) | Export-Csv "$t/reply-drafts.csv" -Encoding utf8
-Assert-Equal 11 (Get-CleanStreak $t) 'with no reply-trial-start every draft counts'
 
 Complete-Test

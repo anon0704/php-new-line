@@ -1,12 +1,15 @@
 # The WhatsApp reply desk: captures replies to sent messages, records and classifies them, and syncs prospect status.
-# It writes only replies.csv, reply-pings.csv and do-not-contact.csv in a lane, and changes status only through Set-ProspectStatus.
-# Replies live in the workspace, never in git. Nothing here sends a reply.
+# It starts one headless run per unanswered chat, finishes a send left part-way, posts each exchange to the lane's notify chat, and
+# debugs itself when replies stop going out. Only Send-ReplyDraft.ps1 sends to a prospect. Replies live in the workspace, never in git.
 
 Import-Module (Join-Path $PSScriptRoot '..\outreach-send\SendLog.psm1')
 Import-Module (Join-Path $PSScriptRoot '..\outreach-send\Send-WhatsApp.psm1')
 Import-Module (Join-Path $PSScriptRoot '..\outreach-send\SendNotice.psm1')
 Import-Module (Join-Path $PSScriptRoot '..\prospect-engine\Register.psm1')
+Import-Module (Join-Path $PSScriptRoot '..\outreach-send\TimeoutPings.psm1')
 Import-Module (Join-Path $PSScriptRoot 'ReplyClass.psm1')
+Import-Module (Join-Path $PSScriptRoot 'ReplyDrafts.psm1')
+Import-Module (Join-Path $PSScriptRoot 'SecondOpinion.psm1')
 
 $script:PageSize = 100
 $script:MaxPages = 200
@@ -14,7 +17,7 @@ $script:Stamp = 'reply-desk-last-run'
 $script:Sweep = 'reply-desk-last-sweep'
 
 function Get-ReplyFiles([string]$LaneDir) {
-    [pscustomobject]@{ Replies = Join-Path $LaneDir 'replies.csv'; Pings = Join-Path $LaneDir 'reply-pings.csv'; DoNotContact = Join-Path $LaneDir 'do-not-contact.csv' }
+    [pscustomobject]@{ Replies = Join-Path $LaneDir 'replies.csv'; DoNotContact = Join-Path $LaneDir 'do-not-contact.csv' }
 }
 
 function Get-Digits([string]$Text) { $Text -replace '\D', '' }
@@ -136,84 +139,131 @@ function Invoke-ReplyCapture {
     $out
 }
 
-$script:ClassLabel = @{ stop = 'stop request'; source = 'source question'; context = 'context question'; refusal = 'refusal'; interest = 'interest or a question' }
-
-function Get-ReplyAge([datetime]$Now, [string]$Time) {
-    $span = $Now - [datetime]$Time
-    if ($span.TotalHours -lt 24) { return }
-    "earlier reply, $([int][Math]::Floor($span.TotalDays)) day(s) ago"
+function Complete-ReplyDrafts {
+    # Finishes a send left part-way for 10 minutes, then posts one notice per answered reply: their words on top, ours below. A failed post is retried next run.
+    param([string]$WorkspaceDir, [scriptblock]$PostCaller, [scriptblock]$Finisher, [datetime]$Now)
+    $recent = @(Get-AnsweredDraft $WorkspaceDir | Where-Object { $_.Action -eq 'SEND' -and [datetime]$_.Time -gt $Now.AddDays(-2) })
+    foreach ($d in $recent | Where-Object { $_.Status -in 'ready', 'unknown' -and [datetime]$_.Time -lt $Now.AddMinutes(-10) }) {
+        try { & $Finisher $d.Lane $d.DraftNo | Out-Null } catch { Write-Warning "Draft $($d.DraftNo): $_" }
+    }
+    foreach ($d in $recent | Where-Object { $_.Status -eq 'sent' -and -not $_.PostIds }) {
+        try {
+            $r = & $PostCaller '/api/sendText' @{ chatId = (Get-NoticeChat $d.LaneDir); text = "*Replied: $($d.Lane) · $($d.Company)*`n`n$(Format-Exchange $d)" }
+            $id = if ($r.id._serialized) { $r.id._serialized } elseif ($r.id) { "$($r.id)" } else { 'posted' }
+            Set-ReplyDraft $d.LaneDir $d.DraftNo @{ post_ids = $id }
+        } catch { Write-Warning "Notice for draft $($d.DraftNo): $_" }
+    }
 }
 
-function Send-ReplyPings {
-    # One WhatsApp post per human or stop reply not yet pinged, to the lane's notify_to chat; a failed post is retried next run.
-    # Posts only: nothing is read from the chat, and no send-log row is written.
-    param(
-        [Parameter(Mandatory)][string]$WorkspaceDir,
-        [scriptblock]$Caller = { param($path, $body) Invoke-Waha $path $body -TimeoutSec 20 },
-        [datetime]$Now = (Get-SgNow)
-    )
-    $sent = 0; $failed = 0
-    foreach ($lane in Get-ChildItem -LiteralPath (Join-Path $WorkspaceDir 'lanes') -Directory -ErrorAction SilentlyContinue) {
-        $dir = $lane.FullName
-        if (-not (Get-ReplyOwner $dir)) { continue }
-        $files = Get-ReplyFiles $dir
-        $pinged = @{}; foreach ($p in Read-Csv $files.Pings) { $pinged[$p.msg_id] = $true }
-        foreach ($r in Read-Csv $files.Replies | Where-Object { Test-HumanReplyClass $_.class } | Sort-Object time) {
-            if ($pinged.ContainsKey($r.msg_id)) { continue }
-            $co = try { Get-Company $dir $r.key } catch { $null }
-            $name = if ($co -and $co.name) { $co.name } else { $r.key }
-            $age = Get-ReplyAge $Now $r.time
-            $head = "*Reply: $($lane.Name) · $name* ($($script:ClassLabel[$r.class])$(if ($age) { ", $age" }))"
-            $text = "$head`n`"$($r.text)`"`n`nDraft coming: the reply-draft skill drafts and reviews it."
-            try {
-                & $Caller '/api/sendText' @{ chatId = (Get-NoticeChat $dir); text = $text } | Out-Null
-                [pscustomobject]@{ time = $Now.ToString('s'); key = $r.key; msg_id = $r.msg_id; class = $r.class } | Export-Csv -LiteralPath $files.Pings -Append -NoTypeInformation -Encoding utf8
-                $sent++
-            } catch { $failed++ }
+function Get-RunArgs {
+    # The arguments of one headless run: listed tools and folders only. Reply: one chat, sending only through the named scripts.
+    # Repair: debugs the engine in its own worktree; REPLY_REPAIR stops it messaging a prospect.
+    param([Parameter(Mandatory)][ValidateSet('Reply', 'Opinion', 'Repair')][string]$Kind, [string]$Chat, [string[]]$Dirs, [string]$Stamp)
+    $add = ($Dirs | ForEach-Object { '"' + $_ + '"' }) -join ' '
+    $common = "--permission-mode dontAsk --permission-prompts none --add-dir $add"
+    $named = { param($names) ($names | ForEach-Object { "`"PowerShell(./scripts/reply-desk/$_`:*)`"" }) -join ' ' }
+    switch ($Kind) {
+        'Reply' { "-p `"/reply-draft $Chat`" --model sonnet --max-budget-usd 5 $common --allowedTools Read Glob Grep Skill Agent WebSearch $(& $named 'Get-PendingReply.ps1', 'Send-ReplyDraft.ps1') --disallowedTools Bash Edit Write WebFetch" }
+        'Opinion' { "-p `"/reply-draft second opinion`" --model sonnet --max-budget-usd 3 $common --allowedTools Read Glob Grep Skill WebSearch $(& $named 'Get-PendingReply.ps1', 'Save-SecondOpinion.ps1') --disallowedTools Bash Edit Write WebFetch" }
+        'Repair' { "-p `"Replies to prospects are not going out: the headless reply-draft run failed twice on one chat. Follow 'Repair' in .claude/skills/reply-draft/SKILL.md.`" --worktree reply-repair-$Stamp --model opus --max-budget-usd 20 $common --allowedTools Read Glob Grep Skill Agent Edit Write PowerShell --disallowedTools `"PowerShell(Remove-Item:*)`" `"PowerShell(curl:*)`" `"PowerShell(Invoke-WebRequest:*)`" Bash WebFetch" }
+    }
+}
+
+function Test-RunBusy([string]$WorkspaceDir, [string]$Kind) {
+    try { [IO.File]::Open((Join-Path $WorkspaceDir "reply-run-$($Kind.ToLower()).lock"), 'OpenOrCreate', 'ReadWrite', 'None').Dispose(); $false } catch [IO.IOException] { $true }
+}
+
+function Get-NewestLog([string]$WorkspaceDir, [string]$Kind) {
+    Get-ChildItem -LiteralPath (Join-Path $WorkspaceDir 'logs') -Filter "reply-run-$($Kind.ToLower())-*.log" -ErrorAction SilentlyContinue | Sort-Object Name | Select-Object -Last 1
+}
+
+function Get-OwnerFault([string]$WorkspaceDir) {
+    # The problem and the step only the owner can take, from the newest run's log; nothing when the fault is the engine's. Claude's own errors start the log.
+    $log = Get-NewestLog $WorkspaceDir 'Reply'
+    $text = if ($log) { "$(Get-Content -LiteralPath $log.FullName -TotalCount 1)" }
+    if ($text -match '^(Failed to authenticate|Invalid API key|Not logged in|Please run /login)') { 'Claude is logged out on the PC.', 'Open PowerShell on the PC, type claude, press Enter, then type /login and sign in.' }
+    elseif ($text -match "^(You've hit your|Claude (AI )?usage limit|You've reached your)") { "The Claude usage limit is reached: $text", 'Wait for the reset, or raise the limit in the Claude app.' }
+}
+
+function Invoke-ReplyWatch {
+    # Starts a run for the oldest chat due one and keeps reply-watch.json: tries per chat, and the one open incident. Two failed runs on a chat open an incident:
+    # a fault only the owner can fix is told at once; any other starts a repair run, and she hears when they have been answered, or after an hour if it did not work.
+    param([string]$WorkspaceDir, [scriptblock]$PostCaller, [scriptblock]$Launcher, [scriptblock]$SessionCaller, [scriptblock]$Pinger, [datetime]$Now)
+    $path = Join-Path $WorkspaceDir 'reply-watch.json'
+    $s = try { Get-Content -LiteralPath $path -Raw -ErrorAction Stop | ConvertFrom-Json -AsHashtable } catch { @{} }   # a missing or damaged file starts afresh
+    if (-not $s.chats) { $s.chats = @{} }
+    $at = $Now.ToString('s')
+    $open = @(Get-OpenChat $WorkspaceDir)
+    $wa = try { "$(& $SessionCaller)" } catch { 'unreachable' }
+    $tell = { param($dir, $text) try { if ($wa -eq 'WORKING') { & $PostCaller '/api/sendText' @{ chatId = (Get-NoticeChat $dir); text = $text } | Out-Null } else { & $Pinger $text }; $true } catch { $false } }
+    $anyLane = (Get-ReplyLanes $WorkspaceDir | Select-Object -First 1).FullName
+    if (-not $anyLane) { return }
+
+    # WhatsApp itself: a dropped session is restarted; one that stays down 5 minutes is told on Telegram, once.
+    if ($wa -eq 'WORKING') {
+        if ($s.down -and $s.down.told) { [void](& $tell $anyLane "*Fixed:* WhatsApp is connected again; replies and sends have resumed.") }
+        $s.Remove('down')
+    } else {
+        if (-not $s.down) { $s.down = @{ since = $at; told = $false } }
+        if ($wa -notin 'SCAN_QR_CODE', 'STARTING') { try { & $PostCaller "/api/sessions/$(Get-SendSetting WAHA_SESSION)/restart" @{} | Out-Null } catch { } }
+        if (-not $s.down.told -and $Now -ge ([datetime]$s.down.since).AddMinutes(5)) {
+            $s.down.told = & $tell $anyLane "Outreach: WhatsApp is $wa, so no reply can go out; a restart did not fix it. Please scan the QR code on the gateway dashboard$(if ($wa -eq 'unreachable') { ', after starting Docker on the PC' })."
         }
     }
-    [pscustomobject]@{ Sent = $sent; Failed = $failed }
-}
 
-function Get-UndraftedLane([string]$WorkspaceDir) {
-    # The first lane with a human reply that has no row in reply-drafts.csv.
-    foreach ($lane in Get-ChildItem -LiteralPath (Join-Path $WorkspaceDir 'lanes') -Directory) {
-        $done = @{}; foreach ($d in Read-Csv (Join-Path $lane.FullName 'reply-drafts.csv')) { $done[$d.msg_id] = $true }
-        if (Read-Csv (Get-ReplyFiles $lane.FullName).Replies | Where-Object { (Test-HumanReplyClass $_.class) -and -not $done[$_.msg_id] }) { return $lane.FullName }
+    foreach ($id in @($s.chats.Keys)) { if ($id -notin $open.Chat) { $s.chats.Remove($id) } }
+    $i = $s.incident
+    if ($i -and $i.chat -notin $open.Chat) {
+        $d = Get-AnsweredDraft $WorkspaceDir | Where-Object { $_.Replies.chat -contains $i.chat } | Sort-Object DraftNo | Select-Object -Last 1
+        $fix = if ($i.repair) { $log = Get-NewestLog $WorkspaceDir 'Repair'; (Get-Content -LiteralPath $log.FullName | Where-Object { $_ -match '^(Problem|Fix|Checks):' }) -join "`n" }
+        if (-not $fix) { $fix = "Problem: $($i.problem)`nFix: the next try went through." }
+        if ($d.Status -ne 'unknown' -and (& $tell $i.dir "*Fixed: replies were stuck on $($d.Company)*`n$fix`nNow: $(switch ($d.Status) { 'sent' { "they have been replied to ($(([datetime]$d.Time).ToString('d MMM HH:mm')))" } 'held' { 'their reply is waiting for you' } default { 'no reply was needed' } }).")) { $s.Remove('incident'); $i = $null }
     }
-}
 
-function Get-ReplyDraftArgs {
-    # The headless reply-draft run: listed tools and folders only, no web calls from the shell, and a spend cap.
-    param([string[]]$Dirs)
-    $add = ($Dirs | ForEach-Object { '"' + $_ + '"' }) -join ' '
-    '-p "/reply-draft" --model sonnet --permission-mode dontAsk --permission-prompts none --max-budget-usd 5 --add-dir ' + $add + ' --allowedTools "Read Glob Grep Skill Agent WebSearch PowerShell" --disallowedTools "PowerShell(git push:*)" "PowerShell(Remove-Item:*)" "PowerShell(Invoke-WebRequest:*)" "PowerShell(curl:*)" "Bash" "Edit" "Write" "WebFetch"'
+    if ($open -and $wa -eq 'WORKING' -and -not (Test-RunBusy $WorkspaceDir 'Reply')) {
+        $stuck = $open | Where-Object { $s.chats[$_.Chat].tries -ge 2 } | Select-Object -First 1
+        if ($stuck -and -not $i) {
+            $problem, $step = Get-OwnerFault $WorkspaceDir
+            $i = $s.incident = @{ chat = $stuck.Chat; dir = $stuck.LaneDir; since = $at; told = $false; repair = $false; problem = $(if ($problem) { $problem } else { 'the drafting run ended twice without an answer.' }); step = "$step" }
+            if (-not $step -and (-not $s.repaired -or [datetime]$s.repaired -lt $Now.AddHours(-12))) { $i.repair = $true; $s.repaired = $at; & $Launcher 'Repair' '' }
+        }
+        if ($i -and -not $i.told -and ($i.step -or ($Now -ge ([datetime]$i.since).AddMinutes(60) -and -not (Test-RunBusy $WorkspaceDir 'Repair')))) {
+            $step = if ($i.step) { $i.step } else { 'Open Claude and say: debug the reply desk.' }
+            $i.told = & $tell $i.dir "*Needs you: $($open.Count) prospect(s) waiting for a reply*`nProblem: $($i.problem)`nWhat to do: $step`nReplies resume by themselves once it is done."
+        }
+        # Two quick tries, then one every 15 minutes, so one bad chat never blocks the others.
+        $next = $open | Where-Object { $c = $s.chats[$_.Chat]; -not $c -or $c.tries -lt 2 -or [datetime]$c.last -le $Now.AddMinutes(-15) } | Select-Object -First 1
+        if ($next) {
+            $s.chats[$next.Chat] = @{ tries = 1 + [int]$s.chats[$next.Chat].tries; last = $at }
+            & $Launcher 'Reply' $next.Chat
+        }
+    }
+    $s | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $path -Encoding utf8
+    [bool]$next
 }
 
 function Invoke-ReplyDesk {
-    # One run: capture and record new replies, ping the human ones, and start a headless reply-draft run when one has no draft.
+    # One run: record new replies, finish and report the ones answered, then start whatever is due.
     param(
         [Parameter(Mandatory)][string]$WorkspaceDir,
         [scriptblock]$ReadCaller = { param($path, $query) Invoke-WahaGet $path $query },
         [scriptblock]$PostCaller = { param($path, $body) Invoke-Waha $path $body -TimeoutSec 20 },
         [string]$Session = (Get-SendSetting WAHA_SESSION),
         [datetime]$Now = (Get-SgNow),
-        [scriptblock]$Launcher = { Start-Process pwsh -WindowStyle Hidden -ArgumentList '-NoProfile', '-File', "`"$(Join-Path $PSScriptRoot 'Start-ReplyDraftRun.ps1')`"" }
+        [scriptblock]$SessionCaller = { (Invoke-WahaGet "/api/sessions/$(Get-SendSetting WAHA_SESSION)").status },
+        [scriptblock]$Pinger = { param($t) Send-TelegramText $t },
+        [scriptblock]$Finisher = { param($lane, $no) & (Join-Path $PSScriptRoot 'Send-ReplyDraft.ps1') -Lane $lane -DraftNo $no },
+        [scriptblock]$Launcher = { param($kind, $chat) Start-Process pwsh -WindowStyle Hidden -ArgumentList (@('-NoProfile', '-File', "`"$(Join-Path $PSScriptRoot 'Start-ReplyRun.ps1')`"", '-Kind', $kind) + $(if ($chat) { '-Chat', $chat })) }
     )
     $cap = Invoke-ReplyCapture -WorkspaceDir $WorkspaceDir -Caller $ReadCaller -Session $Session -Now $Now
-    $ping = Send-ReplyPings -WorkspaceDir $WorkspaceDir -Caller $PostCaller -Now $Now
-    # The stamp holds the last start and the starts since every reply was drafted; 30 minutes apart, longer than a run may take; from the third, each start pings and they slow to every 4 hours.
-    $stamp = Join-Path $WorkspaceDir 'reply-draft-run.stamp'
-    $lane = Get-UndraftedLane $WorkspaceDir
-    $last = [datetime]::MinValue; $tries = 0
-    if (Test-Path -LiteralPath $stamp) { $t, $n = "$(Get-Content -LiteralPath $stamp -Raw)".Trim() -split ' '; [void][datetime]::TryParse($t, [ref]$last); [void][int]::TryParse($n, [ref]$tries) }
-    if (-not $lane) { Remove-Item -LiteralPath $stamp -ErrorAction SilentlyContinue }
-    $launch = $lane -and $last -lt $Now.AddMinutes($(if ($tries -lt 3) { -30 } else { -240 }))
-    if ($launch) {
-        Set-Content -LiteralPath $stamp "$($Now.ToString('s')) $($tries + 1)"; & $Launcher
-        if ($tries -ge 2) { try { & $PostCaller '/api/sendText' @{ chatId = (Get-NoticeChat $lane); text = "Auto-drafting has started $($tries + 1) times and replies are still waiting; it retries every 4 hours. Cause: the newest reply-draft log in the workspace logs folder." } | Out-Null } catch { } }
+    Complete-ReplyDrafts $WorkspaceDir $PostCaller $Finisher $Now
+    $launched = Invoke-ReplyWatch $WorkspaceDir $PostCaller $Launcher $SessionCaller $Pinger $Now
+    # The in-app second opinion runs hourly; one it has not given after 90 minutes is given headless, at most twice an hour.
+    $mark = Join-Path $WorkspaceDir 'second-opinion-last'
+    if ((Get-OpinionDue $WorkspaceDir 90 $Now) -and -not (Test-RunBusy $WorkspaceDir 'Opinion') -and (-not (Test-Path -LiteralPath $mark) -or [datetime]"$(Get-WorkspaceStamp $WorkspaceDir 'second-opinion-last')" -lt $Now.AddMinutes(-30))) {
+        Set-Content -LiteralPath $mark $Now.ToString('s'); & $Launcher 'Opinion' ''
     }
-    [pscustomobject]@{ New = $cap.New; Pinged = $ping.Sent; PingFailed = $ping.Failed; ReadErrors = $cap.Errors; Launched = $launch }
+    [pscustomobject]@{ New = $cap.New; ReadErrors = $cap.Errors; Launched = [bool]$launched }
 }
 
-Export-ModuleMember -Function Invoke-ReplyCapture, Send-ReplyPings, Invoke-ReplyDesk, Get-ReplyFiles, Get-ReplyDraftArgs
+Export-ModuleMember -Function Invoke-ReplyCapture, Invoke-ReplyDesk, Get-ReplyFiles, Get-RunArgs
