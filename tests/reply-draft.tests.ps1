@@ -90,6 +90,8 @@ Assert-True ((Get-Draft $ws 1).status -eq 'superseded' -and -not $global:posted 
 $global:chat = @((& $msg 'm1' $true 'Hi, Letitia here myself' $today.AddMinutes(-10)), $later)
 Send-Test $ws @{ Chat = '6591110001@c.us'; LastMsg = 'h9'; Action = 'SEND'; Text = 'Sure.' } $post $read | Out-Null
 Assert-True ((Get-Draft $ws 2).status -eq 'held' -and -not $global:posted -and $global:notes[0] -match 'already talking') 'an answer into a conversation a person here is having is held'
+Send-Test $ws @{ DraftNo = 2 } $post $read | Out-Null
+Assert-Equal 'sent' (Get-Draft $ws 2).status 'and the owner can still release it'
 foreach ($bad in 'see example.com/pay', 'call 9 111 0001 2', 'only 500 dollars') { Assert-Throws { Send-Test $ws @{ Chat = '222@lid'; LastMsg = 'h2'; Action = 'SEND'; Text = $bad } $post $read } "refused: $bad" }
 
 # HOLD and the daily limit go to the owner

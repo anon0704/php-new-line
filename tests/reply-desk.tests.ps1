@@ -238,7 +238,7 @@ Assert-Equal 3 $global:launched.Count 'nothing starts while a run is working'
 Step-Desk $ws8 $now.AddMinutes(18) | Out-Null
 Assert-Equal 'Reply 6591110022@c.us' $global:launched[-1] 'it keeps trying every 15 minutes'
 New-Item -ItemType Directory "$ws8/logs" -Force | Out-Null
-Set-Content "$ws8/logs/reply-run-repair-1.log" "Done.`nProblem: a script could not start.`nFix: the path was corrected.`nChecks: all green."
+Set-Content "$ws8/logs/reply-run-repair-99990101-000000.log" "Done.`nProblem: a script could not start.`nFix: the path was corrected.`nChecks: all green."
 $null = Set-Draft $lane8 'q2a' 'Q2' 'sent' $now.AddMinutes(20)
 Step-Desk $ws8 $now.AddMinutes(21) | Out-Null
 $fixed = @($global:posts | Where-Object { $_.text -match '^\*Fixed' })
@@ -251,9 +251,11 @@ $global:posts = @(); $global:launched = @()
 0..5 | ForEach-Object { Step-Desk $ws12 $now.AddMinutes($_) | Out-Null }
 Assert-Equal 1 @($global:posts | Where-Object { $_.text -match 'Needs you.*Quill' }).Count 'a held answer she was not told of is told once'
 New-Item -ItemType Directory "$ws12/logs" -Force | Out-Null
-Set-Content "$ws12/logs/reply-run-repair-1.log" "Problem: the disk is full.`nNeeds you: free some space on drive C."
+Set-Content "$ws12/logs/reply-run-repair-20200101-000000.log" 'Needs you: an old step.'
+Set-Content "$ws12/logs/reply-run-repair-99990101-000000.log" "Problem: the disk is full.`nNeeds you: free some space on drive C."
 6..7 | ForEach-Object { Step-Desk $ws12 $now.AddMinutes($_) | Out-Null }
 Assert-Equal 1 @($global:posts | Where-Object { $_.text -match 'What to do: free some space' }).Count 'the step the repair run found is told once, without waiting an hour'
+Assert-Equal 0 @($global:posts | Where-Object { $_.text -match 'old step' }).Count 'never a step from an earlier repair'
 [pscustomobject]@{ time = 'x'; key = 'Q2'; number = '6591110022'; msg_id = 'zz' } | Export-Csv "$lane12/do-not-contact.csv" -Append
 $global:posts = @(); Step-Desk $ws12 $now.AddMinutes(8) | Out-Null
 Assert-Equal 0 $global:posts.Count 'and one who asked to stop is not reported as answered'

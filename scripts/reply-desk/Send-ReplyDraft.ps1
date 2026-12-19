@@ -43,18 +43,18 @@ function Get-Inbound($Msgs, [long]$Since) {
     @($Msgs | Where-Object { -not $_.fromMe -and [long]$_.timestamp -gt $Since -and -not $auto["$($_.id)"] })
 }
 function Get-HandWritten($Msgs, [string]$Key) {
-    # Messages a person here typed: follow-ups stop at the first reply, so after it every message of ours that is no draft's bubble is theirs.
+    # Messages a person here typed since the prospect first replied: not a draft's bubble, nor within 5 minutes of a logged send.
     $first = Import-Csv -LiteralPath (Join-Path $dir 'replies.csv') | Where-Object { $_.key -eq $Key -and $_.class -ne 'auto' } | ForEach-Object { ConvertTo-Epoch $_.time } | Sort-Object | Select-Object -First 1
     $known = @(Read-ReplyDrafts $dir | Where-Object key -EQ $Key | ForEach-Object { Get-Bubbles $_.text })
-    @($Msgs | Where-Object { $_.fromMe -and [long]$_.timestamp -gt $first -and (Get-Plain $_.body) -cnotin $known })
+    $sends = @(Read-SendLog $dir 'whatsapp' | Where-Object key -EQ $Key | ForEach-Object { ConvertTo-Epoch $_.time })
+    @($Msgs | Where-Object { $at = [long]$_.timestamp; $_.fromMe -and $_.body -and $at -gt $first -and (Get-Plain $_.body) -cnotin $known -and -not ($sends | Where-Object { [Math]::Abs($_ - $at) -le 300 }) })
 }
 function Suspend-Draft([int]$N, [string]$Reason) {
-    Set-ReplyDraft $dir $N @{ status = 'held'; post_ids = '' }
+    Set-ReplyDraft $dir $N @{ status = 'held'; post_ids = 'posted' }
     $d = Get-AnsweredDraft $WorkspaceDir | Where-Object { $_.Lane -eq $Lane -and $_.DraftNo -eq $N }
     try {
         & $Caller '/api/sendText' @{ chatId = (Get-NoticeChat $dir); text = (Format-Held $d $Reason) } | Out-Null
-        Set-ReplyDraft $dir $N @{ post_ids = 'posted' }
-    } catch { Write-Warning "Draft ${N}: $_" }   # the desk posts it next minute
+    } catch { Write-Warning "Draft ${N}: $_"; Set-ReplyDraft $dir $N @{ post_ids = '' } }   # the desk posts it next minute
     "draft ${N}: held: $Reason"
 }
 
@@ -94,7 +94,7 @@ Invoke-WithReplyDraftLock $dir {
         if ($new) { Set-ReplyDraft $dir $n @{ status = 'superseded' }; return "draft ${n}: not sent: they wrote again, and the next answer covers it" }
         $since = (ConvertTo-Epoch $d.Time) - 60
         $seen = Find-Bubbles $to[0] $bubbles $since
-        if ($seen.Ours -gt $seen.Found) { return Suspend-Draft $n 'part of it may have gone, in a form the check cannot match; look at the chat' }
+        if ($d.Status -eq 'unknown' -and $seen.Ours -gt $seen.Found) { return Suspend-Draft $n 'part of it may have gone, in a form the check cannot match; look at the chat' }
         $skip = $seen.Found
     } else { $since = (ConvertTo-Epoch $d.Time) - 60 }
     Set-ReplyDraft $dir $n @{ status = 'unknown' }   # before the first bubble, so a crash never leaves it ready

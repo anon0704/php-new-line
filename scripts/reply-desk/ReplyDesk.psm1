@@ -173,8 +173,8 @@ function Test-RunBusy([string]$WorkspaceDir, [string]$Kind) {
     try { [IO.File]::Open((Join-Path $WorkspaceDir "reply-run-$($Kind.ToLower()).lock"), 'OpenOrCreate', 'ReadWrite', 'None').Dispose(); $false } catch [IO.IOException] { $true }
 }
 
-function Get-NewestLog([string]$WorkspaceDir, [string]$Kind) {
-    Get-ChildItem -LiteralPath (Join-Path $WorkspaceDir 'logs') -Filter "reply-run-$($Kind.ToLower())-*.log" -ErrorAction SilentlyContinue | Sort-Object Name | Select-Object -Last 1
+function Get-NewestLog([string]$WorkspaceDir, [string]$Kind, [datetime]$Since = 0) {
+    Get-ChildItem -LiteralPath (Join-Path $WorkspaceDir 'logs') -Filter "reply-run-$($Kind.ToLower())-*.log" -ErrorAction SilentlyContinue | Where-Object Name -GE "reply-run-$($Kind.ToLower())-$($Since.ToString('yyyyMMdd-HHmmss'))" | Sort-Object Name | Select-Object -Last 1
 }
 
 function Get-OwnerFault([string]$WorkspaceDir) {
@@ -218,7 +218,7 @@ function Invoke-ReplyWatch {
         if (-not $d) { $s.Remove('incident'); $i = $null }   # they asked to stop meanwhile
     }
     if ($i -and $d) {
-        $fix = if ($i.repair) { (Get-NewestLog $WorkspaceDir 'Repair' | Get-Content | Where-Object { $_ -match '^(Problem|Fix|Checks):' }) -join "`n" }
+        $fix = if ($i.repair) { (Get-NewestLog $WorkspaceDir 'Repair' $i.since | Get-Content | Where-Object { $_ -match '^(Problem|Fix|Checks):' }) -join "`n" }
         if (-not $fix) { $fix = "Problem: $($i.problem)`nFix: the next try went through." }
         if ($d.Status -notin 'ready', 'unknown' -and (& $tell $i.dir "*Fixed: replies were stuck on $($d.Company)*`n$fix`nNow: $(switch ($d.Status) { 'sent' { "they have been replied to ($(([datetime]$d.Time).ToString('d MMM HH:mm')))" } 'held' { 'their reply is waiting for you' } 'owner-answered' { 'someone here had already answered them' } default { 'no reply was needed' } }).")) { $s.Remove('incident'); $i = $null }
     }
@@ -230,7 +230,7 @@ function Invoke-ReplyWatch {
             $i = $s.incident = @{ chat = $stuck.Chat; msg = $stuck.Replies[-1].msg_id; dir = $stuck.LaneDir; since = $at; told = $false; repair = $false; problem = $(if ($problem) { $problem } else { 'the drafting run ended without an answer.' }); step = "$step" }
             if (-not $step -and (-not $s.repaired -or [datetime]$s.repaired -lt $Now.AddHours(-12))) { $i.repair = $true; $s.repaired = $at; $launch += , @('Repair', '') }
         }
-        if ($i.repair -and -not $i.step -and -not (Test-RunBusy $WorkspaceDir 'Repair') -and "$(Get-NewestLog $WorkspaceDir 'Repair' | Get-Content -Raw)" -match '(?m)^Needs you: (.+)$') { $i.step = $Matches[1].Trim() }
+        if ($i.repair -and -not $i.step -and -not (Test-RunBusy $WorkspaceDir 'Repair') -and "$(Get-NewestLog $WorkspaceDir 'Repair' $i.since | Get-Content -Raw)" -match '(?m)^Needs you: (.+)$') { $i.step = $Matches[1].Trim() }
         if ($i -and -not $i.told -and ($i.step -or ($Now -ge ([datetime]$i.since).AddMinutes(60) -and -not (Test-RunBusy $WorkspaceDir 'Repair')))) {
             $step = if ($i.step) { $i.step } else { 'Open Claude and say: debug the reply desk.' }
             $i.told = & $tell $i.dir "*Needs you: $($open.Count) prospect(s) waiting for a reply*`nProblem: $($i.problem)`nWhat to do: $step`nReplies resume by themselves once it is done."
