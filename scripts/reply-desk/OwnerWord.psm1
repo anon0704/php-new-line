@@ -1,9 +1,11 @@
 # What the desk asks the owner on their own WhatsApp (OWNER_MOBILE) and what it does with the answer: send, skip, or their words for a new answer.
+# Their ok to an agreed visit puts it in the calendar of the lane's visit_calendar.
 # An answer they approve is added to the list in the workspace's rules/messaging.md, "What a reply may answer".
 $ErrorActionPreference = 'Stop'
 
 Import-Module (Join-Path $PSScriptRoot '..\outreach-send\SendLog.psm1')
 Import-Module (Join-Path $PSScriptRoot '..\outreach-send\Send-WhatsApp.psm1')
+Import-Module (Join-Path $PSScriptRoot '..\outreach-send\Send-Email.psm1')
 Import-Module (Join-Path $PSScriptRoot '..\prospect-engine\Register.psm1')
 Import-Module (Join-Path $PSScriptRoot 'ReplyDrafts.psm1')
 Import-Module (Join-Path $PSScriptRoot 'Visit.psm1')
@@ -12,7 +14,7 @@ $script:Stamp = 'owner-word-last'
 
 function Get-OwnerChat { ConvertTo-ChatId (Get-SendSetting OWNER_MOBILE) }
 
-function Receive-OwnerWord([string]$WorkspaceDir, [scriptblock]$ReadCaller, [scriptblock]$PostCaller, [scriptblock]$Finisher, [string]$Session, [datetime]$Now) {
+function Receive-OwnerWord([string]$WorkspaceDir, [scriptblock]$ReadCaller, [scriptblock]$PostCaller, [scriptblock]$Finisher, [string]$Session, [datetime]$Now, [scriptblock]$MailCaller = { param($m) Send-SmtpMessage $m }) {
     # Reads the owner's messages since the last one handled, once they have stopped typing for a minute, and acts on each draft they name.
     $live = @(Get-AnsweredDraft $WorkspaceDir | Where-Object { $_.Action -eq 'SEND' -and [datetime]$_.Time -gt $Now.AddDays(-14) -and ($_.Status -eq 'held' -or ($_.Status -eq 'sent' -and $_.Told)) })
     if (-not $live) { return }
@@ -29,31 +31,35 @@ function Receive-OwnerWord([string]$WorkspaceDir, [scriptblock]$ReadCaller, [scr
     if (-not $new -or [long]@($new)[-1].timestamp -gt (& $epoch $Now) - 60) { return }
 
     $letters = -join (Get-ReplyLanes $WorkspaceDir | ForEach-Object { $_.Name[0] })
-    $said = [ordered]@{}; $to = $null; $asked = $false
+    $said = [ordered]@{}; $to = $null; $asked = $false; $loose = $false   # loose: $to was understood from the words, not given by its number
     foreach ($m in $new) {
+        $first = $true
         foreach ($line in "$($m.body)" -split '\r?\n' | ForEach-Object { $_.Trim() } | Where-Object { $_ }) {
             if ($line -match "^\W*([$letters]\d+)\b[\s:,.-]*(.*)$") {
                 $label = $Matches[1].ToUpper(); $line = $Matches[2]; $named = @($live | Where-Object { (Get-DraftLabel $_) -eq $label })
                 if ($named.Count -ne 1) { & $say $(if ($named) { "Two lanes have a $label. Release it in a Claude session." } else { "$label is not waiting for you. I did nothing with it." }); $to = $null; $asked = $true; continue }   # nor do the lines below it go to another draft
-                $to = $named[0]
-            } elseif (-not $to) {
-                if ($asked) { continue }
+                $to = $named[0]; $loose = $false
+            } elseif (-not $to -or ($loose -and $first)) {
                 $open = @($live | Where-Object { (& $epoch $_.Time) -lt [long]$m.timestamp -and ($_.Status -eq 'held' -or ($_.Visit -split ';' | Where-Object { $_ -and [datetime]$_ -gt $Now })) })
                 $held = @($open | Where-Object Status -EQ 'held')
-                if ($open.Count -eq 1 -and $held) { $to = $held[0] }
+                $meant = @(if ($first) { $open | Where-Object { $line -match (Get-Mention $_) } })
+                if ($meant.Count -eq 1) { $to = $meant[0]; $loose = $true }
+                elseif ($to) { }
+                elseif ($asked) { continue }
+                elseif ($open.Count -eq 1 -and ($held -or (Get-WordKind $line) -eq 'ack')) { $to = $held[0]; $loose = $true }
                 elseif (-not $open -or (-not $held -and (Get-WordKind $line) -eq 'ack')) { continue }
-                else { $asked = $true; & $say "Which one? Start with its number: $(($open | ForEach-Object { "*$(Get-DraftLabel $_)* $($_.Company)" }) -join ', ')."; continue }
+                else { $asked = $true; & $say "Which one? Send it again, starting with its number: $(($open | ForEach-Object { "*$(Get-DraftLabel $_)* $($_.Company)" }) -join ', ')."; continue }
             }
-            $k = Get-DraftLabel $to
+            $first = $false; $k = Get-DraftLabel $to
             if (-not $said[$k]) { $said[$k] = @{ Draft = $to; Lines = @(); Kinds = @() } }
-            $said[$k].Lines += $line; $said[$k].Kinds += Get-WordKind $line
+            $said[$k].Lines += $line; $said[$k].Kinds += Get-WordKind ($line -replace (Get-Mention $to))
         }
     }
     foreach ($k in $said.Keys) {
         $d = $said[$k].Draft; $kind = @($said[$k].Kinds -eq 'words') + @($said[$k].Kinds -ne 'ack')[-1] + 'ack' | Where-Object { $_ } | Select-Object -First 1
         $result = try {
             if ($kind -eq 'words') { Set-ReplyDraft $d.LaneDir $d.DraftNo @{ status = 'taught'; owner_said = ($said[$k].Lines -join "`n").Trim(); time = $Now.ToString('s') }; 'got it. I will word it, have it reviewed and send it' }
-            elseif ($d.Status -ne 'held') { if ($kind -ne 'ack') { 'that answer already went' } }
+            elseif ($d.Status -ne 'held') { if ($kind -eq 'skip') { 'that answer already went. Tell me what to say instead' } else { Add-VisitToCalendar $d $WorkspaceDir $MailCaller $Now } }
             elseif ($kind -eq 'send') { "$(& $Finisher $d.Lane $d.DraftNo)" -replace '^draft \d+: ' }
             elseif ($kind -eq 'skip') { Set-ReplyDraft $d.LaneDir $d.DraftNo @{ status = 'skipped' }; 'nothing will be sent' }
             else { "say *$k send*, *$k skip*, or *$k* and your answer" }
@@ -61,6 +67,26 @@ function Receive-OwnerWord([string]$WorkspaceDir, [scriptblock]$ReadCaller, [scr
         if ($result) { & $say "*$k* $($d.Company): $result" }
     }
     Set-Content -LiteralPath $stamp -Value ([long]@($new)[-1].timestamp) -Encoding utf8   # last: a run cut short reads them again, and a draft's status stops a second send
+}
+
+function Add-VisitToCalendar($Draft, [string]$WorkspaceDir, [scriptblock]$MailCaller, [datetime]$Now) {
+    # Emails the invitation for an agreed visit that still stands; says what was done.
+    $at = Get-Visits $WorkspaceDir | Where-Object { $_.Key -eq $Draft.Key -and $_.Agreed -and $_.Times[0] -gt $Now -and $_.Times[0].ToString('yyyy-MM-dd HH:mm') -eq $Draft.Visit }
+    if (-not $at) { return "noted.$(if ($Draft.Visit -match ';') { ' It goes in your calendar once they pick a time and you say ok' } else { ' Nothing changes for them' })" }
+    $who = Get-VisitHost $Draft.LaneDir; $when = Format-Visit $at.Times[0]
+    if (-not $who.Calendar) { return "noted, $when stands" }
+    $from = Get-SendSetting SENDER_EMAIL
+    $m = @{ From = $from; FromName = (Get-SendSetting SENDER_NAME); To = $who.Calendar; Subject = "Visit: $($Draft.Company), $when"; Body = "$($Draft.Company), $when, 30 minutes, with $($who.Name)."; Invite = (Format-VisitInvite $Draft $who $from $Now) }
+    $m.Mime = ConvertTo-MimeMessage $m
+    & $MailCaller $m | Out-Null
+    "$when stands. I sent the calendar invitation to $($who.Calendar)"
+}
+
+function Get-Mention($Draft) {
+    # A pattern for what names a draft in plain words: its number, its company or a date of its visit.
+    $names = @(Get-DraftLabel $Draft) + (($Draft.Company -replace '(?i)\W+(pte|ltd|llp|private|limited)\b.*$' -split '\W+' | Where-Object { $_ }) -join '\W+')
+    $dates = $Draft.Visit -split ';' | Where-Object { $_ } | ForEach-Object { $d = ([datetime]$_).Day; $mon = ([datetime]$_).ToString('MMM', [cultureinfo]'en-US'); "$d(st|nd|rd|th)?( of)? $mon[a-z]*", "$mon[a-z]* $d(st|nd|rd|th)?" }
+    "(?i)\b($(($names + $dates) -join '|'))\b"
 }
 
 function Get-WordKind([string]$Line) {
@@ -117,8 +143,8 @@ function Complete-OwnerWork($Drafts, [string]$WorkspaceDir, [scriptblock]$PostCa
         }
         if ($asked) { Set-ReplyDraft $d.LaneDir $d.DraftNo @{ told = 'yes' } }
         $head = if ($asked) { "*Sent to $($who.Name)$(if ($who.From) { ' from your number' }):*" } else { '*A prospect wants to meet. I could not message the person who attends; please forward this:*' }
-        try { & $say "$head`n`n$text`n`nIf the time does not work, reply here: *$k* and what to tell them, like `"$k not free, offer two other times`"."; Set-ReplyDraft $d.LaneDir $d.DraftNo @{ told = 'yes' } } catch { Write-Warning "Visit copy for draft $($d.DraftNo): $_" }
+        try { & $say "$head`n`n$text`n`n$(if ($d.Visit -notmatch ';') { "Reply *$k ok* and it goes in your calendar. " })If the time does not work, reply *$k* and what to tell them, like `"$k not free, offer two other times`"."; Set-ReplyDraft $d.LaneDir $d.DraftNo @{ told = 'yes' } } catch { Write-Warning "Visit copy for draft $($d.DraftNo): $_" }
     }
 }
 
-Export-ModuleMember -Function Get-OwnerChat, Send-VisitMessage, Receive-OwnerWord, Add-LearnedAnswer, Complete-OwnerWork
+Export-ModuleMember -Function Get-OwnerChat, Send-VisitMessage, Receive-OwnerWord, Add-VisitToCalendar, Add-LearnedAnswer, Complete-OwnerWork

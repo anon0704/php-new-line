@@ -38,6 +38,9 @@ $k1 = @{ Chat = '6591110001@c.us'; LastMsg = 'h1'; Action = 'SEND'; Text = 'Sorr
 $msg = { param($id, $me, $body, $at) [pscustomobject]@{ id = $id; fromMe = $me; body = $body; timestamp = (& $epochOf $at) } }
 
 # What to answer next
+$ws = New-DraftLane; $long = @(1..200 | ForEach-Object { & $msg "m$_" ($_ % 2 -eq 0) "line $_" $today.AddDays(-2).AddMinutes($_) }); $long[0] | Add-Member hasMedia $true
+$whole = (& "$desk/Get-PendingReply.ps1" -WorkspaceDir $ws -Session test -ReadCaller { param($p, $q) $long | Select-Object -Last $q.limit } | ConvertFrom-Json).conversation
+Assert-True ($whole.Count -eq 200 -and $whole[0] -match 'THEM: \[picture') 'the writer is given the whole chat, with files marked'
 $ws = New-DraftLane
 $talk = @((& $msg 'o' $true 'our opener' $today.AddHours(-2)), (& $msg 'h1' $false 'What is this about?' $hourAgo), (& $msg 'o2' $true 'our answer' $today.AddMinutes(-5)))
 $next = & "$desk/Get-PendingReply.ps1" -WorkspaceDir $ws -Session test -ReadCaller { param($p, $q) $talk } | Out-String | ConvertFrom-Json
@@ -175,9 +178,9 @@ Assert-Equal $slots[0] @((& "$desk/Get-PendingReply.ps1" -WorkspaceDir $ws -Sess
 Import-Module (Join-Path $desk 'OwnerWord.psm1') -Force
 $ws = New-DraftLane; $laneA = "$ws/lanes/a"; $later = $today.AddMinutes(10)
 $post, $read = New-Chat
-$global:finished = @(); $global:said = @()
+$global:finished = @(); $global:said = @(); $global:mailed = @(); $env:SENDER_EMAIL = 'desk@example.com'; $env:SENDER_NAME = 'Desk'
 $word = { param([string[]]$texts) $global:said = @(foreach ($t in $texts) { [pscustomobject]@{ id = "w$([guid]::NewGuid())"; fromMe = $false; body = $t; timestamp = (& $epochOf $script:later) }; $script:later = $script:later.AddSeconds(5) })
-    $global:notes = @(); Receive-OwnerWord $ws { param($p, $q) if ($p -match '/lids$') { return } $global:said } $post { param($l, $n) $global:finished += "$l $n"; "draft ${n}: sent" } 'test' $script:later.AddMinutes(2) }
+    $global:notes = @(); Receive-OwnerWord $ws { param($p, $q) if ($p -match '/lids$') { return } $global:said } $post { param($l, $n) $global:finished += "$l $n"; "draft ${n}: sent" } 'test' $script:later.AddMinutes(2) { param($m) $global:mailed += $m } }
 $hold = @{ Chat = '6591110001@c.us'; LastMsg = 'h1'; Action = 'HOLD'; Text = 'Yes, we do.'; Why = 'not in the list'; Learn = 'Audit: yes, we do audits' }
 Send-Test $ws $hold $post $read | Out-Null
 Assert-True ($global:notes[0] -match 'Needs you: A1' -and $global:notes[0] -match 'answer this myself next time' -and -not (Get-OpenChat $ws | Where-Object Key -EQ 'K1')) 'a held answer waits for the owner, with what it would teach'
@@ -230,6 +233,31 @@ $ws = New-DraftLane; $laneA = "$ws/lanes/a"
 foreach ($n in 1..10) { $null = Add-ReplyDraft $laneA @([pscustomobject]@{ key = 'K1'; msg_id = 'h1' }) SEND sent 'Hi' -More @{ visit = $(if ($n -eq 10) { '2027-01-06 15:00' } else { '2027-01-05 10:00;2027-01-06 15:00' }); told = 'yes' } }
 Set-ReplyDraft $laneA 9 @{ time = $today.AddHours(1).ToString('s') }
 Assert-True (Get-Visits $ws).Agreed 'a later word on an earlier offer leaves the agreed visit standing'
+
+# An answer that names its draft in plain words, by date, company or number, and the calendar
+$ws = New-DraftLane; $laneA = "$ws/lanes/a"; $post, $read = New-Chat
+Add-Content "$laneA/lane.md" "visit_to: 91110009 Sam`nvisit_calendar: boss@example.com"
+$null = Add-ReplyDraft $laneA @([pscustomobject]@{ key = 'K1'; msg_id = 'h1' }) SEND sent 'Hi' -More @{ visit = '2027-12-29 10:00'; told = 'yes' }
+$null = Add-ReplyDraft $laneA @([pscustomobject]@{ key = 'K2'; msg_id = 'h2' }) SEND sent 'Hi' -More @{ visit = '2028-01-07 10:00;2028-01-14 15:00'; told = 'yes' }
+& $word '29 Dec ok'
+Assert-True ($global:notes.Count -eq 1 -and $global:notes[0] -match 'A1\*.*29 December at 10:00am stands.*boss@example' -and (Get-Draft $ws 1).status -eq 'sent') 'a date and ok confirms that visit, with nothing sent to them'
+$ics = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String(([regex]::Match($global:mailed[0].Mime, '(?s)text/calendar; charset=utf-8; method=REQUEST\r\n[^\r]+\r\n\r\n(.+?)\r\n--').Groups[1].Value -replace '\s'))) -replace "`r`n "
+Assert-True ($global:mailed.Count -eq 1 -and $global:mailed[0].To -eq 'boss@example.com' -and $ics -match 'DTSTART:20271229T020000Z\r\nDTEND:20271229T023000Z\r\nSUMMARY:Visit: K1 Pte\\, with Sam') 'and it goes in the calendar at Singapore time'
+& $word 'A2 ok'
+Assert-True ($global:mailed.Count -eq 1 -and $global:notes[0] -match 'once they pick a time') 'a time they have not picked does not'
+Set-ReplyDraft $laneA 1 @{ visit = '2027-12-30 10:00' }; & $word 'K1 ok'
+$uid = { param($m) [regex]::Match($m.Invite, 'UID:\S+').Value }
+Assert-True ($global:mailed.Count -eq 2 -and (& $uid $global:mailed[0]) -eq (& $uid $global:mailed[1])) 'a new time moves the same calendar entry'
+Set-ReplyDraft $laneA 1 @{ visit = '2027-12-29 10:00' }
+& $word '29 December ok', '7 Jan not free, offer another time'
+Assert-True ((Get-Draft $ws 1).status -eq 'sent' -and (Get-Draft $ws 2).owner_said -eq '7 Jan not free, offer another time') 'each message goes to the visit it names'
+& $word 'not free that day'
+Assert-True ($global:notes[0] -match 'Which one' -or (Get-Draft $ws 1).status -eq 'sent') 'words that name none are asked about'
+$ws = New-DraftLane; $laneA = "$ws/lanes/a"
+$null = Add-ReplyDraft $laneA @([pscustomobject]@{ key = 'K1'; msg_id = 'h1' }) SEND held 'Hi'
+$null = Add-ReplyDraft $laneA @([pscustomobject]@{ key = 'K2'; msg_id = 'h2' }) SEND sent 'Hi' -More @{ visit = '2027-12-29 10:00'; told = 'yes' }
+& $word 'A1 tell them yes', '29 Dec is also fine for them'
+Assert-True ((Get-Draft $ws 1).owner_said -match 'also fine' -and (Get-Draft $ws 2).status -eq 'sent') 'once a number is given, later words stay with it'
 
 # Several words at once, a failed notice, and labels that clash
 $ws = New-DraftLane; $laneA = "$ws/lanes/a"

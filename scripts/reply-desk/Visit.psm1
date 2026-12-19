@@ -70,9 +70,11 @@ function Get-VisitSlots([string]$WorkspaceDir, [string]$Key, [datetime]$Now) {
 
 function Get-VisitHost([string]$LaneDir) {
     # Who attends the lane's visits, from its "visit_to: <mobile> <name>" line, and the WhatsApp account that asks them, from "visit_from:".
+    # Calendar: the address an agreed visit is put in the calendar of, from "visit_calendar:".
     $text = "$(Get-Content -LiteralPath (Join-Path $LaneDir 'lane.md') -Raw)"
     $from = if ($text -match '(?m)^visit_from:[ \t]*(\S.*?)\s*$') { $Matches[1] }
-    if ($text -match '(?m)^visit_to:[ \t]*(\S+)[ \t]+(\S.*?)\s*$') { [pscustomobject]@{ Mobile = $Matches[1]; Name = $Matches[2]; From = $from } }
+    $calendar = if ($text -match '(?m)^visit_calendar:[ \t]*(\S+@\S+)\s*$') { $Matches[1] }
+    if ($text -match '(?m)^visit_to:[ \t]*(\S+)[ \t]+(\S.*?)\s*$') { [pscustomobject]@{ Mobile = $Matches[1]; Name = $Matches[2]; From = $from; Calendar = $calendar } }
 }
 
 function Format-VisitNotice($Draft, [string]$Name, $Earlier) {
@@ -90,4 +92,17 @@ function Format-VisitNotice($Draft, [string]$Name, $Earlier) {
     ) -join "`n"
 }
 
-Export-ModuleMember -Function Get-VisitRule, Format-Visit, ConvertFrom-VisitText, Get-Visits, Get-VisitFault, Get-VisitSlots, Get-VisitHost, Format-VisitNotice
+function Format-VisitInvite($Draft, $Who, [string]$From, [datetime]$Now) {
+    # The agreed visit as a calendar invitation (RFC 5545). One id per company, so a new time moves the entry instead of adding one.
+    $utc = { param($t) ([datetime]$t).AddHours(-8).ToString("yyyyMMdd'T'HHmmss'Z'", $script:En) }
+    $esc = { param($t) "$t" -replace '([\\;,])', '\$1' -replace '\r?\n', '\n' }
+    $id = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes("$($Draft.Lane)|$($Draft.Key)"))).Substring(0, 24)
+    $site = (Get-Company $Draft.LaneDir $Draft.Key).website -replace '^https?://(www\.)?|/$'
+    $lines = 'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//reply-desk//EN', 'METHOD:REQUEST', 'BEGIN:VEVENT', "UID:$id@$(($From -split '@')[-1])",
+        "SEQUENCE:$([long][Math]::Floor([DateTimeOffset]::new($Now, [timespan]::FromHours(8)).ToUnixTimeSeconds() / 60))", "DTSTAMP:$(& $utc $Now)", "DTSTART:$(& $utc $Draft.Visit)", "DTEND:$(& $utc ([datetime]$Draft.Visit).AddMinutes(30))",
+        "SUMMARY:$(& $esc "Visit: $($Draft.Company), with $($Who.Name)")", "LOCATION:$(& $esc "$($Draft.Company)'s office (address: see the WhatsApp chat)")", "DESCRIPTION:$(& $esc (@($Draft.About; if ($site) { "Website: $site" }; "Reply desk: $(Get-DraftLabel $Draft)") -ne '' -join "`n"))",
+        "ORGANIZER:mailto:$From", "ATTENDEE;PARTSTAT=NEEDS-ACTION;RSVP=TRUE:mailto:$($Who.Calendar)", 'STATUS:CONFIRMED', 'END:VEVENT', 'END:VCALENDAR'
+    (($lines | ForEach-Object { $_ -replace '(.{60})(?=.)', "`$1`r`n " }) -join "`r`n") + "`r`n"
+}
+
+Export-ModuleMember -Function Format-VisitInvite, Get-VisitRule, Format-Visit, ConvertFrom-VisitText, Get-Visits, Get-VisitFault, Get-VisitSlots, Get-VisitHost, Format-VisitNotice

@@ -32,7 +32,10 @@ function ConvertTo-MimeMessage {
         ''
         (ConvertTo-Base64Lines ([Text.Encoding]::UTF8.GetBytes($Message.Body)))
     )
-    $lines = if (-not $Message.Attachment) { $head + $text } else {
+    $lines = if ($Message.Invite) {
+        $b = 'b' + [guid]::NewGuid().ToString('N')
+        $head + @("Content-Type: multipart/alternative; boundary=`"$b`"", '', "--$b") + $text + @("--$b", 'Content-Type: text/calendar; charset=utf-8; method=REQUEST', 'Content-Transfer-Encoding: base64', '', (ConvertTo-Base64Lines ([Text.Encoding]::UTF8.GetBytes($Message.Invite))), "--$b--")
+    } elseif (-not $Message.Attachment) { $head + $text } else {
         $b = 'b' + [guid]::NewGuid().ToString('N')
         $name = Split-Path $Message.Attachment -Leaf
         $type = switch ([IO.Path]::GetExtension($name).ToLower()) { '.png' { 'image/png' } { $_ -in '.jpg', '.jpeg' } { 'image/jpeg' } '.gif' { 'image/gif' } default { 'application/octet-stream' } }
@@ -380,4 +383,4 @@ function Copy-DraftToOutbox {
     (Get-FileHash -LiteralPath $OutboxPath -Algorithm SHA256).Hash.Substring(0, 12)
 }
 
-Export-ModuleMember -Function Send-OutreachEmail, Test-EmailSentCopy, ConvertTo-MimeMessage, Save-EmailDraft, Copy-DraftToOutbox
+Export-ModuleMember -Function Send-OutreachEmail, Send-SmtpMessage, Test-EmailSentCopy, ConvertTo-MimeMessage, Save-EmailDraft, Copy-DraftToOutbox
