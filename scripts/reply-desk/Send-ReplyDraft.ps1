@@ -45,9 +45,9 @@ function Find-Bubbles([string]$Id, $Bubbles, [long]$Since) {
     foreach ($b in $Bubbles) { while ($at -lt $mine.Count -and $mine[$at] -cne $b) { $at++ }; if ($at -ge $mine.Count) { break }; $at++; $found++ }
     @{ Found = $found; Ours = $mine.Count }
 }
-function Get-Inbound($Msgs, [long]$Since) {
-    # What they wrote after then, less the automatic messages and those a draft already covers.
-    $auto = @{}; Read-ReplyDrafts $dir | ForEach-Object { $auto[$_.msg_id] = $true }; Import-Csv -LiteralPath (Join-Path $dir 'replies.csv') | Where-Object class -EQ 'auto' | ForEach-Object { $auto[$_.msg_id] = $true }
+function Get-Inbound($Msgs, [long]$Since, [string]$Covered = '*') {
+    # What they wrote after then, less the automatic messages and those covered by a draft with that status.
+    $auto = @{}; Read-ReplyDrafts $dir | Where-Object status -Like $Covered | ForEach-Object { $auto[$_.msg_id] = $true }; Import-Csv -LiteralPath (Join-Path $dir 'replies.csv') | Where-Object class -EQ 'auto' | ForEach-Object { $auto[$_.msg_id] = $true }
     @($Msgs | Where-Object { -not $_.fromMe -and [long]$_.timestamp -gt $Since -and -not $auto["$($_.id)"] })
 }
 function Get-HandWritten($Msgs, [string]$Key) {
@@ -91,7 +91,12 @@ Invoke-WithReplyDraftLock $dir {
         if (-not $at -or $c.Replies[-1].msg_id -ne $LastMsg) { throw 'Not sent: they wrote again. Run Get-PendingReply.ps1 and answer all of it.' }
         $Text = $Text -replace '\s*\|\|\|\s*', "`n---`n"
         if ($c.OwnerSaid -and -not $OwnerSaid) { throw 'Not sent: the owner has said what to answer. Run Get-PendingReply.ps1, use owner_said and add -OwnerSaid.' }
-        if ($Action -eq 'SKIP') { return "draft $(Add-ReplyDraft $dir @($c.Replies | Where-Object msg_id -NotIn $c.Held) SKIP skipped): skipped" }   # a held one still waits for the owner
+        if ($Action -eq 'SKIP') {   # a held one still waits for the owner, and an agreed visit still stands and can still be changed
+            $visit = @(Get-AnsweredDraft $WorkspaceDir | Where-Object { $_.Lane -eq $Lane -and $_.Status -eq 'taught' -and $_.Told -and ($_.Replies.msg_id | Where-Object { $_ -in $c.Replies.msg_id }) })
+            $visit | ForEach-Object { Set-ReplyDraft $dir $_.DraftNo @{ status = 'sent'; owner_said = '' } }
+            $rest = @($c.Replies | Where-Object { $_.msg_id -notin $c.Held -and $_.msg_id -notin $visit.Replies.msg_id })
+            return $(if ($rest) { "draft $(Add-ReplyDraft $dir $rest SKIP skipped): skipped" } else { "draft $($visit[0].DraftNo): stands as it was" })
+        }
         if (-not (Get-Bubbles $Text)) { throw 'Not sent: no text.' }
         Assert-Plain $Text $c.OwnerSaid; Assert-Plain "$About $Learn" $c.OwnerSaid
         $times = ConvertFrom-VisitText $Text (Get-SgNow)
@@ -124,7 +129,7 @@ Invoke-WithReplyDraftLock $dir {
     if ($d.Status -eq 'held' -and $d.Visit) { Assert-Visit $d.Key @($d.Visit -split ';' | ForEach-Object { [datetime]$_ }) }
     $bubbles = @(Get-Bubbles $d.Text); $skip = 0
     if ($PSCmdlet.ParameterSetName -eq 'Finish') {
-        $new = @(Get-Inbound (Read-Chat $to[0]) (ConvertTo-Epoch $d.Replies[-1].time)); $logged = @(Import-Csv -LiteralPath (Join-Path $dir 'replies.csv')).msg_id
+        $new = @(Get-Inbound (Read-Chat $to[0]) (ConvertTo-Epoch $d.Replies[-1].time) 'skipped'); $logged = @(Import-Csv -LiteralPath (Join-Path $dir 'replies.csv')).msg_id
         if ($new | Where-Object { "$($_.id)" -notin $logged }) { throw 'Not sent: they wrote again. Wait a minute and try again.' }
         if ($new) { Set-ReplyDraft $dir $n @{ status = 'superseded' }; return "draft ${n}: not sent: they wrote again, and the next answer covers it" }
         $since = (ConvertTo-Epoch $d.Time) - 60

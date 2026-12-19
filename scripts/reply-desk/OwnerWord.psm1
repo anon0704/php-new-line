@@ -28,21 +28,23 @@ function Receive-OwnerWord([string]$WorkspaceDir, [scriptblock]$ReadCaller, [scr
         }) | Sort-Object { [long]$_.timestamp }, { "$($_.body)" } -Unique
     if (-not $new -or [long]@($new)[-1].timestamp -gt (& $epoch $Now) - 60) { return }
 
+    $letters = -join (Get-ReplyLanes $WorkspaceDir | ForEach-Object { $_.Name[0] })
     $said = [ordered]@{}; $to = $null; $asked = $false
     foreach ($m in $new) {
         foreach ($line in "$($m.body)" -split '\r?\n' | ForEach-Object { $_.Trim() } | Where-Object { $_ }) {
-            $named = @(if ($line -match '(?s)^\W*([A-Za-z]\d+)\b[\s:,.-]*(.*)$') { $label = $Matches[1].ToUpper(); $rest = $Matches[2]; $live | Where-Object { (Get-DraftLabel $_) -eq $label } })
-            if ($named.Count -gt 1) { & $say "Two lanes have a $label. Release it in a Claude session."; $to = $null; continue }
-            if ($named) { $to = $named[0]; $line = $rest }
-            elseif (-not $to) {
-                if ($label) { & $say "$label is not waiting for you."; $label = $null; continue }
+            if ($line -match "^\W*([$letters]\d+)\b[\s:,.-]*(.*)$") {
+                $label = $Matches[1].ToUpper(); $line = $Matches[2]; $named = @($live | Where-Object { (Get-DraftLabel $_) -eq $label })
+                if ($named.Count -ne 1) { & $say $(if ($named) { "Two lanes have a $label. Release it in a Claude session." } else { "$label is not waiting for you. I did nothing with it." }); $to = $null; $asked = $true; continue }   # nor do the lines below it go to another draft
+                $to = $named[0]
+            } elseif (-not $to) {
+                if ($asked) { continue }
                 $open = @($live | Where-Object { (& $epoch $_.Time) -lt [long]$m.timestamp -and ($_.Status -eq 'held' -or ($_.Visit -split ';' | Where-Object { $_ -and [datetime]$_ -gt $Now })) })
                 $held = @($open | Where-Object Status -EQ 'held')
                 if ($open.Count -eq 1 -and $held) { $to = $held[0] }
-                elseif ($asked -or -not $open -or (-not $held -and (Get-WordKind $line) -eq 'ack')) { continue }
+                elseif (-not $open -or (-not $held -and (Get-WordKind $line) -eq 'ack')) { continue }
                 else { $asked = $true; & $say "Which one? Start with its number: $(($open | ForEach-Object { "*$(Get-DraftLabel $_)* $($_.Company)" }) -join ', ')."; continue }
             }
-            $label = $null; $k = Get-DraftLabel $to
+            $k = Get-DraftLabel $to
             if (-not $said[$k]) { $said[$k] = @{ Draft = $to; Lines = @(); Kinds = @() } }
             $said[$k].Lines += $line; $said[$k].Kinds += Get-WordKind $line
         }

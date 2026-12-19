@@ -93,6 +93,12 @@ Send-Test $ws @{ Chat = '6591110001@c.us'; LastMsg = 'h9'; Action = 'SEND'; Text
 Assert-True ((Get-Draft $ws 2).status -eq 'held' -and -not $global:posted -and $global:notes[0] -match 'already talking') 'an answer into a conversation a person here is having is held'
 Send-Test $ws @{ DraftNo = 2 } $post $read | Out-Null
 Assert-Equal 'sent' (Get-Draft $ws 2).status 'and the owner can still release it'
+$ws = New-DraftLane; $post, $read = New-Chat -Start @($later)
+$null = Add-ReplyDraft "$ws/lanes/a" @([pscustomobject]@{ key = 'K1'; msg_id = 'h1' }) SEND ready 'Can we come by?'
+[pscustomobject]@{ time = $today.AddMinutes(-2).ToString('s'); key = 'K1'; folder = 'f1'; number = '6591110001'; chat = '6591110001@c.us'; msg_id = 'h9'; text = 'Actually, never mind'; class = 'context' } | Export-Csv "$ws/lanes/a/replies.csv" -Append
+$null = Add-ReplyDraft "$ws/lanes/a" @([pscustomobject]@{ key = 'K1'; msg_id = 'h9' }) SEND held 'Noted'
+Send-Test $ws @{ DraftNo = 1 } $post $read | Out-Null
+Assert-True ((Get-Draft $ws 1).status -eq 'superseded' -and -not $global:posted) 'an old answer never goes after a newer message that is held'
 foreach ($bad in 'see example.com/pay', 'call 9 111 0001 2', 'only 500 dollars') { Assert-Throws { Send-Test $ws @{ Chat = '222@lid'; LastMsg = 'h2'; Action = 'SEND'; Text = $bad } $post $read } "refused: $bad" }
 
 # HOLD and the daily limit go to the owner
@@ -206,6 +212,9 @@ Assert-True ($global:notes.Count -eq 1 -and $global:notes[0] -match 'Sent to Sam
 Set-ReplyDraft $laneA 1 @{ told = '' }; $global:notes = @()
 1..5 | ForEach-Object { Complete-OwnerWork @(Get-AnsweredDraft $ws) $ws $post { $global:hosted += 'try'; throw 'down' } $today 3>$null }
 Assert-True (@($global:hosted -eq 'try').Count -eq 3 -and (Get-Draft $ws 1).told -eq 'yes' -and $global:notes.Count -eq 1 -and $global:notes[0] -match 'could not message') 'three tries, then the owner is asked to forward it'
+& $word 'A1 Sam is free'
+Send-Test $ws @{ Chat = '6591110001@c.us'; LastMsg = 'h1'; Action = 'SKIP'; OwnerSaid = $true } $post $read | Out-Null
+Assert-True ((Get-Draft $ws 1).status -eq 'sent' -and -not (Get-Draft $ws 2) -and (Get-Visits $ws).Agreed) 'a comment that changes nothing leaves the visit standing, and the next word can still change it'
 & $word 'A1 not free, offer two other times'
 Assert-Equal 'taught' (Get-Draft $ws 1).status 'the owner can change a visit that was agreed'
 
@@ -224,6 +233,11 @@ $holdBoth = { Send-Test $ws $hold $post $read | Out-Null; Send-Test $ws @{ Chat 
 & $holdBoth; $global:finished = @()
 & $word "A1 yes please send it`nA2 skip", 'thanks'
 Assert-True (($global:finished -join ',') -eq 'a 1' -and (Get-Draft $ws 2).status -eq 'skipped') 'two drafts in one message, and a thank you after'
+$global:finished = @()
+& $word "A1 send`nA2 the fee is `$500`nfor the year"
+Assert-True (($global:finished -join ',') -eq 'a 1' -and (Get-Draft $ws 1).status -eq 'held' -and $global:notes[0] -match 'A2 is not waiting') 'words for a draft that is closed never go to the other one'
+& $word 'A2 tell them we do,', 'but the fee is $500'
+Assert-Equal 'held' (Get-Draft $ws 1).status 'nor do the lines that follow them'
 $ws = New-DraftLane; & $holdBoth; $goodPost = $post; $post = { throw 'gateway down' }
 & $word 'A1 skip', 'A2 the fee is $500' 3>$null
 Assert-True ((Get-Draft $ws 1).status -eq 'skipped' -and (Get-Draft $ws 2).status -eq 'taught') 'a notice that fails loses none of the owner''s words'
