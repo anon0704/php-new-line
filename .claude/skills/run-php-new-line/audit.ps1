@@ -43,7 +43,12 @@ foreach ($sk in git ls-files '.claude/skills/*/SKILL.md') {
     if (-not $row) { Gap "README table has no row for skill $n" } else { Pass "README row for $n" }
 }
 
-# 5. Optional: run every test script.
+# 5. Every in-app scheduled task that works in this repo is in the docs, so no job lives only on this machine.
+foreach ($t in Get-ChildItem (Join-Path $HOME '.claude/scheduled-tasks/*/SKILL.md') -ErrorAction SilentlyContinue | Where-Object { (Get-Content $_ -Raw) -match 'php-new-line' }) {
+    if ($docText.Contains("``$($t.Directory.Name)``")) { Pass "in-app task $($t.Directory.Name) documented" } else { Gap "in-app task $($t.Directory.Name) is in no doc" }
+}
+
+# 6. Optional: run every test script.
 if ($RunTests) {
     foreach ($t in Get-ChildItem tests -Filter *.tests.ps1) {
         $null = pwsh -NoProfile -File $t.FullName 2>&1

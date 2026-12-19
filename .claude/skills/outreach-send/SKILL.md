@@ -37,7 +37,7 @@ Import-Module ./scripts/outreach-send/SendLog.psm1, ./scripts/outreach-send/Send
 
 ### 0. Start the run record
 
-In `lanes/<lane>/reports/outreach-send-workings.md`, under **"Outreach send run YYYY-MM-DD HH:MM — <job>"**, write the start time, lane and job. **Read `references/telemetry.md`.**
+In `lanes/<lane>/reports/outreach-send-workings.md`, under **"Outreach send run YYYY-MM-DD HH:MM — <job>"**, write the start time, lane and job. **Read `references/telemetry.md`.** For a send-watcher run, follow `references/send-watcher.md` instead.
 
 ### 1. Check the lane
 

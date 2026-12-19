@@ -9,8 +9,8 @@ For a team taking the engine onto its own devices and workflow. The repository i
 | This repository (skills, scripts, tests, docs) | Their clone or fork, and their own branch rules |
 | Our project folder, to read as a worked example | Their own project folder (`WORKSPACE_DIR`) with approved `rules/` and their own lanes |
 | | Sender identity, mailbox, CC list (`SENDER_*`, `SENDER_CC`; set `SENDER_CC`, since unset copies ours) |
-| | WhatsApp number and gateway, Telegram bot (`TELEGRAM_BOT_TOKEN`), `notify_to` chats in each `lane.md` |
-| | `owner-services` for the chain's Telegram pings, or skip the pings |
+| | WhatsApp number and gateway, Telegram bot (`TELEGRAM_BOT_TOKEN`), `notify_to`, `visit_to` and `visit_from` in each `lane.md` |
+| | `owner-services` for the chain's Telegram pings and visit messages from a personal number, or skip both |
 | | Claude seat, Chrome logins (Sales Navigator, Facebook, JobStreet), brand guide (`BRAND_DIR`) |
 
 Nothing in the repository holds our secrets; they live in each user's `SECRETS_FILE` or `~/.claude/settings.json`. Our lane data stays in our folder: never copy it into theirs.
