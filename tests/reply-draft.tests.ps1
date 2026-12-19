@@ -259,6 +259,17 @@ $null = Add-ReplyDraft $laneA @([pscustomobject]@{ key = 'K2'; msg_id = 'h2' }) 
 & $word 'A1 tell them yes', '29 Dec is also fine for them'
 Assert-True ((Get-Draft $ws 1).owner_said -match 'also fine' -and (Get-Draft $ws 2).status -eq 'sent') 'once a number is given, later words stay with it'
 
+$ws = New-DraftLane; $laneA = "$ws/lanes/a"
+Add-Content "$laneA/lane.md" "visit_to: 91110009 Sam`nvisit_calendar: boss@example.com"
+$null = Add-ReplyDraft $laneA @([pscustomobject]@{ key = 'K1'; msg_id = 'h1' }) SEND sent 'Hi' -More @{ visit = '2027-12-29 10:00'; told = 'yes' }
+$global:mailed = @(); & $word 'ok'
+Assert-True ($global:mailed.Count -eq 1) 'a bare ok with one visit open is for that visit'
+$null = Add-ReplyDraft $laneA @([pscustomobject]@{ key = 'K2'; msg_id = 'h2' }) SEND sent 'Hi' -More @{ visit = '2028-01-07 10:00'; told = 'yes' }
+$global:mailed = @(); & $word 'A1 ok', 'K2 ok'
+Assert-True ($global:mailed.Count -eq 2 -and (Get-Draft $ws 1).status -eq 'sent') 'a second visit named after a numbered one gets its own ok'
+& $word 'decide 29 things'
+Assert-True ($global:notes[0] -match 'Which one') 'a word that only starts like a month is no date'
+
 # Several words at once, a failed notice, and labels that clash
 $ws = New-DraftLane; $laneA = "$ws/lanes/a"
 $post, $read = New-Chat
