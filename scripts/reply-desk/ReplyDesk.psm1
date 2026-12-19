@@ -104,7 +104,7 @@ function Invoke-ReplyCapture {
         $dir = $lane.FullName
         if (-not (Get-ReplyOwner $dir)) { continue }
         $files = Get-ReplyFiles $dir
-        $seen = @{}; $human = @{}; foreach ($r in Read-Csv $files.Replies) { $seen[$r.msg_id] = $true; if (Test-HumanReplyClass $r.class) { $human[$r.chat] = $true } }
+        $seen = @{}; $human = @{}; foreach ($r in Read-Csv $files.Replies) { $seen[$r.msg_id] = $true; if (Test-HumanReplyClass $r.class) { $human[$r.key] = $true } }
         foreach ($p in Get-MessagedProspects $dir) {
             $first = ConvertTo-Epoch $p.FirstSend
             $ids = @("$($p.Number)@c.us"); if ($lids.ContainsKey($p.Number)) { $ids += $lids[$p.Number] }
@@ -116,8 +116,8 @@ function Invoke-ReplyCapture {
                     if ($m.fromMe -or [long]$m.timestamp -lt $first - 3600 -or $seen.ContainsKey([string]$m.id)) { continue }
                     $class = Get-ReplyClass ([string]$m.body)
                     # Once a person has written in the chat, a quick answer is a live conversation; a stop request always counts.
-                    if ($class -ne 'stop' -and -not $human[$id] -and (Test-InstantReply $msgs $m)) { $class = 'auto' }
-                    if (Test-HumanReplyClass $class) { $human[$id] = $true }
+                    if ($class -ne 'stop' -and -not $human[$p.Key] -and (Test-InstantReply $msgs $m)) { $class = 'auto' }
+                    if (Test-HumanReplyClass $class) { $human[$p.Key] = $true }
                     $at = ([datetimeoffset]::FromUnixTimeSeconds([long]$m.timestamp)).ToOffset([timespan]::FromHours(8)).ToString('s')
                     $row = [pscustomobject][ordered]@{ time = $at; key = $p.Key; folder = $p.Folder; number = $p.Number; chat = $id; msg_id = [string]$m.id; text = (([string]$m.body) -replace '\s+', ' ').Trim(); class = $class }
                     # The block is written before the reply row, so a failed write is retried and a stop is never recorded without it.
@@ -202,7 +202,7 @@ function Invoke-ReplyDesk {
     )
     $cap = Invoke-ReplyCapture -WorkspaceDir $WorkspaceDir -Caller $ReadCaller -Session $Session -Now $Now
     $ping = Send-ReplyPings -WorkspaceDir $WorkspaceDir -Caller $PostCaller -Now $Now
-    # The stamp holds the last start and the starts since a reply was last drafted; the third start without one pings and slows them to every 4 hours.
+    # The stamp holds the last start and the starts since every reply was drafted; from the third, each start pings and they slow to every 4 hours.
     $stamp = Join-Path $WorkspaceDir 'reply-draft-run.stamp'
     $lane = Get-UndraftedLane $WorkspaceDir
     $last = [datetime]::MinValue; $tries = 0
@@ -211,7 +211,7 @@ function Invoke-ReplyDesk {
     $launch = $lane -and $last -lt $Now.AddMinutes($(if ($tries -lt 3) { -15 } else { -240 }))
     if ($launch) {
         Set-Content -LiteralPath $stamp "$($Now.ToString('s')) $($tries + 1)"; & $Launcher
-        if ($tries -eq 2) { try { & $PostCaller '/api/sendText' @{ chatId = (Get-NoticeChat $lane); text = 'Auto-drafting has started 3 times without drafting every waiting reply; it now retries every 4 hours. Cause: the newest reply-draft log in the workspace logs folder.' } | Out-Null } catch { } }
+        if ($tries -ge 2) { try { & $PostCaller '/api/sendText' @{ chatId = (Get-NoticeChat $lane); text = "Auto-drafting has started $($tries + 1) times and replies are still waiting; it retries every 4 hours. Cause: the newest reply-draft log in the workspace logs folder." } | Out-Null } catch { } }
     }
     [pscustomobject]@{ New = $cap.New; Pinged = $ping.Sent; PingFailed = $ping.Failed; ReadErrors = $cap.Errors; Launched = $launch }
 }
