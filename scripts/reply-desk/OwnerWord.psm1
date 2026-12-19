@@ -59,12 +59,12 @@ function Receive-OwnerWord([string]$WorkspaceDir, [scriptblock]$ReadCaller, [scr
     foreach ($k in $said.Keys) {
         $d = $said[$k].Draft; $kind = @($said[$k].Kinds -eq 'words') + @($said[$k].Kinds -ne 'ack')[-1] + 'ack' | Where-Object { $_ } | Select-Object -First 1
         $result = try {
-            if ($kind -eq 'words') { Set-ReplyDraft $d.LaneDir $d.DraftNo @{ status = 'taught'; owner_said = ($said[$k].Lines -join "`n").Trim(); time = $Now.ToString('s') }; 'got it. I will word it, have it reviewed and send it' }
+            if ($kind -eq 'words') { Set-ReplyDraft $d.LaneDir $d.DraftNo @{ status = 'taught'; owner_said = ($said[$k].Lines -join "`n").Trim(); time = $Now.ToString('s') }; "got it. I will word it, have it reviewed and send it$(if ($d.Visit -and $said[$k].Kinds -contains 'ack') { '. Nothing went in your calendar, as your message had more than an ok' })" }
             elseif ($d.Status -ne 'held') { if ($kind -eq 'skip') { 'that answer already went. Tell me what to say instead' } else { Add-VisitToCalendar $d $WorkspaceDir $MailCaller $Now } }
             elseif ($kind -eq 'send') { "$(& $Finisher $d.Lane $d.DraftNo)" -replace '^draft \d+: ' }
             elseif ($kind -eq 'skip') { Set-ReplyDraft $d.LaneDir $d.DraftNo @{ status = 'skipped' }; 'nothing will be sent' }
             else { "say *$k send*, *$k skip*, or *$k* and your answer" }
-        } catch { "not done. $($_.Exception.Message)" }
+        } catch { "not done, say it again to retry. $($_.Exception.Message)" }
         if ($result) { & $say "*$k* $($d.Company): $result" }
     }
     Set-Content -LiteralPath $stamp -Value ([long]@($new)[-1].timestamp) -Encoding utf8   # last: a run cut short reads them again, and a draft's status stops a second send

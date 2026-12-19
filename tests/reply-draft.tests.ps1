@@ -268,6 +268,9 @@ $null = Add-ReplyDraft $laneA @([pscustomobject]@{ key = 'K2'; msg_id = 'h2' }) 
 $global:mailed = @(); & $word 'A1 ok', 'K2 ok'
 Assert-True ($global:mailed.Count -eq 2 -and (Get-Draft $ws 1).status -eq 'sent') 'a second visit named after a numbered one gets its own ok'
 foreach ($t in "K1 ok`nK2 ok", "29 Dec ok`n7 Jan ok", "A1 ok`nK2 ok") { $global:mailed = @(); & $word $t; Assert-True ($global:mailed.Count -eq 2 -and (Get-Draft $ws 1).status -eq 'sent') "two visits in one message: $($t -replace '\n', ' / ')" }
+$global:mailed = @(); & $word "K1 ok`nbut bring the sample"
+Assert-True ($global:mailed.Count -eq 0 -and $global:notes[0] -match 'Nothing went in your calendar') 'an ok with more words says the calendar was left alone'
+$null = Set-ReplyDraft $laneA 1 @{ status = 'sent' }
 & $word 'decide 29 things'
 Assert-True ($global:notes[0] -match 'Which one') 'a word that only starts like a month is no date'
 
