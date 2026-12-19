@@ -197,11 +197,11 @@ $chats6 = @(foreach ($k in $msgs6.Keys) { [pscustomobject]@{ id = $k; conversati
 $global:posts = @(); $global:launched = @(); $global:telegram = @(); $global:finished = @(); $global:wa = 'WORKING'
 $post = { param($path, $body) $global:posts += [pscustomobject]@{ path = $path; chat = $body.chatId; text = $body.text }; [pscustomobject]@{ id = "p$($global:posts.Count)" } }
 function Step-Desk([string]$Ws, [datetime]$At, $PostCaller = $post) {
-    Invoke-ReplyDesk -WorkspaceDir $Ws -ReadCaller (New-Gateway $chats6 @() $msgs6) -PostCaller $PostCaller -Session 'test' -Now $At -SessionCaller { $global:wa } -Pinger { param($t) $global:telegram += $t } -Finisher { param($l, $n) $global:finished += "$l $n" } -Launcher { param($k, $c) $global:launched += "$k $c".Trim() } 3>$null
+    Invoke-ReplyDesk -WorkspaceDir $Ws -ReadCaller (New-Gateway $chats6 @() $msgs6) -PostCaller $PostCaller -Session 'test' -Now $At -SessionCaller { $global:wa } -Pinger { param($t) $global:telegram += $t } -Finisher { param($l, $n) $global:finished += "$l $n" } -HostCaller { throw 'no visit here' } -Launcher { param($k, $c) $global:launched += "$k $c".Trim() } 3>$null
 }
 function Set-Draft($Lane, [string]$Id, [string]$Key, [string]$Status, [datetime]$At, [string]$Action = 'SEND') { Add-ReplyDraft $Lane @([pscustomobject]@{ key = $Key; msg_id = $Id }) $Action $Status 'Thank you, our door is open.' $At.ToString('s') }
 Import-Module (Join-Path $PSScriptRoot '..\scripts\reply-desk\ReplyDrafts.psm1') -Force
-$env:WAHA_SESSION = 'test'
+$env:WAHA_SESSION = 'test'; $env:OWNER_MOBILE = '91110000'
 
 Step-Desk $ws6 $now | Out-Null
 Assert-Equal 'Reply 6591110022@c.us' ($global:launched -join ',') 'the oldest waiting reply is answered first, one run at a time'
@@ -249,7 +249,7 @@ $ws12 = New-TestLane; Copy-Item "$ws6/lanes" $ws12 -Recurse; $lane12 = "$ws12/la
 $null = Set-Draft $lane12 'q1b' 'Q1' 'held' $now
 $global:posts = @(); $global:launched = @()
 0..5 | ForEach-Object { Step-Desk $ws12 $now.AddMinutes($_) | Out-Null }
-Assert-Equal 1 @($global:posts | Where-Object { $_.text -match 'Needs you.*Quill' }).Count 'a held answer she was not told of is told once'
+Assert-Equal '6591110000@c.us' (@($global:posts | Where-Object { $_.text -match 'Needs you.*Quill' }).chat -join ',') 'a held answer the owner was not told of is told once, on their own phone'
 New-Item -ItemType Directory "$ws12/logs" -Force | Out-Null
 Set-Content "$ws12/logs/reply-run-repair-20200101-000000.log" 'Needs you: an old step.'
 Set-Content "$ws12/logs/reply-run-repair-99990101-000000.log" "Problem: the disk is full.`nNeeds you: free some space on drive C."

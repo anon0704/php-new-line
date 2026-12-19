@@ -2,7 +2,9 @@
 # The chat comes from replies.csv; it is re-read first, and nothing goes if they wrote again or we already answered.
 # Bubbles go ~4s apart and the chat is read again: every one there, in order, is 'sent', else 'unknown'.
 # -DraftNo finishes a draft left ready, held or unknown, sending only the bubbles that never arrived, unless they wrote again.
-# HOLD sends nothing and tells the owner; so does a SEND into a chat a person here wrote in since the prospect first replied, in the last 24 hours.
+# A day or time in the text must be a visit allowed by rules/sales-plan.md; -About says what the company does, when they want to meet.
+# -Learn "Topic: answer" is added to rules/messaging.md once the owner has approved the answer.
+# HOLD sends nothing and asks the owner; so does a SEND into a chat a person here wrote in since the prospect first replied, in the last 24 hours.
 param(
     [Parameter(Mandatory)][string]$Lane,
     [Parameter(Mandatory, ParameterSetName = 'New')][string]$Chat,
@@ -10,6 +12,8 @@ param(
     [Parameter(Mandatory, ParameterSetName = 'New')][ValidateSet('SEND', 'SKIP', 'HOLD')][string]$Action,
     [Parameter(ParameterSetName = 'New')][string]$Text,
     [Parameter(ParameterSetName = 'New')][string]$Why,
+    [Parameter(ParameterSetName = 'New')][string]$About,
+    [Parameter(ParameterSetName = 'New')][string]$Learn,
     [Parameter(Mandatory, ParameterSetName = 'Finish')][int]$DraftNo,
     [string]$WorkspaceDir, [string]$Session, [int]$PauseSeconds = 4,
     [scriptblock]$Caller = { param($path, $body) Invoke-Waha $path $body -TimeoutSec 60 },
@@ -21,6 +25,8 @@ Import-Module (Join-Path $PSScriptRoot '..\outreach-send\SendLog.psm1')
 Import-Module (Join-Path $PSScriptRoot '..\outreach-send\Send-WhatsApp.psm1')
 Import-Module (Join-Path $PSScriptRoot '..\outreach-send\SendNotice.psm1')
 Import-Module (Join-Path $PSScriptRoot 'ReplyDrafts.psm1')
+Import-Module (Join-Path $PSScriptRoot 'Visit.psm1')
+Import-Module (Join-Path $PSScriptRoot 'OwnerWord.psm1')
 if (-not $WorkspaceDir) { $WorkspaceDir = Get-SendSetting WORKSPACE_DIR }
 if (-not $Session) { $Session = Get-SendSetting WAHA_SESSION }
 $dir = Join-Path $WorkspaceDir "lanes/$Lane"
@@ -53,9 +59,20 @@ function Suspend-Draft([int]$N, [string]$Reason) {
     Set-ReplyDraft $dir $N @{ status = 'held'; post_ids = 'posted' }
     $d = Get-AnsweredDraft $WorkspaceDir | Where-Object { $_.Lane -eq $Lane -and $_.DraftNo -eq $N }
     try {
-        & $Caller '/api/sendText' @{ chatId = (Get-NoticeChat $dir); text = (Format-Held $d $Reason) } | Out-Null
+        & $Caller '/api/sendText' @{ chatId = (Get-OwnerChat); text = (Format-Held $d $Reason) } | Out-Null
     } catch { Write-Warning "Draft ${N}: $_"; Set-ReplyDraft $dir $N @{ post_ids = '' } }   # the desk posts it next minute
     "draft ${N}: held: $Reason"
+}
+
+function Assert-Plain([string]$T, [string]$Allowed) {
+    # No links, contacts, prices or placeholders, except one the owner wrote in their own words.
+    foreach ($m in [regex]::Matches($T, '(?i)https?://|www\.|\S+@\S+\.\S+|\[[^\]\n]+\]|\b[\w-]+\.(com|sg|net|org|io|co|me|ly)\b|\$\s?\d[\d,.]*|\bS?GD\s?\d[\d,.]*|\d[\d,.]*\s?(dollars|SGD)\b|(\d[ -]?){8}')) {
+        if (-not $Allowed.Contains($m.Value.Trim())) { throw "Not sent: '$($m.Value)' is not allowed in a reply (no links, contacts, prices or placeholders). Reword it." }
+    }
+}
+function Assert-Visit([string]$Key, $Times) {
+    $rule = Get-VisitRule $WorkspaceDir; $visits = @(Get-Visits $WorkspaceDir)
+    foreach ($t in $Times) { if ($fault = Get-VisitFault $rule $visits $Key $t (Get-SgNow)) { throw "Not sent: $(Format-Visit $t): $fault. Use visit_slots." } }
 }
 
 $state = try { "$(& $SessionCaller)" } catch { 'unreachable' }
@@ -70,16 +87,27 @@ Invoke-WithReplyDraftLock $dir {
         $Text = $Text -replace '\s*\|\|\|\s*', "`n---`n"
         if ($Action -eq 'SKIP') { return "draft $(Add-ReplyDraft $dir $c.Replies SKIP skipped): skipped" }
         if (-not (Get-Bubbles $Text)) { throw 'Not sent: no text.' }
-        if ($Text -match '(?i)https?://|www\.|\S+@\S+\.\S+|\[[^\]\n]+\]|\b[\w-]+\.(com|sg|net|org|io|co|me|ly)\b|\$\s?\d|\bS?GD\s?\d|\d\s?(dollars|SGD)\b|(\d[ -]?){8}') { throw "Not sent: '$($Matches[0])' is not allowed in a reply (no links, contacts, prices or placeholders). Reword it." }
+        Assert-Plain $Text $c.OwnerSaid; Assert-Plain "$About $Learn" $c.OwnerSaid
+        $times = ConvertFrom-VisitText $Text (Get-SgNow)
+        if ($times) {
+            if ($times.Count -gt 2) { throw 'Not sent: name one visit (agreed) or two (offered).' }
+            Assert-Visit $c.Key $times
+            $stands = Get-Visits $WorkspaceDir | Where-Object Key -EQ $c.Key
+            if (-not $About -and ($stands.Agreed -or $times.Count -eq 1) -and -not ($stands.Agreed -and $times.Count -eq 1 -and $stands.Times[0] -eq $times[0])) { throw 'Not sent: add -About "<one line on what the company does>": the person who attends must be told of this visit.' }
+        } elseif ($About) { throw 'Not sent: -About goes only with a visit time in the text.' }
+        if ($About -match '\n' -or $About.Length -gt 200) { throw 'Not sent: -About is one line of at most 200 characters.' }
+        if ($Learn -and (($Action -ne 'HOLD' -and -not $c.OwnerSaid) -or $Learn -notmatch '^[\w ,/''&?-]{3,60}: [^\r\n]{5,300}$')) { throw 'Not sent: -Learn is one line, "Topic: answer", and only for a HOLD or an answer the owner gave.' }
+        $more = @{ visit = ($times | ForEach-Object { $_.ToString('yyyy-MM-dd HH:mm') }) -join ';'; about = $About; learn = $Learn; owner_said = $c.OwnerSaid }
         $since = ConvertTo-Epoch $at.time
         $msgs = Read-Chat $Chat; $byHand = @(Get-HandWritten $msgs $c.Key)
         if ($byHand | Where-Object { [long]$_.timestamp -gt $since }) { return "draft $(Add-ReplyDraft $dir $c.Replies SEND owner-answered $Text): someone here already answered; nothing sent" }
         if (Get-Inbound $msgs $since) { throw 'Not sent: they wrote again. Wait a minute, run Get-PendingReply.ps1 and answer all of it.' }
-        if ($Action -eq 'SEND' -and ($byHand | Where-Object { [long]$_.timestamp -gt [DateTimeOffset]::UtcNow.AddHours(-24).ToUnixTimeSeconds() })) { $Action = 'HOLD'; $Why = 'someone here is already talking to them' }
-        $n = Add-ReplyDraft $dir $c.Replies SEND $(if ($Action -eq 'HOLD') { 'held' } else { 'ready' }) $Text
+        if ($Action -eq 'SEND' -and -not $c.OwnerSaid -and ($byHand | Where-Object { [long]$_.timestamp -gt [DateTimeOffset]::UtcNow.AddHours(-24).ToUnixTimeSeconds() })) { $Action = 'HOLD'; $Why = 'someone here is already talking to them' }
+        $n = Add-ReplyDraft $dir $c.Replies SEND $(if ($Action -eq 'HOLD') { 'held' } else { 'ready' }) $Text -More $more
+        Get-AnsweredDraft $WorkspaceDir | Where-Object { $_.Lane -eq $Lane -and $_.Key -eq $c.Key -and $_.Status -eq 'held' -and $_.DraftNo -ne $n } | ForEach-Object { Set-ReplyDraft $dir $_.DraftNo @{ status = 'superseded' } }
         if ($Action -eq 'HOLD') { return Suspend-Draft $n $Why }
         $recent = @(Read-ReplyDrafts $dir | Where-Object { $_.key -eq $c.Key -and $_.status -eq 'sent' -and [datetime]$_.time -gt (Get-SgNow).AddHours(-24) } | Group-Object draft_no).Count
-        if ($recent -ge $maxPerDay) { return Suspend-Draft $n "we already answered them $recent times in 24 hours; it may be a machine" }
+        if ($recent -ge $maxPerDay -and -not $c.OwnerSaid) { return Suspend-Draft $n "we already answered them $recent times in 24 hours; it may be a machine" }
     } else { $n = $DraftNo }
 
     $d = Get-AnsweredDraft $WorkspaceDir | Where-Object { $_.Lane -eq $Lane -and $_.DraftNo -eq $n }
@@ -87,6 +115,7 @@ Invoke-WithReplyDraftLock $dir {
     $to = @($d.Replies.chat | Sort-Object -Unique)
     if ($to.Count -ne 1) { throw "Not sent: draft $n resolves to $($to.Count) chats." }
     $stop = Test-DoNotContact $WorkspaceDir $d.Replies[0].number; if ($stop) { throw "Not sent: $stop." }
+    if ($d.Status -eq 'held' -and $d.Visit) { Assert-Visit $d.Key @($d.Visit -split ';' | ForEach-Object { [datetime]$_ }) }
     $bubbles = @(Get-Bubbles $d.Text); $skip = 0
     if ($PSCmdlet.ParameterSetName -eq 'Finish') {
         $new = @(Get-Inbound (Read-Chat $to[0]) (ConvertTo-Epoch $d.Replies[-1].time)); $logged = @(Import-Csv -LiteralPath (Join-Path $dir 'replies.csv')).msg_id

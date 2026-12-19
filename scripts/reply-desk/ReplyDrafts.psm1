@@ -1,12 +1,13 @@
 # reply-drafts.csv in a lane, the reply send log: every write holds the lane's reply-drafts.lock and goes through a temp file and a move.
-# Status: ready, unknown (being sent, or not confirmed), sent, skipped, held (needs the owner), owner-answered, superseded (they wrote again before it went).
+# Status: ready, unknown (being sent, or not confirmed), sent, skipped, held (needs the owner), taught (the owner said what to answer; its chat is open again), owner-answered, superseded (a later answer covers it).
 $ErrorActionPreference = 'Stop'   # a status that cannot be written must stop the send
 
 Import-Module (Join-Path $PSScriptRoot '..\outreach-send\SendLog.psm1')
 Import-Module (Join-Path $PSScriptRoot '..\prospect-engine\Register.psm1')
 Import-Module (Join-Path $PSScriptRoot 'ReplyClass.psm1')
 
-$script:Columns = 'time', 'key', 'msg_id', 'draft_no', 'action', 'status', 'text', 'post_ids'
+$script:Columns = 'time', 'key', 'msg_id', 'draft_no', 'action', 'status', 'text', 'post_ids', 'visit', 'about', 'told', 'learn', 'owner_said'
+$script:Closed = 'ready', 'unknown', 'sent', 'skipped', 'posted', 'owner-answered', 'superseded'
 $script:Held = @{}
 
 function Invoke-WithReplyDraftLock([string]$LaneDir, [scriptblock]$Body, [int]$Seconds = 60) {
@@ -24,7 +25,7 @@ function Invoke-WithReplyDraftLock([string]$LaneDir, [scriptblock]$Body, [int]$S
 
 function Read-ReplyDrafts([string]$LaneDir) {
     $p = Join-Path $LaneDir 'reply-drafts.csv'
-    if (Test-Path -LiteralPath $p) { @(Import-Csv -LiteralPath $p) } else { @() }
+    if (Test-Path -LiteralPath $p) { @(Import-Csv -LiteralPath $p | Select-Object $script:Columns) } else { @() }
 }
 
 function Write-ReplyDrafts([string]$LaneDir, $Rows) {
@@ -35,11 +36,11 @@ function Write-ReplyDrafts([string]$LaneDir, $Rows) {
 
 function Add-ReplyDraft {
     # Writes one draft, a row per reply it answers, under the next free number; returns the number.
-    param([Parameter(Mandatory)][string]$LaneDir, [Parameter(Mandatory)]$Replies, [Parameter(Mandatory)][string]$Action, [Parameter(Mandatory)][string]$Status, [string]$Text, [string]$Time = (Get-SgNow).ToString('s'), [int]$LockSeconds = 60)
+    param([Parameter(Mandatory)][string]$LaneDir, [Parameter(Mandatory)]$Replies, [Parameter(Mandatory)][string]$Action, [Parameter(Mandatory)][string]$Status, [string]$Text, [string]$Time = (Get-SgNow).ToString('s'), [int]$LockSeconds = 60, [hashtable]$More = @{})
     Invoke-WithReplyDraftLock $LaneDir {
         $all = @(Read-ReplyDrafts $LaneDir)
         $no = 1 + [int]($all | ForEach-Object { [int]$_.draft_no } | Measure-Object -Maximum).Maximum
-        Write-ReplyDrafts $LaneDir ($all + @($Replies | ForEach-Object { [pscustomobject]@{ time = $Time; key = $_.key; msg_id = $_.msg_id; draft_no = $no; action = $Action; status = $Status; text = $Text; post_ids = '' } }))
+        Write-ReplyDrafts $LaneDir ($all + @($Replies | ForEach-Object { [pscustomobject](@{ time = $Time; key = $_.key; msg_id = $_.msg_id; draft_no = $no; action = $Action; status = $Status; text = $Text } + $More) }))
         $no
     } $LockSeconds
 }
@@ -59,15 +60,18 @@ function Get-ReplyLanes([string]$WorkspaceDir) { @(Get-ChildItem -LiteralPath (J
 function Read-Replies([string]$LaneDir) { $p = Join-Path $LaneDir 'replies.csv'; if (Test-Path -LiteralPath $p) { @(Import-Csv -LiteralPath $p) } else { @() } }
 
 function Get-OpenChat([string]$WorkspaceDir) {
-    # Each chat with a human reply that no lane's reply-drafts.csv covers, oldest first. A number that asked to stop is never open.
+    # Each chat with a human reply that no draft covers, or whose draft the owner has answered, oldest first; a reply still held is answered with it.
+    # A number that asked to stop is never open.
     $lanes = Get-ReplyLanes $WorkspaceDir
-    $done = @{}; foreach ($l in $lanes) { foreach ($d in Read-ReplyDrafts $l.FullName) { $done[$d.msg_id] = $true } }
+    $done = @{}; foreach ($l in $lanes) { foreach ($d in Read-ReplyDrafts $l.FullName) { $done[$d.msg_id] = $d } }
     $out = foreach ($l in $lanes) {
-        foreach ($g in Read-Replies $l.FullName | Where-Object { (Test-HumanReplyClass $_.class) -and -not $done[$_.msg_id] } | Group-Object key, chat) {
-            $g.Group | ForEach-Object { $done[$_.msg_id] = $true }   # a reply logged in two lanes is answered in the first
+        foreach ($g in Read-Replies $l.FullName | Where-Object { (Test-HumanReplyClass $_.class) -and $done[$_.msg_id].status -notin $script:Closed } | Group-Object key, chat) {
+            $old = @($g.Group | ForEach-Object { $done[$_.msg_id] } | Where-Object { $_ })
+            if ($old.Count -eq $g.Count -and 'taught' -notin $old.status) { continue }   # every reply is held: it waits for the owner
+            $g.Group | ForEach-Object { $done[$_.msg_id] = @{ status = 'sent' } }   # a reply logged in two lanes is answered in the first
             if (Test-DoNotContact $WorkspaceDir $g.Group[0].number) { continue }
             $r = @($g.Group | Sort-Object time)
-            [pscustomobject]@{ Lane = $l.Name; LaneDir = $l.FullName; Key = $r[0].key; Folder = $r[0].folder; Chat = $r[0].chat; Number = $r[0].number; Time = $r[0].time; Replies = $r }
+            [pscustomobject]@{ Lane = $l.Name; LaneDir = $l.FullName; Key = $r[0].key; Folder = $r[0].folder; Chat = $r[0].chat; Number = $r[0].number; Time = $r[0].time; Replies = $r; OwnerSaid = (($old | Where-Object status -EQ 'taught').owner_said | Select-Object -Unique) -join "`n" }
         }
     }
     @($out | Sort-Object Time)
@@ -80,7 +84,7 @@ function Get-AnsweredDraft([string]$WorkspaceDir) {
         foreach ($g in Read-ReplyDrafts $l.FullName | Group-Object draft_no) {
             $d = $g.Group[-1]
             $co = try { Get-Company $l.FullName $d.key } catch { }
-            [pscustomobject]@{ Lane = $l.Name; LaneDir = $l.FullName; DraftNo = [int]$d.draft_no; Key = $d.key; Company = $(if ($co.name) { $co.name } else { $d.key }); Action = $d.action; Status = $d.status; Time = $d.time; Text = $d.text; PostIds = $d.post_ids
+            [pscustomobject]@{ Lane = $l.Name; LaneDir = $l.FullName; DraftNo = [int]$d.draft_no; Key = $d.key; Company = $(if ($co.name) { $co.name } else { $d.key }); Action = $d.action; Status = $d.status; Time = $d.time; Text = $d.text; PostIds = $d.post_ids; Visit = $d.visit; About = $d.about; Told = $d.told; Learn = $d.learn; OwnerSaid = $d.owner_said
                 Replies = @($g.Group.msg_id | Select-Object -Unique | ForEach-Object { $replies[$_] } | Where-Object { $_ } | Sort-Object time) }
         }
     }
@@ -93,8 +97,11 @@ function Format-Exchange($Draft, [string]$Answer = 'We replied') {
     "*They wrote*`n$theirs" + $(if ($Draft.Text) { "`n`n*$Answer* ($(& $t $Draft.Time))`n$($Draft.Text -replace '(?m)^[ \t]*---[ \t]*\r?\n?')" })
 }
 
+function Get-DraftLabel($Draft) { "$($Draft.Lane.Substring(0, 1))$($Draft.DraftNo)".ToUpper() }   # B12: how the owner names a draft in either lane
+
 function Format-Held($Draft, [string]$Why) {
-    "*Needs you: $($Draft.Lane) · $($Draft.Company)*`n$(Format-Exchange $Draft 'Not sent')`n$(if ($Why) { "`n*Why:* $Why`n" })Answer them yourself, or tell Claude to send draft $($Draft.DraftNo)."
+    $k = Get-DraftLabel $Draft
+    "*Needs you: $k · $($Draft.Lane) · $($Draft.Company)*`n$(Format-Exchange $Draft 'Suggested answer, not sent')`n$(if ($Why) { "`n*Why:* $Why`n" })$(if ($Draft.Learn) { "`n*If you send it, I will answer this myself next time:* $($Draft.Learn)`n" })`nReply here: *$k send*, *$k skip*, or *$k* and what to tell them in your own words."
 }
 
-Export-ModuleMember -Function Invoke-WithReplyDraftLock, Read-ReplyDrafts, Add-ReplyDraft, Set-ReplyDraft, Get-ReplyLanes, Get-OpenChat, Get-AnsweredDraft, Format-Exchange, Format-Held
+Export-ModuleMember -Function Invoke-WithReplyDraftLock, Read-ReplyDrafts, Add-ReplyDraft, Set-ReplyDraft, Get-ReplyLanes, Get-OpenChat, Get-AnsweredDraft, Format-Exchange, Format-Held, Get-DraftLabel

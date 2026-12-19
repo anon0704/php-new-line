@@ -1,6 +1,6 @@
 # The WhatsApp reply desk: captures replies to sent messages, records and classifies them, and syncs prospect status.
-# It starts one headless run per unanswered chat, finishes a send left part-way, posts each exchange to the lane's notify chat, and
-# debugs itself when replies stop going out. Only Send-ReplyDraft.ps1 sends to a prospect. Replies live in the workspace, never in git.
+# It starts one headless run per unanswered chat, finishes a send left part-way, posts each exchange to the lane's notify chat, takes the
+# owner's word on held ones, and debugs itself when replies stop going out. Only Send-ReplyDraft.ps1 sends to a prospect. Replies live in the workspace, never in git.
 
 Import-Module (Join-Path $PSScriptRoot '..\outreach-send\SendLog.psm1')
 Import-Module (Join-Path $PSScriptRoot '..\outreach-send\Send-WhatsApp.psm1')
@@ -10,6 +10,7 @@ Import-Module (Join-Path $PSScriptRoot '..\outreach-send\TimeoutPings.psm1')
 Import-Module (Join-Path $PSScriptRoot 'ReplyClass.psm1')
 Import-Module (Join-Path $PSScriptRoot 'ReplyDrafts.psm1')
 Import-Module (Join-Path $PSScriptRoot 'SecondOpinion.psm1')
+Import-Module (Join-Path $PSScriptRoot 'OwnerWord.psm1')
 
 $script:PageSize = 100
 $script:MaxPages = 200
@@ -140,19 +141,20 @@ function Invoke-ReplyCapture {
 }
 
 function Complete-ReplyDrafts {
-    # Finishes a send left part-way for 10 minutes, then posts one notice per answered or held reply: their words on top, ours below. A failed post is retried next run.
-    param([string]$WorkspaceDir, [scriptblock]$PostCaller, [scriptblock]$Finisher, [datetime]$Now)
+    # Finishes a send left part-way for 10 minutes, then posts one notice per answered reply to the lane's chat, and each held one to the owner: their words on top, ours below. A failed post is retried next run.
+    param([string]$WorkspaceDir, [scriptblock]$PostCaller, [scriptblock]$Finisher, [scriptblock]$HostCaller, [datetime]$Now)
     $recent = @(Get-AnsweredDraft $WorkspaceDir | Where-Object { $_.Action -eq 'SEND' -and [datetime]$_.Time -gt $Now.AddDays(-2) })
     foreach ($d in $recent | Where-Object { $_.Status -in 'ready', 'unknown' -and [datetime]$_.Time -lt $Now.AddMinutes(-10) }) {
         try { & $Finisher $d.Lane $d.DraftNo | Out-Null } catch { Write-Warning "Draft $($d.DraftNo): $_" }
     }
     foreach ($d in $recent | Where-Object { $_.Status -in 'sent', 'held' -and -not $_.PostIds }) {
         try {
-            $r = & $PostCaller '/api/sendText' @{ chatId = (Get-NoticeChat $d.LaneDir); text = $(if ($d.Status -eq 'held') { Format-Held $d } else { "*We answered: $($d.Lane) · $($d.Company)*`n`n$(Format-Exchange $d)" }) }
+            $r = & $PostCaller '/api/sendText' @{ chatId = $(if ($d.Status -eq 'held') { Get-OwnerChat } else { Get-NoticeChat $d.LaneDir }); text = $(if ($d.Status -eq 'held') { Format-Held $d } else { "*We answered: $($d.Lane) · $($d.Company)*`n`n$(Format-Exchange $d)" }) }
             $id = if ($r.id._serialized) { $r.id._serialized } elseif ($r.id) { "$($r.id)" } else { 'posted' }
             Set-ReplyDraft $d.LaneDir $d.DraftNo @{ post_ids = $id }
         } catch { Write-Warning "Notice for draft $($d.DraftNo): $_" }
     }
+    Complete-OwnerWork $recent $WorkspaceDir $PostCaller $HostCaller $Now
 }
 
 function Get-RunArgs {
@@ -258,10 +260,12 @@ function Invoke-ReplyDesk {
         [scriptblock]$SessionCaller = { (Invoke-WahaGet "/api/sessions/$(Get-SendSetting WAHA_SESSION)").status },
         [scriptblock]$Pinger = { param($t) Send-TelegramText $t },
         [scriptblock]$Finisher = { param($lane, $no) & (Join-Path $PSScriptRoot 'Send-ReplyDraft.ps1') -Lane $lane -DraftNo $no },
+        [scriptblock]$HostCaller = { param($to, $text, $from) Send-VisitMessage $to $text $from },
         [scriptblock]$Launcher = { param($kind, $chat) Start-Process pwsh -WindowStyle Hidden -ArgumentList (@('-NoProfile', '-File', "`"$(Join-Path $PSScriptRoot 'Start-ReplyRun.ps1')`"", '-Kind', $kind) + $(if ($chat) { '-Chat', $chat })) }
     )
     $cap = Invoke-ReplyCapture -WorkspaceDir $WorkspaceDir -Caller $ReadCaller -Session $Session -Now $Now
-    Complete-ReplyDrafts $WorkspaceDir $PostCaller $Finisher $Now
+    try { Receive-OwnerWord $WorkspaceDir $ReadCaller $PostCaller $Finisher $Session $Now } catch { Write-Warning "Owner's answers: $_" }
+    Complete-ReplyDrafts $WorkspaceDir $PostCaller $Finisher $HostCaller $Now
     $launched = Invoke-ReplyWatch $WorkspaceDir $PostCaller $Launcher $SessionCaller $Pinger $Now
     # The in-app second opinion runs hourly; one it has not given after 90 minutes is given headless, at most twice an hour.
     $mark = Join-Path $WorkspaceDir 'second-opinion-last'

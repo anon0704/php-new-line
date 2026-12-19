@@ -28,6 +28,14 @@ function New-TestLane {
     $dir
 }
 
+function New-VisitRules([string]$Ws) {
+    # The two rule files the reply desk reads, with holidays for this year and the next two.
+    New-Item -ItemType Directory "$Ws/rules" -Force | Out-Null
+    $y = [datetime]::UtcNow.Year
+    Set-Content "$Ws/rules/sales-plan.md" "### Visit times`n`nvisit_start: 09:00-17:30`nvisit_offer: 10:00, 15:00`nvisit_notice_days: 2`nvisit_gap_hours: 2`npublic_holidays: 2026-11-18, $y-12-25, $($y + 1)-01-01, $($y + 2)-01-01"
+    Set-Content "$Ws/rules/messaging.md" "## Replying`n`n### What a reply may answer`n`n- **Price:** no figure.`n`n## Next section`n`nText."
+}
+
 function Approve-TestItems([string]$Lane, $Items) {
     # Writes an approved approvals.csv row for each queue item's file (every message of a WhatsApp), as the chain's yes does.
     Import-Module (Join-Path $PSScriptRoot '..\scripts\chain\Chain.psm1') -DisableNameChecking

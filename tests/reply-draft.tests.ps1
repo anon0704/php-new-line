@@ -3,12 +3,13 @@
 $desk = Join-Path $PSScriptRoot '..\scripts\reply-desk'
 Import-Module (Join-Path $desk 'ReplyDrafts.psm1') -Force
 Import-Module (Join-Path $desk 'SecondOpinion.psm1') -Force
-$group = '120363000000000001@g.us'
+Import-Module (Join-Path $desk 'Visit.psm1') -Force
+$group = '120363000000000001@g.us'; $env:OWNER_MOBILE = '91110000'; $owner = '6591110000@c.us'
 $today = [TimeZoneInfo]::ConvertTimeBySystemTimeZoneId([datetime]::UtcNow, 'Singapore Standard Time')
 $hourAgo = $today.AddHours(-1).ToString('s'); $epochOf = { param($t) [DateTimeOffset]::new([datetime]$t, [timespan]::FromHours(8)).ToUnixTimeSeconds() }
 
 function New-DraftLane([string[]]$Lanes = @('a')) {
-    $ws = New-TestLane
+    $ws = New-TestLane; New-VisitRules $ws
     foreach ($n in $Lanes) {
         $lane = Join-Path $ws "lanes/$n"; New-Item -ItemType Directory $lane -Force | Out-Null
         Set-Content "$lane/lane.md" "reply_owner: Test`nnotify_to: $group"
@@ -25,7 +26,7 @@ function New-Chat([int[]]$Drop, $Start = @()) {
     # Posts to a prospect land in a fake chat; -Drop loses those bubbles. Group posts are kept apart.
     $global:chat = @($Start); $global:posted = @(); $global:notes = @()
     $post = { param($path, $body)
-        if ($body.chatId -eq $group) { $global:notes += $body.text; return }
+        if ($body.chatId -in $group, $owner) { $global:notes += $body.text; return }
         $global:posted += [pscustomobject]@{ chat = $body.chatId; text = $body.text; status = @(Read-ReplyDrafts $global:laneDir)[-1].status }
         if ($global:posted.Count -notin $Drop) { $global:chat += [pscustomobject]@{ id = "o$($global:posted.Count)"; fromMe = $true; body = $body.text; timestamp = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds() + $global:posted.Count } }
     }.GetNewClosure()
@@ -139,6 +140,73 @@ $ws = New-DraftLane 'a', 'b'
 Assert-True (@(Get-OpenChat $ws).Count -eq 2 -and -not (Get-OpenChat $ws | Where-Object Lane -EQ 'b')) 'a reply logged in two lanes is open once'
 $lock = [IO.File]::Open("$ws/lanes/a/reply-drafts.lock", 'OpenOrCreate', 'ReadWrite', 'None')
 try { Assert-Throws { Add-ReplyDraft "$ws/lanes/a" @([pscustomobject]@{ key = 'K1'; msg_id = 'q' }) SKIP skipped -LockSeconds 1 } 'a writer waits on a held lock and gives up' } finally { $lock.Dispose() }
+
+# Visits: only times the rules allow, written one way
+$ws = New-DraftLane
+$mon = [datetime]'2026-11-16 12:00'   # a Monday; 18 November is a holiday in the test rules
+$rule = Get-VisitRule $ws
+$fault = { param($t, $v = @(), $k = 'K1') Get-VisitFault $rule $v $k ([datetime]$t) $mon }
+foreach ($bad in '2026-11-21 10:00', '2026-11-18 10:00', '2026-11-24 18:00', '2026-11-24 08:30', '2026-11-19 10:00', '2026-11-16 15:00', '2031-11-24 10:00') { Assert-True ([bool](& $fault $bad)) "no visit at $bad" }
+Assert-True (-not (& $fault '2026-11-20 10:00') -and -not (& $fault '2026-11-24 17:30')) 'two full working days later, and the last start of the day, are fine'
+$other = [pscustomobject]@{ Key = 'K2'; Company = 'K2 Pte'; Agreed = $true; Times = @([datetime]'2026-11-24 10:00'); Offered = @([datetime]'2026-11-24 10:00') }
+Assert-True ((& $fault '2026-11-24 11:30' @($other)) -and -not (& $fault '2026-11-24 12:00' @($other)) -and -not (& $fault '2026-11-24 11:30' @($other) 'K2')) 'two hours between two companies'
+$mine = [pscustomobject]@{ Key = 'K1'; Company = 'K1 Pte'; Agreed = $false; Times = @([datetime]'2026-11-17 10:00'); Offered = @([datetime]'2026-11-17 10:00') }
+Assert-True (-not (& $fault '2026-11-17 10:00' @($mine))) 'a time we offered still stands the day before'
+Assert-Equal '2026-11-24 10:00' (ConvertFrom-VisitText 'See you on Tuesday 24 November at 10:00am.' $mon)[0].ToString('yyyy-MM-dd HH:mm') 'a visit is read from the text'
+Assert-Equal 2027 (ConvertFrom-VisitText 'Friday 8 January at 10:00am' $mon)[0].Year 'January is next year'
+foreach ($bad in 'Wednesday 24 November at 10:00am', 'see you Tuesday', 'tomorrow works', 'at 3pm', 'on 24 Nov', 'Tuesday 24 November at 10am') { Assert-Throws { ConvertFrom-VisitText $bad $mon } "refused: $bad" }
+
+$slots = @(Get-VisitSlots $ws 'K1' $today)
+$post, $read = New-Chat
+$visit = { param($text, $more = @{}) $a = @{ Chat = '6591110001@c.us'; LastMsg = 'h1'; Action = 'SEND'; Text = $text } + $more; Send-Test $ws $a $post $read }
+Assert-Throws { & $visit 'See you on Saturday 2 January at 10:00am' @{ About = 'x' } } 'a visit outside the rules never goes'
+Assert-Throws { & $visit "See you on $($slots[0])" } 'an agreed visit needs a line on what they do'
+& $visit "We could come on $($slots[0]) or $($slots[3])." | Out-Null
+Assert-True ((Get-Draft $ws 1).visit -match '^\S+ 10:00;\S+ 15:00$' -and (Get-Visits $ws).Agreed -eq $false) 'two times are an offer'
+Assert-Equal $slots[0] @((& "$desk/Get-PendingReply.ps1" -WorkspaceDir $ws -Session test -ReadCaller $read | ConvertFrom-Json).visit_slots)[0] 'the writer is given the times that are free'
+
+# The owner's word on a held answer, and what it teaches
+Import-Module (Join-Path $desk 'OwnerWord.psm1') -Force
+$ws = New-DraftLane; $laneA = "$ws/lanes/a"; $later = $today.AddMinutes(10)
+$post, $read = New-Chat
+$global:finished = @(); $global:said = @()
+$word = { param([string[]]$texts) $global:said = @(foreach ($t in $texts) { [pscustomobject]@{ id = "w$([guid]::NewGuid())"; fromMe = $false; body = $t; timestamp = (& $epochOf $script:later) }; $script:later = $script:later.AddSeconds(5) })
+    $global:notes = @(); Receive-OwnerWord $ws { param($p, $q) if ($p -match '/lids$') { return } $global:said } $post { param($l, $n) $global:finished += "$l $n"; "draft ${n}: sent" } 'test' $script:later.AddMinutes(2) }
+$hold = @{ Chat = '6591110001@c.us'; LastMsg = 'h1'; Action = 'HOLD'; Text = 'Yes, we do.'; Why = 'not in the list'; Learn = 'Audit: yes, we do audits' }
+Send-Test $ws $hold $post $read | Out-Null
+Assert-True ($global:notes[0] -match 'Needs you: A1' -and $global:notes[0] -match 'answer this myself next time' -and -not (Get-OpenChat $ws | Where-Object Key -EQ 'K1')) 'a held answer waits for the owner, with what it would teach'
+& $word 'ok'
+Assert-True ($global:notes[0] -match 'say \*A1 send' -and -not $global:finished -and (Get-Draft $ws 1).status -eq 'held') 'a bare ok sends nothing'
+& $word 'A7 send'
+Assert-True ($global:notes[0] -match 'A7 is not waiting') 'an unknown number is said so'
+& $word 'A1 send'
+Assert-Equal 'a 1' ($global:finished -join ',') 'send releases it'
+& $word 'Tell them we do,', 'but only for small firms'
+Assert-True ((Get-Draft $ws 1).status -eq 'taught' -and (Get-OpenChat $ws | Where-Object Key -EQ 'K1').OwnerSaid -eq "Tell them we do,`nbut only for small firms") 'their own words, in one or more messages, open the chat again'
+$taught = @{ Chat = '6591110001@c.us'; LastMsg = 'h1'; Action = 'SEND'; Text = 'We do, for small firms.'; Learn = 'Audit: yes, for small firms only' }
+Assert-Throws { Send-Test $ws ($taught + @{} | ForEach-Object { $c = $_.Clone(); $c.Text = 'It is $500.'; $c }) $post $read } 'a price the owner did not write is still refused'
+Send-Test $ws $taught $post $read | Out-Null
+Assert-True ((Get-Draft $ws 2).status -eq 'sent' -and (Get-Draft $ws 2).owner_said) 'and the new answer goes'
+Assert-Throws { Send-Test $ws @{ Chat = '222@lid'; LastMsg = 'h2'; Action = 'SEND'; Text = 'Hi'; Learn = 'Audit: yes, all of them' } $post $read } 'the desk cannot teach itself'
+$global:hosted = @(); $hostOk = { param($to, $text, $from) $global:hosted += "$to|$from|$text" }
+$global:notes = @(); 1..2 | ForEach-Object { Complete-OwnerWork @(Get-AnsweredDraft $ws) $ws $post $hostOk $today }
+$rules = Get-Content "$ws/rules/messaging.md" -Raw
+Assert-True ($rules -match '(?s)no figure\.\s+- \*\*Audit:\*\* yes, for small firms only \(owner, [^)]+\)\s+## Next section\s+Text\.' -and $global:notes.Count -eq 1 -and $global:notes[0] -match 'Added to the reply rules') 'the answer joins the list once, and the owner is told'
+
+# An agreed visit: the person who attends is asked once, from the lane's account, and the owner gets a copy
+$ws = New-DraftLane; $laneA = "$ws/lanes/a"
+Add-Content "$laneA/lane.md" "visit_to: 91110009 Sam`nvisit_from: own phone`n- Lead source: test list"
+$post, $read = New-Chat
+& $visit "Noted, $($slots[0])." @{ About = 'runs two test kitchens' } | Out-Null
+$global:hosted = @(); $global:notes = @()
+1..2 | ForEach-Object { Complete-OwnerWork @(Get-AnsweredDraft $ws) $ws $post $hostOk $today }
+Assert-True ($global:hosted.Count -eq 1 -and $global:hosted[0] -match '(?s)^6591110009@c\.us\|own phone\|.*Hi Sam, are you free on \*' -and $global:hosted[0].Contains($slots[0]) -and $global:hosted[0] -match '(?s)K1 Pte.*test list.*two test kitchens') 'one message with the time, company, lane and what they do'
+Assert-True ($global:notes.Count -eq 1 -and $global:notes[0] -match 'Sent to Sam from your number' -and $global:notes[0] -match 'A1 not free') 'and a copy to the owner'
+Set-ReplyDraft $laneA 1 @{ told = '' }; $global:notes = @()
+1..5 | ForEach-Object { Complete-OwnerWork @(Get-AnsweredDraft $ws) $ws $post { $global:hosted += 'try'; throw 'down' } $today 3>$null }
+Assert-True (@($global:hosted -eq 'try').Count -eq 3 -and $global:notes.Count -eq 1 -and $global:notes[0] -match 'could not message') 'three tries, then the owner is asked to forward it'
+& $word 'A1 not free, offer two other times'
+Assert-Equal 'taught' (Get-Draft $ws 1).status 'the owner can change a visit that was agreed'
 
 # The blind second opinion
 $ws = New-DraftLane
