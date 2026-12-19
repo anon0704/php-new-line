@@ -112,7 +112,7 @@ Invoke-WithReplyDraftLock $dir {
         if ($About -match '\n' -or $About.Length -gt 200) { throw 'Not sent: -About is one line of at most 200 characters.' }
         if ($Learn -and (($Action -ne 'HOLD' -and -not $c.OwnerSaid) -or $Learn -notmatch '^[\w ,/''&?-]{3,60}: [^\r\n]{5,300}$')) { throw 'Not sent: -Learn is one line, "Topic: answer", and only for a HOLD or an answer the owner gave.' }
         $visit = ($times | ForEach-Object { $_.ToString('yyyy-MM-dd HH:mm') }) -join ';'
-        if ($About -and $times.Count -eq 1 -and $c.OwnerSaid -match (Get-Mention @{ Visit = $visit } -DatesOnly)) { $OwnerChose = $true }   # they named that date, whatever the writer passed
+        if ($About -and $times.Count -eq 1 -and $c.OwnerSaid -match (Get-Mention @{ Visit = $visit } -DatesOnly) -and $c.OwnerSaid -notmatch '(?i)\b(ask|check|if)\b|\?') { $OwnerChose = $true }   # they named that date and asked nothing, whatever the writer passed
         $more = @{ visit = $visit; about = $About; learn = $Learn; owner_said = $c.OwnerSaid; told = $(if ($OwnerChose) { 'chosen' }) }
         $since = ConvertTo-Epoch $at.time
         $msgs = Read-Chat $Chat; $byHand = @(Get-HandWritten $msgs $c.Key)

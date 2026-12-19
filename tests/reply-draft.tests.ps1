@@ -288,9 +288,12 @@ $go.Remove('OwnerChose'); & $visit "Let's go with $($slots[2])." $go | Out-Null 
 $global:hosted = @(); $global:notes = @(); $global:mailed = @()
 1..2 | ForEach-Object { Complete-OwnerWork @(Get-AnsweredDraft $ws) $ws $post $hostOk $today { param($m) $global:mailed += $m } }
 Assert-True (-not $global:hosted -and $global:mailed.Count -eq 1 -and $global:notes.Count -eq 1 -and $global:notes[0] -match 'as you said.*boss@example.*did not message Sam') 'the time they chose is in the calendar once, and nobody is asked'
-Set-ReplyDraft $laneA 2 @{ told = 'chosen' }; $global:notes = @()
+Set-ReplyDraft $laneA 2 @{ status = 'taught'; owner_said = "Check if $($two.ToString('d MMMM')) is ok"; time = $today.AddMinutes(-1).ToString('s') }
+& $visit "Could we do $($slots[2])?" $go | Out-Null
+Assert-True (-not (Get-Draft $ws 3).told) 'a question about a date is no decision'
+Set-ReplyDraft $laneA 3 @{ told = 'chosen' }; $global:notes = @()
 1..2 | ForEach-Object { Complete-OwnerWork @(Get-AnsweredDraft $ws) $ws $post $hostOk $today { throw 'mail down' } }
-Assert-True ($global:notes.Count -eq 1 -and $global:notes[0] -match 'A2 ok\* to try again') 'a calendar that fails is told once'
+Assert-True ($global:notes.Count -eq 1 -and $global:notes[0] -match 'A3 ok\* to try again') 'a calendar that fails is told once'
 
 # Words that name no visit plainly are read in the light of the chat
 $ws = New-DraftLane; $laneA = "$ws/lanes/a"
