@@ -90,7 +90,7 @@ function Get-AnsweredDraft([string]$WorkspaceDir) {
             $co = try { Get-Company $l.FullName $d.key } catch { }
             $mine = @($g.Group.msg_id | Select-Object -Unique | ForEach-Object { $replies[$_] } | Where-Object { $_ } | Sort-Object time)
             $fresh = -not ($mine -and $went[$mine[-1].msg_id]); $in = "$($d.key)|$($mine[0].chat)"; $burst = @(@($passed[$in]) + $mine | Where-Object { $_ -and -not $went[$_.msg_id] } | Sort-Object time, msg_id -Unique)
-            $asks = $d.text -split '(?<=[.!?])\s+|\n' | Where-Object { $_ -match '\?\s*$' -and ($_ -match '\d[ap]m\b' -or $_ -notmatch '(?i)^\W*(which|where|who)\b|\b(address|share|send|software)\b') }
+            $asks = $d.text -split '(?<=[.!?])\s+|\n' | Where-Object { $_ -match '\?\s*$' -and ($_ -match '(?i)\d[ap]m\b|\bif\b' -or $_ -notmatch '(?i)^\W*(which|where|who)\b|\b(address|share|send|software)\b') }
             $agreed = $d.visit -and $d.visit -notmatch ';' -and (($fresh -and -not $asks) -or $ok[$d.key] -eq $d.visit)
             if ($d.action -eq 'SKIP' -or $d.status -in 'skipped', 'superseded') { $passed[$in] = $burst }
             elseif ($d.status -in 'ready', 'unknown', 'sent', 'owner-answered' -or ($d.status -eq 'taught' -and $d.told)) {
@@ -111,8 +111,8 @@ function Format-Exchange($Draft, [string]$Answer = 'We replied') {
 }
 
 function Format-Chat($Msgs) {
-    # The chat as lines to read, oldest first.
-    @($Msgs | Sort-Object { [long]$_.timestamp } | ForEach-Object { "$([DateTimeOffset]::FromUnixTimeSeconds([long]$_.timestamp).ToOffset([timespan]::FromHours(8)).ToString('yyyy-MM-dd HH:mm')) $(if ($_.fromMe) { 'US' } else { 'THEM' }): $(if ($_.hasMedia) { '[picture, voice note or file] ' })$($_.body)" })
+    # The chat as lines to read.
+    @($Msgs | ForEach-Object { "$([DateTimeOffset]::FromUnixTimeSeconds([long]$_.timestamp).ToOffset([timespan]::FromHours(8)).ToString('yyyy-MM-dd HH:mm')) $(if ($_.fromMe) { 'US' } else { 'THEM' }): $(if ($_.hasMedia) { '[picture, voice note or file] ' })$($_.body)" })
 }
 
 function Get-DraftLabel($Draft) { "$($Draft.Lane.Substring(0, 1))$($Draft.DraftNo)".ToUpper() }   # B12: how the owner names a draft in either lane
