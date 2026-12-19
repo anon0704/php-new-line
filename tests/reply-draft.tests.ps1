@@ -180,7 +180,7 @@ $ws = New-DraftLane; $laneA = "$ws/lanes/a"; $later = $today.AddMinutes(10)
 $post, $read = New-Chat
 $global:finished = @(); $global:said = @(); $global:mailed = @(); $env:SENDER_EMAIL = 'desk@example.com'; $env:SENDER_NAME = 'Desk'
 $word = { param([string[]]$texts) $global:said = @(foreach ($t in $texts) { [pscustomobject]@{ id = "w$([guid]::NewGuid())"; fromMe = $false; body = $t; timestamp = (& $epochOf $script:later) }; $script:later = $script:later.AddSeconds(5) })
-    $global:notes = @(); Receive-OwnerWord $ws { param($p, $q) if ($p -match '/lids$') { return } $global:said } $post { param($l, $n) $global:finished += "$l $n"; "draft ${n}: sent" } 'test' $script:later.AddMinutes(2) { param($m) $global:mailed += $m } }
+    $global:notes = @(); Receive-OwnerWord $ws { param($p, $q) if ($p -match '/lids$') { return } $global:said } $post { param($l, $n) $global:finished += "$l $n"; "draft ${n}: sent" } 'test' $script:later.AddMinutes(2) { param($m) $global:mailed += $m } { param($p) $global:asked += $p; $global:understood } }
 $hold = @{ Chat = '6591110001@c.us'; LastMsg = 'h1'; Action = 'HOLD'; Text = 'Yes, we do.'; Why = 'not in the list'; Learn = 'Audit: yes, we do audits' }
 Send-Test $ws $hold $post $read | Out-Null
 Assert-True ($global:notes[0] -match 'Needs you: A1' -and $global:notes[0] -match 'answer this myself next time' -and -not (Get-OpenChat $ws | Where-Object Key -EQ 'K1')) 'a held answer waits for the owner, with what it would teach'
@@ -273,6 +273,34 @@ Assert-True ($global:mailed.Count -eq 0 -and $global:notes[0] -match 'Nothing we
 $null = Set-ReplyDraft $laneA 1 @{ status = 'sent' }
 & $word 'decide 29 things'
 Assert-True ($global:notes[0] -match 'Which one') 'a word that only starts like a month is no date'
+
+# The owner decides a time: it is confirmed and goes in the calendar, and nobody is asked
+$ws = New-DraftLane; $laneA = "$ws/lanes/a"; $post, $read = New-Chat
+Add-Content "$laneA/lane.md" "visit_to: 91110009 Sam`nvisit_calendar: boss@example.com"
+& $visit "Could we do $($slots[2]) or $($slots[5])?" @{ About = 'runs two test kitchens' } | Out-Null
+Set-ReplyDraft $laneA 1 @{ told = 'yes' }
+$two = [datetime]((Get-Draft $ws 1).visit -split ';')[0]
+& $word "$($two.ToString('d MMMM')) okay"
+Assert-Equal 'taught' (Get-Draft $ws 1).status 'an ok to one of two times is their decision'
+$go = @{ About = 'runs two test kitchens'; OwnerSaid = $true; OwnerChose = $true }
+Assert-Throws { & $visit "Could we do $($slots[2]) or $($slots[5])?" $go } 'two times are no decision'
+& $visit "Let's go with $($slots[2])." $go | Out-Null
+$global:hosted = @(); $global:notes = @(); $global:mailed = @()
+1..2 | ForEach-Object { Complete-OwnerWork @(Get-AnsweredDraft $ws) $ws $post $hostOk $today { param($m) $global:mailed += $m } }
+Assert-True (-not $global:hosted -and $global:mailed.Count -eq 1 -and $global:notes.Count -eq 1 -and $global:notes[0] -match 'as you said.*boss@example.*did not message Sam') 'the time they chose is in the calendar once, and nobody is asked'
+Set-ReplyDraft $laneA 2 @{ told = 'chosen' }; $global:notes = @()
+1..2 | ForEach-Object { Complete-OwnerWork @(Get-AnsweredDraft $ws) $ws $post $hostOk $today { throw 'mail down' } }
+Assert-True ($global:notes.Count -eq 1 -and $global:notes[0] -match 'A2 ok\* to retry') 'a calendar that fails is told once'
+
+# Words that name no visit plainly are read in the light of the chat
+$ws = New-DraftLane; $laneA = "$ws/lanes/a"
+$null = Add-ReplyDraft $laneA @([pscustomobject]@{ key = 'K1'; msg_id = 'h1' }) SEND sent 'Hi' -More @{ visit = '2027-12-29 10:00'; told = 'yes' }
+$null = Add-ReplyDraft $laneA @([pscustomobject]@{ key = 'K2'; msg_id = 'h2' }) SEND sent 'Hi' -More @{ visit = '2028-01-07 10:00'; told = 'yes' }
+$global:understood = 'NONE'; & $word 'I am away then'
+Assert-True ($global:notes[0] -match 'Which one' -and (Get-Draft $ws 1).status -eq 'sent') 'what the chat does not settle is asked'
+$global:asked = @(); $global:understood = 'A1'; & $word 'I am overseas 27 to 29', 'Can change date'
+Assert-True ($global:asked.Count -eq 1 -and $global:asked[0] -match 'A1: K1.*29 December' -and (Get-Draft $ws 1).owner_said -eq "I am overseas 27 to 29`nCan change date" -and (Get-Draft $ws 2).status -eq 'sent') 'what it settles is not'
+$global:understood = $null
 
 # Several words at once, a failed notice, and labels that clash
 $ws = New-DraftLane; $laneA = "$ws/lanes/a"

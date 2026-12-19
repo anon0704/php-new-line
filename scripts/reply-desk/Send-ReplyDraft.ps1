@@ -5,6 +5,7 @@
 # A day or time in the text must be a visit allowed by rules/sales-plan.md; -About says what the company does, when they want to meet.
 # -Learn "Topic: answer" is added to rules/messaging.md once the owner has approved the answer.
 # -OwnerSaid says the text uses the owner_said it was given, so words that came later are never skipped.
+# -OwnerChose says the owner settled the one time in the text: it goes in the calendar, and the person who attends is not asked.
 # HOLD sends nothing and asks the owner; so does a SEND into a chat a person here wrote in since the prospect first replied, in the last 24 hours.
 param(
     [Parameter(Mandatory)][string]$Lane,
@@ -16,6 +17,7 @@ param(
     [Parameter(ParameterSetName = 'New')][string]$About,
     [Parameter(ParameterSetName = 'New')][string]$Learn,
     [Parameter(ParameterSetName = 'New')][switch]$OwnerSaid,
+    [Parameter(ParameterSetName = 'New')][switch]$OwnerChose,
     [Parameter(Mandatory, ParameterSetName = 'Finish')][int]$DraftNo,
     [string]$WorkspaceDir, [string]$Session, [int]$PauseSeconds = 4,
     [scriptblock]$Caller = { param($path, $body) Invoke-Waha $path $body -TimeoutSec 60 },
@@ -106,9 +108,10 @@ Invoke-WithReplyDraftLock $dir {
             $stands = Get-Visits $WorkspaceDir | Where-Object Key -EQ $c.Key
             if (-not $About -and ($stands.Agreed -or $times.Count -eq 1) -and -not ($stands.Agreed -and $times.Count -eq 1 -and $stands.Times[0] -eq $times[0])) { throw 'Not sent: add -About "<one line on what the company does>": the person who attends must be told of this visit.' }
         } elseif ($About) { throw 'Not sent: -About goes only with a visit time in the text.' }
+        if ($OwnerChose -and -not ($c.OwnerSaid -and $About -and $times.Count -eq 1)) { throw 'Not sent: -OwnerChose goes only with -About, one visit time, and an owner_said that settles it.' }
         if ($About -match '\n' -or $About.Length -gt 200) { throw 'Not sent: -About is one line of at most 200 characters.' }
         if ($Learn -and (($Action -ne 'HOLD' -and -not $c.OwnerSaid) -or $Learn -notmatch '^[\w ,/''&?-]{3,60}: [^\r\n]{5,300}$')) { throw 'Not sent: -Learn is one line, "Topic: answer", and only for a HOLD or an answer the owner gave.' }
-        $more = @{ visit = ($times | ForEach-Object { $_.ToString('yyyy-MM-dd HH:mm') }) -join ';'; about = $About; learn = $Learn; owner_said = $c.OwnerSaid }
+        $more = @{ visit = ($times | ForEach-Object { $_.ToString('yyyy-MM-dd HH:mm') }) -join ';'; about = $About; learn = $Learn; owner_said = $c.OwnerSaid; told = $(if ($OwnerChose) { 'chosen' }) }
         $since = ConvertTo-Epoch $at.time
         $msgs = Read-Chat $Chat; $byHand = @(Get-HandWritten $msgs $c.Key)
         if ($byHand | Where-Object { [long]$_.timestamp -gt [Math]::Max($since, $c.SaidAt) }) { return "draft $(Add-ReplyDraft $dir $c.Replies SEND owner-answered $Text): someone here already answered; nothing sent" }
