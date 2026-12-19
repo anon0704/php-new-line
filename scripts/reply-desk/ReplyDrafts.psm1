@@ -80,10 +80,10 @@ function Get-OpenChat([string]$WorkspaceDir) {
 }
 
 function Get-AnsweredDraft([string]$WorkspaceDir) {
-    # Every draft as one object with the replies it answered.
+    # Every draft, by number, as one object with the replies it answered.
     foreach ($l in Get-ReplyLanes $WorkspaceDir) {
         $replies = @{}; foreach ($r in Read-Replies $l.FullName) { $replies[$r.msg_id] = $r }
-        foreach ($g in Read-ReplyDrafts $l.FullName | Group-Object draft_no) {
+        foreach ($g in Read-ReplyDrafts $l.FullName | Group-Object draft_no | Sort-Object { [int]$_.Name }) {
             $d = $g.Group[-1]
             $co = try { Get-Company $l.FullName $d.key } catch { }
             [pscustomobject]@{ Lane = $l.Name; LaneDir = $l.FullName; DraftNo = [int]$d.draft_no; Key = $d.key; Company = $(if ($co.name) { $co.name } else { $d.key }); Action = $d.action; Status = $d.status; Time = $d.time; Text = $d.text; PostIds = $d.post_ids; Visit = $d.visit; About = $d.about; Told = $d.told; Learn = $d.learn; OwnerSaid = $d.owner_said

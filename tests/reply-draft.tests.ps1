@@ -226,6 +226,11 @@ $global:chat += & $msg 'h9' $false 'ok thanks' $today.AddMinutes(-3)
 & $visit "Sorry, could we do $($slots[2]) or $($slots[5])?" @{ About = 'runs two test kitchens'; OwnerSaid = $true } | Out-Null
 Assert-True ((Get-Draft $ws 3).status -eq 'sent' -and -not (Get-Visits $ws).Agreed) 'and the change goes though they wrote a closing word since'
 
+$ws = New-DraftLane; $laneA = "$ws/lanes/a"
+foreach ($n in 1..10) { $null = Add-ReplyDraft $laneA @([pscustomobject]@{ key = 'K1'; msg_id = 'h1' }) SEND sent 'Hi' -More @{ visit = $(if ($n -eq 10) { '2027-01-06 15:00' } else { '2027-01-05 10:00;2027-01-06 15:00' }); told = 'yes' } }
+Set-ReplyDraft $laneA 9 @{ time = $today.AddHours(1).ToString('s') }
+Assert-True (Get-Visits $ws).Agreed 'a later word on an earlier offer leaves the agreed visit standing'
+
 # Several words at once, a failed notice, and labels that clash
 $ws = New-DraftLane; $laneA = "$ws/lanes/a"
 $post, $read = New-Chat

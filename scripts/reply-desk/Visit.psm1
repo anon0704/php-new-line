@@ -43,7 +43,7 @@ function ConvertFrom-VisitText([string]$Text, [datetime]$Now) {
 function Get-Visits([string]$WorkspaceDir) {
     # Every visit named in an answer that went (taught and told: it went, and the owner is changing it) or is going: one time is agreed, two are offered. The latest per company is what stands.
     foreach ($g in Get-AnsweredDraft $WorkspaceDir | Where-Object { $_.Visit -and ($_.Status -in 'ready', 'unknown', 'sent' -or ($_.Status -eq 'taught' -and $_.Told)) } | Group-Object Key) {
-        $last = @($g.Group | Sort-Object Time)[-1]
+        $last = $g.Group[-1]   # by number: the owner's words on an older one give it a later time
         [pscustomobject]@{ Key = $g.Name; Company = $last.Company; Times = @($last.Visit -split ';' | ForEach-Object { [datetime]$_ }); Agreed = $last.Visit -notmatch ';'
             Offered = @($g.Group.Visit -split ';' | ForEach-Object { [datetime]$_ }) }
     }
