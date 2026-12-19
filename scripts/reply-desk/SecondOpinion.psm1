@@ -1,4 +1,5 @@
 # second-opinions.csv in a lane: a blind second answer to each reply we answered, and whether it differs materially from what went.
+$ErrorActionPreference = 'Stop'
 
 Import-Module (Join-Path $PSScriptRoot 'ReplyDrafts.psm1')
 

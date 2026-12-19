@@ -1,7 +1,8 @@
 # Records one reviewed answer to a prospect's reply and sends it: -Chat -LastMsg -Action SEND|SKIP|HOLD -Text, bubbles parted by |||.
 # The chat comes from replies.csv; it is re-read first, and nothing goes if they wrote again or we already answered.
 # Bubbles go ~4s apart and the chat is read again: every one there, in order, is 'sent', else 'unknown'.
-# -DraftNo finishes a draft left ready, held or unknown, sending only the bubbles that never arrived. HOLD sends nothing and tells the owner.
+# -DraftNo finishes a draft left ready, held or unknown, sending only the bubbles that never arrived, unless they wrote again.
+# HOLD sends nothing and tells the owner; so does a SEND into a chat a person here wrote in since the prospect first replied, in the last 24 hours.
 param(
     [Parameter(Mandatory)][string]$Lane,
     [Parameter(Mandatory, ParameterSetName = 'New')][string]$Chat,
@@ -36,6 +37,17 @@ function Find-Bubbles([string]$Id, $Bubbles, [long]$Since) {
     foreach ($b in $Bubbles) { while ($at -lt $mine.Count -and $mine[$at] -cne $b) { $at++ }; if ($at -ge $mine.Count) { break }; $at++; $found++ }
     @{ Found = $found; Ours = $mine.Count }
 }
+function Get-Inbound($Msgs, [long]$Since) {
+    # What they wrote after then, less the automatic messages.
+    $auto = @{}; Import-Csv -LiteralPath (Join-Path $dir 'replies.csv') | Where-Object class -EQ 'auto' | ForEach-Object { $auto[$_.msg_id] = $true }
+    @($Msgs | Where-Object { -not $_.fromMe -and [long]$_.timestamp -gt $Since -and -not $auto["$($_.id)"] })
+}
+function Get-HandWritten($Msgs, [string]$Key) {
+    # Messages a person here typed: follow-ups stop at the first reply, so after it every message of ours that is no draft's bubble is theirs.
+    $first = Import-Csv -LiteralPath (Join-Path $dir 'replies.csv') | Where-Object { $_.key -eq $Key -and $_.class -ne 'auto' } | ForEach-Object { ConvertTo-Epoch $_.time } | Sort-Object | Select-Object -First 1
+    $known = @(Read-ReplyDrafts $dir | Where-Object key -EQ $Key | ForEach-Object { Get-Bubbles $_.text })
+    @($Msgs | Where-Object { $_.fromMe -and [long]$_.timestamp -gt $first -and (Get-Plain $_.body) -cnotin $known })
+}
 function Suspend-Draft([int]$N, [string]$Reason) {
     Set-ReplyDraft $dir $N @{ status = 'held'; post_ids = '' }
     $d = Get-AnsweredDraft $WorkspaceDir | Where-Object { $_.Lane -eq $Lane -and $_.DraftNo -eq $N }
@@ -58,13 +70,13 @@ Invoke-WithReplyDraftLock $dir {
         $Text = $Text -replace '\s*\|\|\|\s*', "`n---`n"
         if ($Action -eq 'SKIP') { return "draft $(Add-ReplyDraft $dir $c.Replies SKIP skipped): skipped" }
         if (-not (Get-Bubbles $Text)) { throw 'Not sent: no text.' }
-        if ($Text -match '(?i)https?://|www\.|\S+@\S+\.\S+|\[[^\]\n]+\]|\$\s?\d|\bS?GD\s?\d|\d{4}[ -]?\d{4}') { throw "Not sent: '$($Matches[0])' is not allowed in a reply (no links, contacts, prices or placeholders). Reword it." }
+        if ($Text -match '(?i)https?://|www\.|\S+@\S+\.\S+|\[[^\]\n]+\]|\b[\w-]+\.(com|sg|net|org|io|co|me|ly)\b|\$\s?\d|\bS?GD\s?\d|\d\s?(dollars|SGD)\b|(\d[ -]?){8}') { throw "Not sent: '$($Matches[0])' is not allowed in a reply (no links, contacts, prices or placeholders). Reword it." }
         $since = ConvertTo-Epoch $at.time
-        $after = @(Read-Chat $Chat | Where-Object { [long]$_.timestamp -gt $since })
-        if ($after | Where-Object fromMe) { return "draft $(Add-ReplyDraft $dir $c.Replies SEND owner-answered $Text): someone here already answered; nothing sent" }
-        $auto = @{}; Import-Csv -LiteralPath (Join-Path $dir 'replies.csv') | Where-Object class -EQ 'auto' | ForEach-Object { $auto[$_.msg_id] = $true }
-        if ($after | Where-Object { -not $auto["$($_.id)"] }) { throw 'Not sent: they wrote again. Wait a minute, run Get-PendingReply.ps1 and answer all of it.' }
-        $n = Add-ReplyDraft $dir $c.Replies SEND ready $Text
+        $msgs = Read-Chat $Chat; $byHand = @(Get-HandWritten $msgs $c.Key)
+        if ($byHand | Where-Object { [long]$_.timestamp -gt $since }) { return "draft $(Add-ReplyDraft $dir $c.Replies SEND owner-answered $Text): someone here already answered; nothing sent" }
+        if (Get-Inbound $msgs $since) { throw 'Not sent: they wrote again. Wait a minute, run Get-PendingReply.ps1 and answer all of it.' }
+        if ($Action -eq 'SEND' -and ($byHand | Where-Object { [long]$_.timestamp -gt [DateTimeOffset]::UtcNow.AddHours(-24).ToUnixTimeSeconds() })) { $Action = 'HOLD'; $Why = 'someone here is already talking to them' }
+        $n = Add-ReplyDraft $dir $c.Replies SEND $(if ($Action -eq 'HOLD') { 'held' } else { 'ready' }) $Text
         if ($Action -eq 'HOLD') { return Suspend-Draft $n $Why }
         $recent = @(Read-ReplyDrafts $dir | Where-Object { $_.key -eq $c.Key -and $_.status -eq 'sent' -and [datetime]$_.time -gt (Get-SgNow).AddHours(-24) } | Group-Object draft_no).Count
         if ($recent -ge $maxPerDay) { return Suspend-Draft $n "we already answered them $recent times in 24 hours; it may be a machine" }
@@ -75,8 +87,11 @@ Invoke-WithReplyDraftLock $dir {
     $to = @($d.Replies.chat | Sort-Object -Unique)
     if ($to.Count -ne 1) { throw "Not sent: draft $n resolves to $($to.Count) chats." }
     $stop = Test-DoNotContact $WorkspaceDir $d.Replies[0].number; if ($stop) { throw "Not sent: $stop." }
-    $bubbles = Get-Bubbles $d.Text; $skip = 0
+    $bubbles = @(Get-Bubbles $d.Text); $skip = 0
     if ($PSCmdlet.ParameterSetName -eq 'Finish') {
+        $new = @(Get-Inbound (Read-Chat $to[0]) (ConvertTo-Epoch $d.Replies[-1].time)); $logged = @(Import-Csv -LiteralPath (Join-Path $dir 'replies.csv')).msg_id
+        if ($new | Where-Object { "$($_.id)" -notin $logged }) { throw 'Not sent: they wrote again. Wait a minute and try again.' }
+        if ($new) { Set-ReplyDraft $dir $n @{ status = 'superseded' }; return "draft ${n}: not sent: they wrote again, and the next answer covers it" }
         $since = (ConvertTo-Epoch $d.Time) - 60
         $seen = Find-Bubbles $to[0] $bubbles $since
         if ($seen.Ours -gt $seen.Found) { return Suspend-Draft $n 'part of it may have gone, in a form the check cannot match; look at the chat' }

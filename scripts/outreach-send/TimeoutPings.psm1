@@ -14,10 +14,13 @@ function Send-TimeoutPings {
         [scriptblock]$Caller = { param($t) Send-TelegramText $t }
     )
     if ($Now.Hour -lt 9) { return }
-    # The reply desk watches itself; this is the one fault it cannot report: not running, or not able to read WhatsApp.
-    $desk = Join-Path $WorkspaceDir 'reply-desk-last-run'
-    if ((Test-Path -LiteralPath $desk) -and [DateTimeOffset]::FromUnixTimeSeconds([long](Get-Content -LiteralPath $desk -Raw)).ToOffset([timespan]::FromHours(8)).DateTime -lt $Now.AddMinutes(-30)) {
-        & $Caller 'Outreach: the reply desk has not read WhatsApp for over 30 minutes, so replies are not being answered. Open Claude and say: debug the reply desk.'
+    if (-not (Test-Path -LiteralPath $WorkspaceDir)) { & $Caller 'Outreach: the workspace drive is not available on the PC, so nothing is sent or answered. Open Google Drive on the PC and sign in.'; return }
+    # The reply desk watches itself; this is the one fault it cannot report: not finishing a run, or not able to read WhatsApp.
+    $read = Join-Path $WorkspaceDir 'reply-desk-last-run'; $end = Join-Path $WorkspaceDir 'reply-watch.json'
+    $last = @(if (Test-Path -LiteralPath $read) { [DateTimeOffset]::FromUnixTimeSeconds([long](Get-Content -LiteralPath $read -Raw)).ToOffset([timespan]::FromHours(8)).DateTime }
+        if (Test-Path -LiteralPath $end) { (Get-Item -LiteralPath $end).LastWriteTimeUtc.AddHours(8) })
+    if ($last | Where-Object { $_ -lt $Now.AddMinutes(-30) }) {
+        & $Caller 'Outreach: the reply desk has not completed a run for over 30 minutes, so replies are not being answered. Open Claude and say: debug the reply desk.'
     }
     # A lane.md line `reminder: YYYY-MM-DD <text>` is sent once, on or after its date; a stamp file marks it sent.
     foreach ($lane in Get-ChildItem -LiteralPath (Join-Path $WorkspaceDir 'lanes') -Directory -ErrorAction SilentlyContinue) {

@@ -74,6 +74,24 @@ Assert-True ((Get-Draft $ws 1).status -eq 'owner-answered' -and -not $global:pos
 [pscustomobject]@{ time = 'x'; key = 'K2'; number = '+65 9111 0002'; msg_id = 's' } | Export-Csv "$ws/lanes/a/do-not-contact.csv"
 Assert-Throws { Send-Test $ws @{ Chat = '222@lid'; LastMsg = 'h2'; Action = 'SEND'; Text = 'Hi' } $post $read } 'a number that asked to stop is never open'
 
+# One bubble; they wrote again before a finish; a person here is in the conversation
+$ws = New-DraftLane
+$post, $read = New-Chat
+Send-Test $ws @{ Chat = '6591110001@c.us'; LastMsg = 'h1'; Action = 'SEND'; Text = 'One message only.' } $post $read | Out-Null
+Assert-Equal 'One message only.' ($global:posted.text -join '|') 'a one-bubble answer goes whole'
+$ws = New-DraftLane
+$null = Add-ReplyDraft "$ws/lanes/a" @([pscustomobject]@{ key = 'K1'; msg_id = 'h1' }) SEND ready 'Hi'
+$later = & $msg 'h9' $false 'Actually, never mind' $today.AddMinutes(-2)
+$post, $read = New-Chat -Start @($later)
+Assert-Throws { Send-Test $ws @{ DraftNo = 1 } $post $read } 'a finish waits until their new message is recorded'
+[pscustomobject]@{ time = $today.AddMinutes(-2).ToString('s'); key = 'K1'; folder = 'f1'; number = '6591110001'; chat = '6591110001@c.us'; msg_id = 'h9'; text = 'Actually, never mind'; class = 'context' } | Export-Csv "$ws/lanes/a/replies.csv" -Append
+Send-Test $ws @{ DraftNo = 1 } $post $read | Out-Null
+Assert-True ((Get-Draft $ws 1).status -eq 'superseded' -and -not $global:posted -and '6591110001@c.us' -in (Get-OpenChat $ws).Chat) 'then the old draft is dropped and the new message is answered'
+$global:chat = @((& $msg 'm1' $true 'Hi, Letitia here myself' $today.AddMinutes(-10)), $later)
+Send-Test $ws @{ Chat = '6591110001@c.us'; LastMsg = 'h9'; Action = 'SEND'; Text = 'Sure.' } $post $read | Out-Null
+Assert-True ((Get-Draft $ws 2).status -eq 'held' -and -not $global:posted -and $global:notes[0] -match 'already talking') 'an answer into a conversation a person here is having is held'
+foreach ($bad in 'see example.com/pay', 'call 9 111 0001 2', 'only 500 dollars') { Assert-Throws { Send-Test $ws @{ Chat = '222@lid'; LastMsg = 'h2'; Action = 'SEND'; Text = $bad } $post $read } "refused: $bad" }
+
 # HOLD and the daily limit go to the owner
 $ws = New-DraftLane
 $post, $read = New-Chat

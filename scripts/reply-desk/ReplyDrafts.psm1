@@ -1,5 +1,6 @@
 # reply-drafts.csv in a lane, the reply send log: every write holds the lane's reply-drafts.lock and goes through a temp file and a move.
-# Status: ready, unknown (being sent, or not confirmed), sent, skipped, held (needs the owner), owner-answered.
+# Status: ready, unknown (being sent, or not confirmed), sent, skipped, held (needs the owner), owner-answered, superseded (they wrote again before it went).
+$ErrorActionPreference = 'Stop'   # a status that cannot be written must stop the send
 
 Import-Module (Join-Path $PSScriptRoot '..\outreach-send\SendLog.psm1')
 Import-Module (Join-Path $PSScriptRoot '..\prospect-engine\Register.psm1')
