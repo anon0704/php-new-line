@@ -223,7 +223,9 @@ $global:posts = @()
 $third = Invoke-ReplyDesk -WorkspaceDir $ws6 -ReadCaller (New-Gateway $chats6 @() $msgs6) -PostCaller $post -Session 'test' -Now $now.AddMinutes(40) -Launcher $launcher
 Assert-True ($third.Launched -and @($global:posts | Where-Object { $_.text -match 'Auto-drafting has started 3 times' }).Count -eq 1) 'the third start without a draft pings the owner'
 $fourth = Invoke-ReplyDesk -WorkspaceDir $ws6 -ReadCaller (New-Gateway $chats6 @() $msgs6) -PostCaller $post -Session 'test' -Now $now.AddMinutes(60) -Launcher $launcher
-Assert-True (-not $fourth.Launched) 'and no fourth run starts'
+Assert-True (-not $fourth.Launched) 'and the next run waits'
+$fifth = Invoke-ReplyDesk -WorkspaceDir $ws6 -ReadCaller (New-Gateway $chats6 @() $msgs6) -PostCaller $post -Session 'test' -Now $now.AddMinutes(290) -Launcher $launcher
+Assert-True $fifth.Launched 'four hours later it tries again, so a fixed login resumes drafting by itself'
 Import-Csv "$lane6/replies.csv" | Where-Object { $_.class -ne 'auto' } | ForEach-Object { [pscustomobject]@{ time = ''; key = $_.key; msg_id = $_.msg_id; draft_no = 1; action = 'SKIP'; status = 'posted'; text = ''; post_ids = '' } } | Export-Csv "$lane6/reply-drafts.csv" -Encoding utf8
 $done = Invoke-ReplyDesk -WorkspaceDir $ws6 -ReadCaller (New-Gateway $chats6 @() $msgs6) -PostCaller $post -Session 'test' -Now $now.AddMinutes(60) -Launcher $launcher
 Assert-True (-not $done.Launched) 'every human reply drafted: no run starts'
@@ -251,5 +253,29 @@ Set-Content "$lane9/lane.md" 'other: x' -Encoding utf8
 $global:posts = @()
 Invoke-ReplyDesk -WorkspaceDir $ws9 -ReadCaller (New-Gateway @([pscustomobject]@{ id = '6591110051@c.us'; conversationTimestamp = $tsNow }) @() @{ '6591110051@c.us' = @(msg 't1' $false 'No thanks' ($tsNow - 30)) }) -PostCaller $post -Session 'test' -Now $now -Launcher $launcher | Out-Null
 Assert-Equal 0 $global:posts.Count 'a lane with no reply_owner posts nothing'
+
+# A reply within 20 seconds of our message is a machine, whatever it says.
+$ws9 = New-TestLane
+$lane9 = New-ReplyLane $ws9 'i' @(
+    @{ key = 'I1'; name = 'Instant Pte'; number = '91110041'; status = 'sent'; sent = $sendAt }
+    @{ key = 'I2'; name = 'Stopper Pte'; number = '91110042'; status = 'sent'; sent = $sendAt }
+)
+$m9 = @{
+    '6591110041@c.us' = @(
+        msg 'i4' $false 'ok sure' ($sendEpoch + 915)
+        msg 'i3' $true 'our answer' ($sendEpoch + 900)
+        msg 'i2' $false 'Hihi' ($sendEpoch + 48)
+        msg 'i1' $false 'My name is Sam, looking forward to working with you' ($sendEpoch + 12)
+        msg 'i0' $true 'our opener' ($sendEpoch + 10)
+    )
+    '6591110042@c.us' = @(msg 's0' $true 'our opener' ($sendEpoch + 10); msg 's2' $false 'stop' ($sendEpoch + 15))
+}
+$c9 = @($m9.Keys | ForEach-Object { [pscustomobject]@{ id = $_; conversationTimestamp = $sendEpoch + 915 } })
+Invoke-ReplyCapture -WorkspaceDir $ws9 -Caller (New-Gateway $c9 @() $m9) -Session 'test' -Now $now | Out-Null
+$r9 = @{}; Import-Csv "$lane9/replies.csv" | ForEach-Object { $r9[$_.msg_id] = $_.class }
+Assert-Equal 'auto' $r9['i1'] 'an instant reply written like a person is auto'
+Assert-Equal 'interest' $r9['i2'] 'a reply 38 seconds later is a person'
+Assert-Equal 'interest' $r9['i4'] 'a quick answer after a person has written stays human'
+Assert-Equal 'stop' $r9['s2'] 'an instant stop request is still honoured'
 
 Complete-Test

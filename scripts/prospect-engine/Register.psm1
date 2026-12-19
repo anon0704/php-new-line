@@ -116,9 +116,10 @@ function Test-StatusMove {
     if ($To -eq 'closed') { return $true }
     if ($To -eq 'not-qualified') { return $From -in @('found', 'qualified', 'selected') }
     if ($From -eq 'not-qualified') { return $To -eq 'qualified' }
-    # Two returns the plan allows: a skipped pick, and a rejected pack.
+    # The returns allowed: a skipped pick, a rejected pack, and an automatic reply misread as a person.
     if ($From -in @('selected', 'contacts-found', 'pack-ready') -and $To -eq 'qualified') { return $true }
     if ($From -eq 'approved' -and $To -eq 'pack-ready') { return $true }
+    if ($From -eq 'replied' -and $To -eq 'sent') { return $true }
     if ($To -eq 'contacts-found') { return $From -eq 'selected' }
     $script:MainPath.IndexOf($To) -gt $script:MainPath.IndexOf($From)
 }
