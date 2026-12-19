@@ -49,6 +49,7 @@ Assert-True ($next.chat -eq '6591110001@c.us' -and $next.last_msg -eq 'h1' -and 
 Assert-True ($next.conversation[0] -match 'US: our opener$' -and $next.conversation[1] -match 'THEM: What is this about\?$') 'with the conversation in order'
 $next = & "$desk/Get-PendingReply.ps1" -Chat '222@lid' -WorkspaceDir $ws -Session test -ReadCaller { param($p, $q) $talk } | Out-String | ConvertFrom-Json
 Assert-Equal 1 @($next.their_words).Count 'an automatic message is not among their words'
+Assert-Equal 0 @(Format-Chat ($talk | Where-Object id -EQ 'none')).Count 'and nothing of ours waits when we have said nothing since'
 
 # The last reader sees the chat and the text, and only its OK lets the text go
 $post, $read = New-Chat -Start $talk

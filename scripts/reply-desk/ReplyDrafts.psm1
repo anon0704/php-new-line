@@ -112,7 +112,7 @@ function Format-Exchange($Draft, [string]$Answer = 'We replied') {
 
 function Format-Chat($Msgs) {
     # The chat as lines to read.
-    @($Msgs | ForEach-Object { "$([DateTimeOffset]::FromUnixTimeSeconds([long]$_.timestamp).ToOffset([timespan]::FromHours(8)).ToString('yyyy-MM-dd HH:mm')) $(if ($_.fromMe) { 'US' } else { 'THEM' }): $(if ($_.hasMedia) { '[picture, voice note or file] ' })$($_.body)" })
+    @($Msgs | Where-Object { $_ } | ForEach-Object { "$([DateTimeOffset]::FromUnixTimeSeconds([long]$_.timestamp).ToOffset([timespan]::FromHours(8)).ToString('yyyy-MM-dd HH:mm')) $(if ($_.fromMe) { 'US' } else { 'THEM' }): $(if ($_.hasMedia) { '[picture, voice note or file] ' })$($_.body)" })
 }
 
 function Get-DraftLabel($Draft) { "$($Draft.Lane.Substring(0, 1))$($Draft.DraftNo)".ToUpper() }   # B12: how the owner names a draft in either lane
