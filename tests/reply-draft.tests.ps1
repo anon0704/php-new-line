@@ -118,9 +118,9 @@ $post, $read = New-Chat
 Send-Test $ws ($k1 + @{ Why = 'they threaten legal action' } | ForEach-Object { $_.Action = 'HOLD'; $_ }) $post $read | Out-Null
 $k1.Action = 'SEND'; $k1.Remove('Why')
 Assert-True ((Get-Draft $ws 1).status -eq 'held' -and -not $global:posted -and $global:notes[0] -match 'What is this about' -and $global:notes[0] -match 'legal action') 'a HOLD sends nothing and shows the owner both sides and why'
-$global:verdict = 'FAULT: no'; Assert-Throws { Send-Test $ws @{ DraftNo = 1 } $post $read } 'a held answer the owner lets go is read the same way'; $global:verdict = 'OK'
-Send-Test $ws @{ DraftNo = 1 } $post $read | Out-Null
-Assert-Equal 'sent' (Get-Draft $ws 1).status 'and goes on the owner''s word'
+$global:verdict = 'FAULT: no'; Assert-Throws { Send-Test $ws @{ DraftNo = 1 } $post $read } 'a held answer the owner lets go is read the same way'; $global:verdict = 'OK AGREED'
+Send-Test $ws @{ DraftNo = 1 } $post $read | Out-Null; $global:verdict = 'OK'
+Assert-Equal 'sent yes' ((Get-Draft $ws 1).status, (Get-Draft $ws 1).agreed -join ' ') 'and goes on the owner''s word, with what the reader found'
 $ws = New-DraftLane
 1..5 | ForEach-Object { Add-ReplyDraft "$ws/lanes/a" @([pscustomobject]@{ key = 'K1'; msg_id = "x$_" }) SEND sent 'Hi' | Out-Null }
 $post, $read = New-Chat
@@ -216,7 +216,7 @@ Assert-True ($rules -match '(?s)no figure\.\s+- \*\*Audit:\*\* yes, for small fi
 $ws = New-DraftLane; $laneA = "$ws/lanes/a"
 Add-Content "$laneA/lane.md" "visit_to: 91110009 Sam`nvisit_from: own phone`n- Lead source: test list"
 $post, $read = New-Chat
-& $visit "Noted, $($slots[0])." @{ About = 'runs two test kitchens' } | Out-Null
+$global:verdict = 'OK AGREED'; & $visit "Noted, $($slots[0])." @{ About = 'runs two test kitchens' } | Out-Null; $global:verdict = 'OK'
 $global:hosted = @(); $global:notes = @()
 1..2 | ForEach-Object { Complete-OwnerWork @(Get-AnsweredDraft $ws) $ws $post $hostOk $today }
 Assert-True ($global:hosted.Count -eq 1 -and $global:hosted[0] -match '(?s)^6591110009@c\.us\|own phone\|.*Hi Sam, are you free on \*' -and $global:hosted[0].Contains($slots[0]) -and $global:hosted[0] -match '(?s)K1 Pte.*test list.*two test kitchens') 'one message with the time, company, lane and what they do'
@@ -246,7 +246,7 @@ Assert-Equal '2027-01-06 15:00' (Get-Visits $ws).Times[0].ToString('yyyy-MM-dd H
 # An answer that names its draft in plain words, by date, company or number, and the calendar
 $ws = New-DraftLane; $laneA = "$ws/lanes/a"; $post, $read = New-Chat
 Add-Content "$laneA/lane.md" "visit_to: 91110009 Sam`nvisit_calendar: boss@example.com"
-$null = Add-ReplyDraft $laneA @([pscustomobject]@{ key = 'K1'; msg_id = 'h1' }) SEND sent 'Hi' -More @{ visit = '2027-12-29 10:00'; told = 'yes' }
+$null = Add-ReplyDraft $laneA @([pscustomobject]@{ key = 'K1'; msg_id = 'h1' }) SEND sent 'Hi' -More @{ visit = '2027-12-29 10:00'; told = 'yes'; agreed = 'yes' }
 $null = Add-ReplyDraft $laneA @([pscustomobject]@{ key = 'K2'; msg_id = 'h2' }) SEND sent 'Hi' -More @{ visit = '2028-01-07 10:00;2028-01-14 15:00'; told = 'yes' }
 & $word '29 Dec ok'
 Assert-True ($global:notes.Count -eq 1 -and $global:notes[0] -match 'A1\*.*29 December at 10:00am stands.*boss@example' -and (Get-Draft $ws 1).status -eq 'sent') 'a date and ok confirms that visit, with nothing sent to them'
@@ -306,14 +306,14 @@ foreach ($n in 1, 2) { [pscustomobject]@{ time = $today.AddMinutes(-5 + $n).ToSt
 $null = Add-ReplyDraft $laneA @([pscustomobject]@{ key = 'K1'; msg_id = 'y1' }) SKIP skipped
 $yes = @{ Chat = '6591110001@c.us'; LastMsg = 'y2'; Action = 'SEND'; Text = "Great, $($slots[2]) it is. ||| Which address should I come to?" }
 $rows = Get-Content "$laneA/reply-drafts.csv" -Raw; $ours = @($global:chat)
-$global:chat = @(); Send-Test $ws ($yes + @{ About = 'runs two test kitchens' }) $post $read | Out-Null; Set-ReplyDraft $laneA 4 @{ text = "Sam can come on $($slots[2]).`n---`nIf that works, could you share the address?" }
+$global:chat = @(); Send-Test $ws ($yes + @{ About = 'runs two test kitchens' }) $post $read | Out-Null
 $global:hosted = @(); $global:notes = @(); Complete-OwnerWork @(Get-AnsweredDraft $ws) $ws $post $hostOk $today { param($m) $global:mailed += $m }
-Assert-True (-not (Get-Visits $ws).Agreed -and -not $global:hosted -and -not $global:notes -and $global:mailed.Count -eq 1) 'a question answered with the same time asked again is no yes, and passes nothing on'
+Assert-True (-not (Get-Visits $ws).Agreed -and -not $global:hosted -and -not $global:notes -and $global:mailed.Count -eq 1) 'a time we state is not agreed unless the last reader saw them accept it, and passes nothing on'
 Assert-Equal (Get-Draft $ws 2).owner_said (Get-Draft $ws 4).owner_said 'and the owner''s choice is kept for when they accept'
 Set-Content "$laneA/reply-drafts.csv" $rows -Encoding utf8; $global:chat = $ours
 $global:chat = @((& $msg 'y1' $false 'yes part 1' $today.AddMinutes(-4)), (& $msg 'y2' $false 'yes part 2' $today.AddMinutes(-3)))
 Assert-Throws { Send-Test $ws $yes $post $read } 'a visit agreed at last needs the line on what they do'
-Send-Test $ws ($yes + @{ About = 'runs two test kitchens' }) $post $read | Out-Null
+$global:verdict = 'OK AGREED'; Send-Test $ws ($yes + @{ About = 'runs two test kitchens' }) $post $read | Out-Null; $global:verdict = 'OK'
 $global:notes = @(); Complete-OwnerWork @(Get-AnsweredDraft $ws) $ws $post $hostOk $today { param($m) $global:mailed += $m }
 Assert-True ((Get-Visits $ws).Agreed -and -not $global:hosted -and $global:mailed.Count -eq 2 -and $global:mailed[1].Invite -match 'SUMMARY:Visit' -and $global:notes[0] -match 'is agreed with them') 'their yes makes it agreed, updates the calendar, and still asks nobody'
 Assert-True ((Format-Exchange (Get-AnsweredDraft $ws | Where-Object DraftNo -EQ 4)) -match '(?s)They wrote.*yes part 1.*yes part 2.*We replied.*Great') 'the notice shows every part of what they wrote, with the answer to it'

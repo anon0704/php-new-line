@@ -6,7 +6,7 @@ Import-Module (Join-Path $PSScriptRoot '..\outreach-send\SendLog.psm1')
 Import-Module (Join-Path $PSScriptRoot '..\prospect-engine\Register.psm1')
 Import-Module (Join-Path $PSScriptRoot 'ReplyClass.psm1')
 
-$script:Columns = 'time', 'key', 'msg_id', 'draft_no', 'action', 'status', 'text', 'post_ids', 'visit', 'about', 'told', 'learn', 'owner_said'
+$script:Columns = 'time', 'key', 'msg_id', 'draft_no', 'action', 'status', 'text', 'post_ids', 'visit', 'about', 'told', 'learn', 'owner_said', 'agreed'
 $script:Closed = 'ready', 'unknown', 'sent', 'skipped', 'posted', 'owner-answered', 'superseded'
 $script:Held = @{}
 
@@ -81,24 +81,21 @@ function Get-OpenChat([string]$WorkspaceDir) {
 }
 
 function Get-AnsweredDraft([string]$WorkspaceDir) {
-    # Every draft, by number, as one object with the replies it answered. Fresh: their last one had no answer before. Burst: all they wrote since our last message, unanswered parts too. Agreed: its one time accepts what they wrote; a question does not, unless it only asks for something like the address.
+    # Every draft, by number, as one object with the replies it answered. Fresh: their last one had no answer before. Burst: all they wrote since our last message, unanswered parts too. Agreed: the last reader found in the chat that they accepted its one time.
     foreach ($l in Get-ReplyLanes $WorkspaceDir) {
         $replies = @{}; foreach ($r in Read-Replies $l.FullName) { $replies[$r.msg_id] = $r }
-        $went = @{}; $passed = @{}; $ok = @{}
+        $went = @{}; $passed = @{}
         foreach ($g in Read-ReplyDrafts $l.FullName | Group-Object draft_no | Sort-Object { [int]$_.Name }) {
             $d = $g.Group[-1]
             $co = try { Get-Company $l.FullName $d.key } catch { }
             $mine = @($g.Group.msg_id | Select-Object -Unique | ForEach-Object { $replies[$_] } | Where-Object { $_ } | Sort-Object time)
             $fresh = -not ($mine -and $went[$mine[-1].msg_id]); $in = "$($d.key)|$($mine[0].chat)"; $burst = @(@($passed[$in]) + $mine | Where-Object { $_ -and -not $went[$_.msg_id] } | Sort-Object time, msg_id -Unique)
-            $asks = $d.text -split '(?<=[.!?])\s+|\n' | Where-Object { $_ -match '\?\s*$' -and ($_ -match '(?i)\d[ap]m\b|\bif\b' -or $_ -notmatch '(?i)^\W*(which|where|who)\b|\b(address|share|send|software)\b') }
-            $agreed = $d.visit -and $d.visit -notmatch ';' -and (($fresh -and -not $asks) -or $ok[$d.key] -eq $d.visit)
             if ($d.action -eq 'SKIP' -or $d.status -in 'skipped', 'superseded') { $passed[$in] = $burst }
             elseif ($d.status -in 'ready', 'unknown', 'sent', 'owner-answered' -or ($d.status -eq 'taught' -and $d.told)) {
                 $passed[$in] = $null; $mine | ForEach-Object { $went[$_.msg_id] = $true }
-                if ($d.visit -and $d.status -ne 'owner-answered') { $ok[$d.key] = $(if ($agreed) { $d.visit }) }
             }
             [pscustomobject]@{ Lane = $l.Name; LaneDir = $l.FullName; DraftNo = [int]$d.draft_no; Key = $d.key; Company = $(if ($co.name) { $co.name } else { $d.key }); Action = $d.action; Status = $d.status; Time = $d.time; Text = $d.text; PostIds = $d.post_ids; Visit = $d.visit; About = $d.about; Told = $d.told; Learn = $d.learn; OwnerSaid = $d.owner_said
-                Replies = $mine; Fresh = $fresh; Burst = $burst; Agreed = [bool]$agreed }
+                Replies = $mine; Fresh = $fresh; Burst = $burst; Agreed = $d.agreed -eq 'yes' -and $d.visit -notmatch ';' }
         }
     }
 }
