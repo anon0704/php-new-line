@@ -304,7 +304,7 @@ foreach ($n in 1, 2) { [pscustomobject]@{ time = $today.AddMinutes(-5 + $n).ToSt
 $null = Add-ReplyDraft $laneA @([pscustomobject]@{ key = 'K1'; msg_id = 'y1' }) SKIP skipped
 $yes = @{ Chat = '6591110001@c.us'; LastMsg = 'y2'; Action = 'SEND'; Text = "Great, $($slots[2]) it is. ||| Which address should I come to?" }
 $rows = Get-Content "$laneA/reply-drafts.csv" -Raw; $ours = @($global:chat)
-$global:chat = @(); Send-Test $ws ($yes + @{ About = 'runs two test kitchens' }) $post $read | Out-Null; Set-ReplyDraft $laneA 4 @{ text = "Sam can come on $($slots[2]).`n---`nWould that work for you?" }
+$global:chat = @(); Send-Test $ws ($yes + @{ About = 'runs two test kitchens' }) $post $read | Out-Null; Set-ReplyDraft $laneA 4 @{ text = "Sam can come on $($slots[2]).`n---`nCan you make it?" }
 $global:hosted = @(); $global:notes = @(); Complete-OwnerWork @(Get-AnsweredDraft $ws) $ws $post $hostOk $today { param($m) $global:mailed += $m }
 Assert-True (-not (Get-Visits $ws).Agreed -and -not $global:hosted -and -not $global:notes -and $global:mailed.Count -eq 1) 'a question answered with the same time asked again is no yes, and passes nothing on'
 Assert-Equal (Get-Draft $ws 2).owner_said (Get-Draft $ws 4).owner_said 'and the owner''s choice is kept for when they accept'
