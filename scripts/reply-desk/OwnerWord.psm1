@@ -39,11 +39,11 @@ function Receive-OwnerWord([string]$WorkspaceDir, [scriptblock]$ReadCaller, [scr
                 $label = $Matches[1].ToUpper(); $line = $Matches[2]; $named = @($live | Where-Object { (Get-DraftLabel $_) -eq $label })
                 if ($named.Count -ne 1) { & $say $(if ($named) { "Two lanes have a $label. Release it in a Claude session." } else { "$label is not waiting for you. I did nothing with it." }); $to = $null; $asked = $true; continue }   # nor do the lines below it go to another draft
                 $to = $named[0]; $loose = $false
-            } elseif (-not $to -or $first) {
+            } else {
                 $open = @($live | Where-Object { (& $epoch $_.Time) -lt [long]$m.timestamp -and ($_.Status -eq 'held' -or ($_.Visit -split ';' | Where-Object { $_ -and [datetime]$_ -gt $Now })) })
                 $held = @($open | Where-Object Status -EQ 'held')
-                $meant = @(if ($first) { $open | Where-Object { $line -match (Get-Mention $_) } })
-                if ($to -and -not $loose) { $meant = @($meant | Where-Object { (Get-WordKind ($line -replace (Get-Mention $_))) -ne 'words' }) }   # after a number, only a plain ok, send or skip goes elsewhere
+                $meant = @($open | Where-Object { $line -match (Get-Mention $_) })
+                if ($to -and -not ($loose -and $first)) { $meant = @($meant | Where-Object { (Get-WordKind ($line -replace (Get-Mention $_))) -ne 'words' }) }   # after a number, or further down a message, only a plain ok, send or skip goes elsewhere
                 if ($meant.Count -eq 1) { $to = $meant[0]; $loose = $true }
                 elseif ($to) { }
                 elseif ($asked) { continue }
@@ -86,7 +86,7 @@ function Add-VisitToCalendar($Draft, [string]$WorkspaceDir, [scriptblock]$MailCa
 function Get-Mention($Draft) {
     # A pattern for what names a draft in plain words: its number, its company or a date of its visit.
     $names = @(Get-DraftLabel $Draft) + (($Draft.Company -replace '(?i)\W+(pte|ltd|llp|private|limited)\b.*$' -split '\W+' | Where-Object { $_ }) -join '\W+')
-    $dates = $Draft.Visit -split ';' | Where-Object { $_ } | ForEach-Object { $d = ([datetime]$_).Day; $mon = "($(([datetime]$_).ToString('MMM|MMMM', [cultureinfo]'en-US')))"; "$d(st|nd|rd|th)?( of)? $mon", "$mon $d(st|nd|rd|th)?" }
+    $dates = $Draft.Visit -split ';' | Where-Object { $_ } | ForEach-Object { $d = ([datetime]$_).Day; $mon = "($(([datetime]$_).ToString("MMM't?|'MMMM", [cultureinfo]'en-US')))"; "$d(st|nd|rd|th)?( of)? $mon", "$mon $d(st|nd|rd|th)?" }
     "(?i)\b($(($names + $dates) -join '|'))\b"
 }
 
