@@ -290,7 +290,7 @@ $global:hosted = @(); $global:notes = @(); $global:mailed = @()
 Assert-True (-not $global:hosted -and $global:mailed.Count -eq 1 -and $global:notes.Count -eq 1 -and $global:notes[0] -match 'as you said.*boss@example.*did not message Sam') 'the time they chose is in the calendar once, and nobody is asked'
 Set-ReplyDraft $laneA 2 @{ told = 'chosen' }; $global:notes = @()
 1..2 | ForEach-Object { Complete-OwnerWork @(Get-AnsweredDraft $ws) $ws $post $hostOk $today { throw 'mail down' } }
-Assert-True ($global:notes.Count -eq 1 -and $global:notes[0] -match 'A2 ok\* to retry') 'a calendar that fails is told once'
+Assert-True ($global:notes.Count -eq 1 -and $global:notes[0] -match 'A2 ok\* to try again') 'a calendar that fails is told once'
 
 # Words that name no visit plainly are read in the light of the chat
 $ws = New-DraftLane; $laneA = "$ws/lanes/a"
@@ -298,7 +298,9 @@ $null = Add-ReplyDraft $laneA @([pscustomobject]@{ key = 'K1'; msg_id = 'h1' }) 
 $null = Add-ReplyDraft $laneA @([pscustomobject]@{ key = 'K2'; msg_id = 'h2' }) SEND sent 'Hi' -More @{ visit = '2028-01-07 10:00'; told = 'yes' }
 $global:understood = 'NONE'; & $word 'I am away then'
 Assert-True ($global:notes[0] -match 'Which one' -and (Get-Draft $ws 1).status -eq 'sent') 'what the chat does not settle is asked'
-$global:asked = @(); $global:understood = 'A1'; & $word 'I am overseas 27 to 29', 'Can change date'
+$global:asked = @(); $global:understood = 'A1'; & $word 'send'
+Assert-True (-not $global:asked -and $global:notes[0] -match 'Which one') 'a bare send is never guessed'
+& $word 'I am overseas 27 to 29', 'Can change date'
 Assert-True ($global:asked.Count -eq 1 -and $global:asked[0] -match 'A1: K1.*29 December' -and (Get-Draft $ws 1).owner_said -eq "I am overseas 27 to 29`nCan change date" -and (Get-Draft $ws 2).status -eq 'sent') 'what it settles is not'
 $global:understood = $null
 
