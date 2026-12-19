@@ -244,7 +244,7 @@ Assert-True ($global:notes.Count -eq 1 -and $global:notes[0] -match 'A1\*.*29 De
 $ics = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String(([regex]::Match($global:mailed[0].Mime, '(?s)text/calendar; charset=utf-8; method=REQUEST\r\n[^\r]+\r\n\r\n(.+?)\r\n--').Groups[1].Value -replace '\s'))) -replace "`r`n "
 Assert-True ($global:mailed.Count -eq 1 -and $global:mailed[0].To -eq 'boss@example.com' -and $ics -match 'DTSTART:20271229T020000Z\r\nDTEND:20271229T023000Z\r\nSUMMARY:Visit: K1 Pte\\, with Sam') 'and it goes in the calendar at Singapore time'
 & $word 'A2 ok'
-Assert-True ($global:mailed.Count -eq 1 -and $global:notes[0] -match 'once they pick a time') 'a time they have not picked does not'
+Assert-True ($global:mailed.Count -eq 1 -and $global:notes[0] -match 'reply with its date') 'a time they have not picked does not'
 Set-ReplyDraft $laneA 1 @{ visit = '2027-12-30 10:00' }; & $word 'K1 ok'
 $uid = { param($m) [regex]::Match($m.Invite, 'UID:\S+').Value }
 Assert-True ($global:mailed.Count -eq 2 -and (& $uid $global:mailed[0]) -eq (& $uid $global:mailed[1])) 'a new time moves the same calendar entry'
@@ -284,7 +284,7 @@ $two = [datetime]((Get-Draft $ws 1).visit -split ';')[0]
 Assert-Equal 'taught' (Get-Draft $ws 1).status 'an ok to one of two times is their decision'
 $go = @{ About = 'runs two test kitchens'; OwnerSaid = $true; OwnerChose = $true }
 Assert-Throws { & $visit "Could we do $($slots[2]) or $($slots[5])?" $go } 'two times are no decision'
-& $visit "Let's go with $($slots[2])." $go | Out-Null
+$go.Remove('OwnerChose'); & $visit "Let's go with $($slots[2])." $go | Out-Null   # the date in their words is enough
 $global:hosted = @(); $global:notes = @(); $global:mailed = @()
 1..2 | ForEach-Object { Complete-OwnerWork @(Get-AnsweredDraft $ws) $ws $post $hostOk $today { param($m) $global:mailed += $m } }
 Assert-True (-not $global:hosted -and $global:mailed.Count -eq 1 -and $global:notes.Count -eq 1 -and $global:notes[0] -match 'as you said.*boss@example.*did not message Sam') 'the time they chose is in the calendar once, and nobody is asked'
