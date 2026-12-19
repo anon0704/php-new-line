@@ -303,6 +303,11 @@ Assert-True ([bool](Get-VisitFault (Get-VisitRule $ws) (Get-Visits $ws) 'K2' $tw
 foreach ($n in 1, 2) { [pscustomobject]@{ time = $today.AddMinutes(-5 + $n).ToString('s'); key = 'K1'; folder = 'f1'; number = '6591110001'; chat = '6591110001@c.us'; msg_id = "y$n"; text = "yes part $n"; class = 'context' } | Export-Csv "$laneA/replies.csv" -Append }
 $null = Add-ReplyDraft $laneA @([pscustomobject]@{ key = 'K1'; msg_id = 'y1' }) SKIP skipped
 $yes = @{ Chat = '6591110001@c.us'; LastMsg = 'y2'; Action = 'SEND'; Text = "Great, $($slots[2]) it is." }
+$rows = Get-Content "$laneA/reply-drafts.csv" -Raw; $ours = @($global:chat)
+$global:chat = @(); Send-Test $ws ($yes + @{ About = 'runs two test kitchens' }) $post $read | Out-Null; Set-ReplyDraft $laneA 4 @{ text = "Sam will come. Does $($slots[2]) work for you?" }
+$global:hosted = @(); $global:notes = @(); Complete-OwnerWork @(Get-AnsweredDraft $ws) $ws $post $hostOk $today { param($m) $global:mailed += $m }
+Assert-True (-not (Get-Visits $ws).Agreed -and -not $global:hosted -and -not $global:notes -and $global:mailed.Count -eq 1) 'a question answered with the same time asked again is no yes, and passes nothing on'
+Set-Content "$laneA/reply-drafts.csv" $rows -Encoding utf8; $global:chat = $ours
 $global:chat = @((& $msg 'y1' $false 'yes part 1' $today.AddMinutes(-4)), (& $msg 'y2' $false 'yes part 2' $today.AddMinutes(-3)))
 Assert-Throws { Send-Test $ws $yes $post $read } 'a visit agreed at last needs the line on what they do'
 Send-Test $ws ($yes + @{ About = 'runs two test kitchens' }) $post $read | Out-Null
@@ -316,6 +321,20 @@ Assert-True (-not (Get-Draft $ws 5).told) 'a question about a date is no decisio
 Set-ReplyDraft $laneA 5 @{ told = 'chosen' }; $global:notes = @()
 1..2 | ForEach-Object { Complete-OwnerWork @(Get-AnsweredDraft $ws) $ws $post $hostOk $today { throw 'mail down' } }
 Assert-True ($global:notes.Count -eq 1 -and $global:notes[0] -match 'A5 ok\* to try again') 'a calendar that fails is told once'
+
+# The notice shows exactly what our answer answers
+$table = [ordered]@{
+    'their new words only, once the old ones were answered' = @(@('h1', 'SEND', 'sent'), @('h1;y1', 'SEND', 'sent')), 'y1'
+    'words held and never answered too' = @(@('h1', 'SEND', 'superseded'), @('y1', 'SEND', 'sent')), 'h1;y1'
+    'not what a person here answered' = @(@('h1', 'SKIP', 'skipped'), @('y1', 'SEND', 'owner-answered'), @('y2', 'SEND', 'sent')), 'y2'
+    'not what another contact there wrote' = @(@('z1', 'SKIP', 'skipped'), @('y1', 'SEND', 'sent')), 'y1'
+}
+foreach ($case in $table.Keys) {
+    $ws = New-DraftLane; $laneA = "$ws/lanes/a"; $rows, $want = $table[$case]
+    foreach ($id in 'y1', 'y2', 'z1') { [pscustomobject]@{ time = $today.ToString('s'); key = 'K1'; folder = 'f1'; number = '6591110001'; chat = $(if ($id -eq 'z1') { '333@lid' } else { '6591110001@c.us' }); msg_id = $id; text = $id; class = 'context' } | Export-Csv "$laneA/replies.csv" -Append }
+    foreach ($r in $rows) { $null = Add-ReplyDraft $laneA @($r[0] -split ';' | ForEach-Object { [pscustomobject]@{ key = 'K1'; msg_id = $_ } }) $r[1] $r[2] 'Hi' }
+    Assert-Equal $want (@(Get-AnsweredDraft $ws)[-1].Burst.msg_id -join ';') "the notice shows $case"
+}
 
 # Words that name no visit plainly are read in the light of the chat
 $ws = New-DraftLane; $laneA = "$ws/lanes/a"

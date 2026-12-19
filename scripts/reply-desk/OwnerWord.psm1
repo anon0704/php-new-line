@@ -62,7 +62,7 @@ function Receive-OwnerWord([string]$WorkspaceDir, [scriptblock]$ReadCaller, [scr
     foreach ($k in $said.Keys) {
         $d = $said[$k].Draft; $kind = @($said[$k].Kinds -eq 'words') + @($said[$k].Kinds -ne 'ack')[-1] + 'ack' | Where-Object { $_ } | Select-Object -First 1
         $result = try {
-            if ($kind -eq 'words') { Set-ReplyDraft $d.LaneDir $d.DraftNo @{ status = 'taught'; owner_said = ($said[$k].Lines -join "`n").Trim(); time = $Now.ToString('s') }; "got it. I will word it, have it reviewed and send it$(if ($d.Visit -and $said[$k].Kinds -contains 'ack') { '. Nothing went in your calendar, as your message had more than an ok' })" }
+            if ($kind -eq 'words') { Set-ReplyDraft $d.LaneDir $d.DraftNo @{ status = 'taught'; told = $(if ($d.Status -ne 'held') { $d.Told }); owner_said = ($said[$k].Lines -join "`n").Trim(); time = $Now.ToString('s') }; "got it. I will word it, have it reviewed and send it$(if ($d.Visit -and $said[$k].Kinds -contains 'ack') { '. Nothing went in your calendar, as your message had more than an ok' })" }
             elseif ($d.Status -ne 'held') { if ($kind -eq 'skip') { 'that answer already went. Tell me what to say instead' } else { Add-VisitToCalendar $d $WorkspaceDir $MailCaller $Now } }
             elseif ($kind -eq 'send') { "$(& $Finisher $d.Lane $d.DraftNo)" -replace '^draft \d+: ' }
             elseif ($kind -eq 'skip') { Set-ReplyDraft $d.LaneDir $d.DraftNo @{ status = 'skipped' }; 'nothing will be sent' }
@@ -141,9 +141,14 @@ function Add-LearnedAnswer([string]$WorkspaceDir, [string]$Learn, [datetime]$Now
     [IO.File]::WriteAllText("$p.tmp", $new); Move-Item -LiteralPath "$p.tmp" -Destination $p -Force
 }
 
+function Test-OwnerChose([string]$Said, [string]$Visit) {
+    # Their words name the one date and ask nothing.
+    $Visit -and $Visit -notmatch ';' -and $Said -match (Get-Mention @{ Visit = $Visit } -DatesOnly) -and $Said -notmatch '(?i)\b(ask|check|if)\b|\?'
+}
+
 function Complete-OwnerWork($Drafts, [string]$WorkspaceDir, [scriptblock]$PostCaller, [scriptblock]$HostCaller, [datetime]$Now, [scriptblock]$MailCaller = { param($m) Send-SmtpMessage $m }) {
     # For each answer that went: adds what it taught to the rules, and asks the person who attends about the visit, telling the owner both.
-    # A time the owner chose ('chosen') goes in the calendar and nobody is asked, then or when the prospect says yes to it.
+    # A time the owner chose ('chosen') goes in the calendar and nobody is asked, then or when the prospect says yes to it. A time already passed on is not passed on again until they agree to it.
     $say = { param($t) & $PostCaller '/api/sendText' @{ chatId = (Get-OwnerChat); text = $t } | Out-Null }
     foreach ($d in $Drafts | Where-Object { $_.Status -eq 'sent' -and $_.Learn }) {
         try {
@@ -154,14 +159,16 @@ function Complete-OwnerWork($Drafts, [string]$WorkspaceDir, [scriptblock]$PostCa
     foreach ($d in $Drafts | Where-Object { $_.Status -eq 'sent' -and $_.About -and $_.Told -ne 'yes' }) {
         $who = Get-VisitHost $d.LaneDir; $k = Get-DraftLabel $d
         $earlier = Get-AnsweredDraft $WorkspaceDir | Where-Object { $_.Key -eq $d.Key -and $_.Told -eq 'yes' -and $_.Visit } | Select-Object -Last 1
-        if ($d.Told -eq 'chosen' -or ($d.Fresh -and $earlier.Visit -eq $d.Visit)) {
+        $same = $earlier.Visit -eq $d.Visit
+        if ($same -and $d.Told -ne 'chosen' -and ($earlier.Agreed -or -not $d.Agreed)) { Set-ReplyDraft $d.LaneDir $d.DraftNo @{ told = 'yes' }; continue }
+        if ($d.Told -eq 'chosen' -or ($same -and (Test-OwnerChose $earlier.OwnerSaid $d.Visit))) {
             $done = try { Add-VisitToCalendar $d $WorkspaceDir $MailCaller $Now } catch { Write-Warning "Calendar for draft $($d.DraftNo): $_"; "the invitation did not go, reply *$k ok* to try again" }
             Set-ReplyDraft $d.LaneDir $d.DraftNo @{ told = 'yes' }
-            try { & $say "*$k* $($d.Company): $(if ($d.Fresh) { "$(Format-Visit $d.Visit) is agreed with them" } else { "I asked them for $(Format-Visit $d.Visit), as you said. They have not answered yet" }). Calendar: $done.$(if ($who) { " I did not message $($who.Name)." })" } catch { Write-Warning "Visit copy for draft $($d.DraftNo): $_" }
+            try { & $say "*$k* $($d.Company): $(if ($d.Agreed) { "$(Format-Visit $d.Visit) is agreed with them" } else { "I asked them for $(Format-Visit $d.Visit), as you said. They have not answered yet" }). Calendar: $done.$(if ($who) { " I did not message $($who.Name)." })" } catch { Write-Warning "Visit copy for draft $($d.DraftNo): $_" }
             continue
         }
         $tries = [int]$d.Told
-        $text = Format-VisitNotice $d $(if ($who) { $who.Name } else { 'there' }) $(if ($earlier.Visit -ne $d.Visit) { $earlier.Visit })
+        $text = Format-VisitNotice $d $(if ($who) { $who.Name } else { 'there' }) $(if (-not $same) { $earlier.Visit })
         $asked = $false
         if ($who -and $tries -lt 3) {
             Set-ReplyDraft $d.LaneDir $d.DraftNo @{ told = $tries + 1 }   # counted first, so a crash can never message them for ever
@@ -173,4 +180,4 @@ function Complete-OwnerWork($Drafts, [string]$WorkspaceDir, [scriptblock]$PostCa
     }
 }
 
-Export-ModuleMember -Function Get-OwnerChat, Read-WithClaude, Send-VisitMessage, Receive-OwnerWord, Add-VisitToCalendar, Get-Mention, Add-LearnedAnswer, Complete-OwnerWork
+Export-ModuleMember -Function Get-OwnerChat, Read-WithClaude, Send-VisitMessage, Receive-OwnerWord, Add-VisitToCalendar, Get-Mention, Test-OwnerChose, Add-LearnedAnswer, Complete-OwnerWork

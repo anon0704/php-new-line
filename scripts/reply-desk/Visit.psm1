@@ -41,10 +41,10 @@ function ConvertFrom-VisitText([string]$Text, [datetime]$Now) {
 }
 
 function Get-Visits([string]$WorkspaceDir) {
-    # Every visit named in an answer that went (taught and told: it went, and the owner is changing it) or is going: one time holds, two are offered, and one is agreed only when it answers something new from them. The latest per company is what stands.
+    # Every visit named in an answer that went (taught and told: it went, and the owner is changing it) or is going: one time holds, two are offered, and Agreed says they accepted it. The latest per company is what stands.
     foreach ($g in Get-AnsweredDraft $WorkspaceDir | Where-Object { $_.Visit -and ($_.Status -in 'ready', 'unknown', 'sent' -or ($_.Status -eq 'taught' -and $_.Told)) } | Group-Object Key) {
         $last = $g.Group[-1]   # by number: the owner's words on an older one give it a later time
-        [pscustomobject]@{ Key = $g.Name; Company = $last.Company; Times = @($last.Visit -split ';' | ForEach-Object { [datetime]$_ }); Agreed = $last.Fresh -and $last.Visit -notmatch ';'
+        [pscustomobject]@{ Key = $g.Name; Company = $last.Company; Times = @($last.Visit -split ';' | ForEach-Object { [datetime]$_ }); Agreed = $last.Agreed
             Offered = @($g.Group.Visit -split ';' | ForEach-Object { [datetime]$_ }) }
     }
 }
@@ -84,7 +84,7 @@ function Format-VisitNotice($Draft, [string]$Name, $Earlier) {
     $site = (Get-Company $Draft.LaneDir $Draft.Key).website -replace '^https?://(www\.)?|/$'
     @(
         "*Visit: $((Get-VisitRule (Split-Path (Split-Path $Draft.LaneDir))).Subject)*`n"
-        "Hi $Name, are you free on $(& $bold $Draft.Visit)? $(if ($Draft.Visit -match ';') { 'We offered these and they have not picked yet.' } elseif ($Draft.Fresh) { 'They have agreed to this time.' } else { 'We asked them for this time and they have not answered yet.' })$(if ($Earlier) { " This replaces $((& $bold $Earlier) -replace '\*')." })`n"
+        "Hi $Name, are you free on $(& $bold $Draft.Visit)? $(if ($Draft.Visit -match ';') { 'We offered these and they have not picked yet.' } elseif ($Draft.Agreed) { 'They have agreed to this time.' } else { 'We asked them for this time and they have not answered yet.' })$(if ($Earlier) { " This replaces $((& $bold $Earlier) -replace '\*')." })`n"
         "Company: $($Draft.Company)"
         "Lane: $(if ($source) { $source.Matches[0].Groups[1].Value } else { $Draft.Lane })"
         if ($site) { "Website: $site" }
@@ -100,8 +100,8 @@ function Format-VisitInvite($Draft, $Who, [string]$From, [datetime]$Now) {
     $site = (Get-Company $Draft.LaneDir $Draft.Key).website -replace '^https?://(www\.)?|/$'
     $lines = 'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//reply-desk//EN', 'METHOD:REQUEST', 'BEGIN:VEVENT', "UID:$id@$(($From -split '@')[-1])",
         "SEQUENCE:$([long][Math]::Floor([DateTimeOffset]::new($Now, [timespan]::FromHours(8)).ToUnixTimeSeconds() / 60))", "DTSTAMP:$(& $utc $Now)", "DTSTART:$(& $utc $Draft.Visit)", "DTEND:$(& $utc ([datetime]$Draft.Visit).AddMinutes(30))",
-        "SUMMARY:$(& $esc "$(if (-not $Draft.Fresh) { 'Waiting for their yes. ' })Visit: $($Draft.Company), with $($Who.Name)")", "LOCATION:$(& $esc "$($Draft.Company)'s office (address: see the WhatsApp chat)")", "DESCRIPTION:$(& $esc (@($Draft.About; if ($site) { "Website: $site" }; "Reply desk: $(Get-DraftLabel $Draft)") -ne '' -join "`n"))",
-        "ORGANIZER:mailto:$From", "ATTENDEE;PARTSTAT=NEEDS-ACTION;RSVP=TRUE:mailto:$($Who.Calendar)", "STATUS:$(if ($Draft.Fresh) { 'CONFIRMED' } else { 'TENTATIVE' })", 'END:VEVENT', 'END:VCALENDAR'
+        "SUMMARY:$(& $esc "$(if (-not $Draft.Agreed) { 'Waiting for their yes. ' })Visit: $($Draft.Company), with $($Who.Name)")", "LOCATION:$(& $esc "$($Draft.Company)'s office (address: see the WhatsApp chat)")", "DESCRIPTION:$(& $esc (@($Draft.About; if ($site) { "Website: $site" }; "Reply desk: $(Get-DraftLabel $Draft)") -ne '' -join "`n"))",
+        "ORGANIZER:mailto:$From", "ATTENDEE;PARTSTAT=NEEDS-ACTION;RSVP=TRUE:mailto:$($Who.Calendar)", "STATUS:$(if ($Draft.Agreed) { 'CONFIRMED' } else { 'TENTATIVE' })", 'END:VEVENT', 'END:VCALENDAR'
     (($lines | ForEach-Object { $_ -replace '(.{60})(?=.)', "`$1`r`n " }) -join "`r`n") + "`r`n"
 }
 

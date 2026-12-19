@@ -81,18 +81,24 @@ function Get-OpenChat([string]$WorkspaceDir) {
 }
 
 function Get-AnsweredDraft([string]$WorkspaceDir) {
-    # Every draft, by number, as one object with the replies it answered. Fresh: their last one had no answer before. Burst: all they wrote since our last message, skipped parts too.
+    # Every draft, by number, as one object with the replies it answered. Fresh: their last one had no answer before. Burst: all they wrote since our last message, unanswered parts too. Agreed: its one time accepts what they wrote; a question does not.
     foreach ($l in Get-ReplyLanes $WorkspaceDir) {
         $replies = @{}; foreach ($r in Read-Replies $l.FullName) { $replies[$r.msg_id] = $r }
-        $went = @{}; $passed = @{}
+        $went = @{}; $passed = @{}; $ok = @{}
         foreach ($g in Read-ReplyDrafts $l.FullName | Group-Object draft_no | Sort-Object { [int]$_.Name }) {
             $d = $g.Group[-1]
             $co = try { Get-Company $l.FullName $d.key } catch { }
             $mine = @($g.Group.msg_id | Select-Object -Unique | ForEach-Object { $replies[$_] } | Where-Object { $_ } | Sort-Object time)
-            $fresh = -not ($mine -and $went[$mine[-1].msg_id]); $burst = @(@($passed[$d.key]) + $mine | Where-Object { $_ } | Sort-Object time)
-            if ($d.action -eq 'SKIP') { $passed[$d.key] = $burst } elseif ($d.status -in 'ready', 'unknown', 'sent' -or ($d.status -eq 'taught' -and $d.told)) { $passed[$d.key] = $null; $mine | ForEach-Object { $went[$_.msg_id] = $true } }
+            $fresh = -not ($mine -and $went[$mine[-1].msg_id]); $in = "$($d.key)|$($mine[0].chat)"; $burst = @(@($passed[$in]) + $mine | Where-Object { $_ -and -not $went[$_.msg_id] } | Sort-Object time, msg_id -Unique)
+            $asks = $d.text -split '(?<=[.!?])\s+|\n' | Where-Object { $_ -match '\d[ap]m\b.*\?\s*$' }
+            $agreed = $d.visit -and $d.visit -notmatch ';' -and (($fresh -and -not $asks) -or $ok[$d.key] -eq $d.visit)
+            if ($d.action -eq 'SKIP' -or $d.status -in 'skipped', 'superseded') { $passed[$in] = $burst }
+            elseif ($d.status -in 'ready', 'unknown', 'sent', 'owner-answered' -or ($d.status -eq 'taught' -and $d.told)) {
+                $passed[$in] = $null; $mine | ForEach-Object { $went[$_.msg_id] = $true }
+                if ($d.visit -and $d.status -ne 'owner-answered') { $ok[$d.key] = $(if ($agreed) { $d.visit }) }
+            }
             [pscustomobject]@{ Lane = $l.Name; LaneDir = $l.FullName; DraftNo = [int]$d.draft_no; Key = $d.key; Company = $(if ($co.name) { $co.name } else { $d.key }); Action = $d.action; Status = $d.status; Time = $d.time; Text = $d.text; PostIds = $d.post_ids; Visit = $d.visit; About = $d.about; Told = $d.told; Learn = $d.learn; OwnerSaid = $d.owner_said
-                Replies = $mine; Fresh = $fresh; Burst = $burst }
+                Replies = $mine; Fresh = $fresh; Burst = $burst; Agreed = [bool]$agreed }
         }
     }
 }
