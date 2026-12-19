@@ -277,5 +277,8 @@ Assert-Equal 'auto' $r9['i1'] 'an instant reply written like a person is auto'
 Assert-Equal 'interest' $r9['i2'] 'a reply 38 seconds later is a person'
 Assert-Equal 'interest' $r9['i4'] 'a quick answer after a person has written stays human'
 Assert-Equal 'stop' $r9['s2'] 'an instant stop request is still honoured'
+$m9['6591110041@c.us'] += (msg 'i5' $true 'our follow-up' ($sendEpoch + 1000)), (msg 'i6' $false 'thanks' ($sendEpoch + 1005))
+Invoke-ReplyCapture -WorkspaceDir $ws9 -Caller (New-Gateway $c9 @() $m9) -Session 'test' -Now $now.AddDays(1) | Out-Null
+Assert-Equal 'interest' (Import-Csv "$lane9/replies.csv" | Where-Object msg_id -EQ 'i6').class 'a person recorded in an earlier run keeps later quick answers human'
 
 Complete-Test

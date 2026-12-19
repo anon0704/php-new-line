@@ -191,7 +191,7 @@ function Get-ReplyDraftArgs {
 }
 
 function Invoke-ReplyDesk {
-    # One run: capture and record new replies, ping the human ones, and start a headless reply-draft run (at most every 15 minutes) when one has no draft.
+    # One run: capture and record new replies, ping the human ones, and start a headless reply-draft run when one has no draft.
     param(
         [Parameter(Mandatory)][string]$WorkspaceDir,
         [scriptblock]$ReadCaller = { param($path, $query) Invoke-WahaGet $path $query },
