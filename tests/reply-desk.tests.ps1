@@ -266,7 +266,7 @@ New-Item -ItemType Directory "$ws9/logs" -Force | Out-Null
 Set-Content "$ws9/logs/reply-run-reply-1.log" 'Failed to authenticate: OAuth session expired and could not be refreshed'
 $global:posts = @(); $global:launched = @()
 0..9 | ForEach-Object { Step-Desk $ws9 $now.AddMinutes($_) | Out-Null }
-Assert-True ('Repair' -notin $global:launched -and @($global:posts | Where-Object { $_.text -match 'Needs you' -and $_.text -match '/login' }).Count -eq 1) 'an expired login is told once, with what to do'
+Assert-True ('Repair' -notin $global:launched -and @($global:posts | Where-Object { $_.text -match 'Replies are stuck' -and $_.text -match '/login' }).Count -eq 1) 'an expired login is told once, with what to do'
 Assert-True ('Reply 6591110021@c.us' -in $global:launched) 'one stuck chat does not block the next'
 
 # WhatsApp down: restarted, told on Telegram after 5 minutes, and nothing is drafted meanwhile.

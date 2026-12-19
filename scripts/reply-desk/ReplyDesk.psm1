@@ -148,7 +148,7 @@ function Complete-ReplyDrafts {
     }
     foreach ($d in $recent | Where-Object { $_.Status -in 'sent', 'held' -and -not $_.PostIds }) {
         try {
-            $r = & $PostCaller '/api/sendText' @{ chatId = (Get-NoticeChat $d.LaneDir); text = $(if ($d.Status -eq 'held') { Format-Held $d } else { "*Replied: $($d.Lane) · $($d.Company)*`n`n$(Format-Exchange $d)" }) }
+            $r = & $PostCaller '/api/sendText' @{ chatId = (Get-NoticeChat $d.LaneDir); text = $(if ($d.Status -eq 'held') { Format-Held $d } else { "*We answered: $($d.Lane) · $($d.Company)*`n`n$(Format-Exchange $d)" }) }
             $id = if ($r.id._serialized) { $r.id._serialized } elseif ($r.id) { "$($r.id)" } else { 'posted' }
             Set-ReplyDraft $d.LaneDir $d.DraftNo @{ post_ids = $id }
         } catch { Write-Warning "Notice for draft $($d.DraftNo): $_" }
@@ -165,7 +165,7 @@ function Get-RunArgs {
     switch ($Kind) {
         'Reply' { "-p `"/reply-draft $Chat`" --model sonnet --max-budget-usd 5 $common --allowedTools Read Glob Grep Skill Agent WebSearch $(& $named 'Get-PendingReply.ps1', 'Send-ReplyDraft.ps1') --disallowedTools PowerShell Edit Write" }
         'Opinion' { "-p `"/reply-draft second opinion`" --model sonnet --max-budget-usd 3 $common --allowedTools Read Glob Grep Skill WebSearch $(& $named 'Get-PendingReply.ps1', 'Save-SecondOpinion.ps1') --disallowedTools PowerShell Edit Write" }
-        'Repair' { "-p `"Replies to prospects are not going out: the headless reply-draft run failed twice on one chat. Follow 'Repair' in .claude/skills/reply-draft/SKILL.md.`" --worktree reply-repair-$Stamp --model opus --max-budget-usd 20 $common --allowedTools Read Glob Grep Skill Agent Edit Write PowerShell --disallowedTools `"PowerShell(Remove-Item:*)`" `"PowerShell(curl:*)`" `"PowerShell(Invoke-WebRequest:*)`" `"PowerShell(Invoke-RestMethod:*)`" Bash" }
+        'Repair' { "-p `"Replies to prospects are not going out: the headless reply-draft run ended without answering one chat. Follow 'Repair' in .claude/skills/reply-draft/SKILL.md.`" --worktree reply-repair-$Stamp --model opus --max-budget-usd 20 $common --allowedTools Read Glob Grep Skill Agent Edit Write PowerShell --disallowedTools `"PowerShell(Remove-Item:*)`" `"PowerShell(curl:*)`" `"PowerShell(Invoke-WebRequest:*)`" `"PowerShell(Invoke-RestMethod:*)`" Bash" }
     }
 }
 
@@ -207,7 +207,7 @@ function Invoke-ReplyWatch {
         if (-not $s.down) { $s.down = @{ since = $at; told = $false } }
         if ($wa -notin 'SCAN_QR_CODE', 'STARTING') { try { & $PostCaller "/api/sessions/$(Get-SendSetting WAHA_SESSION)/restart" @{} | Out-Null } catch { } }
         if (-not $s.down.told -and $Now -ge ([datetime]$s.down.since).AddMinutes(5)) {
-            $s.down.told = & $tell $anyLane "Outreach: WhatsApp is $wa, so no reply can go out; a restart did not fix it. Please scan the QR code on the gateway dashboard$(if ($wa -eq 'unreachable') { ', after starting Docker on the PC' })."
+            $s.down.told = & $tell $anyLane "Outreach: WhatsApp is not connected, so no reply or send can go out. Please scan the QR code on the gateway dashboard$(if ($wa -eq 'unreachable') { ', after starting Docker on the PC' })."
         }
     }
 
@@ -220,7 +220,7 @@ function Invoke-ReplyWatch {
     if ($i -and $d) {
         $fix = if ($i.repair) { (Get-NewestLog $WorkspaceDir 'Repair' $i.since | Get-Content | Where-Object { $_ -match '^(Problem|Fix|Checks):' }) -join "`n" }
         if (-not $fix) { $fix = "Problem: $($i.problem)`nFix: the next try went through." }
-        if ($d.Status -notin 'ready', 'unknown' -and (& $tell $i.dir "*Fixed: replies were stuck on $($d.Company)*`n$fix`nNow: $(switch ($d.Status) { 'sent' { "they have been replied to ($(([datetime]$d.Time).ToString('d MMM HH:mm')))" } 'held' { 'their reply is waiting for you' } 'owner-answered' { 'someone here had already answered them' } default { 'no reply was needed' } }).")) { $s.Remove('incident'); $i = $null }
+        if ($d.Status -notin 'ready', 'unknown' -and (& $tell $i.dir "*Fixed: replies were stuck on $($d.Company)*`n$fix`nNow: $(switch ($d.Status) { 'sent' { "they have been replied to ($(([datetime]$d.Time).ToString('d MMM HH:mm')))" } 'held' { 'their reply is waiting for you' } 'owner-answered' { 'someone here had already answered them' } 'superseded' { 'they wrote again, and the next answer covers it' } default { 'no reply was needed' } }).")) { $s.Remove('incident'); $i = $null }
     }
 
     if ($open -and $wa -eq 'WORKING' -and -not (Test-RunBusy $WorkspaceDir 'Reply')) {
@@ -233,7 +233,7 @@ function Invoke-ReplyWatch {
         if ($i.repair -and -not $i.step -and -not (Test-RunBusy $WorkspaceDir 'Repair') -and "$(Get-NewestLog $WorkspaceDir 'Repair' $i.since | Get-Content -Raw)" -match '(?m)^Needs you: (.+)$') { $i.step = $Matches[1].Trim() }
         if ($i -and -not $i.told -and ($i.step -or ($Now -ge ([datetime]$i.since).AddMinutes(60) -and -not (Test-RunBusy $WorkspaceDir 'Repair')))) {
             $step = if ($i.step) { $i.step } else { 'Open Claude and say: debug the reply desk.' }
-            $i.told = & $tell $i.dir "*Needs you: $($open.Count) prospect(s) waiting for a reply*`nProblem: $($i.problem)`nWhat to do: $step`nReplies resume by themselves once it is done."
+            $i.told = & $tell $i.dir "*Replies are stuck: $($open.Count) prospect(s) waiting*`nProblem: $($i.problem)`nWhat to do: $step`nReplies resume by themselves once it is done."
         }
         # Two quick tries, then one every 15 minutes, so one bad chat never blocks the others.
         $next = $open | Where-Object { $c = $s.chats[$_.Chat]; -not $c -or $c.tries -lt 2 -or [datetime]$c.last -le $Now.AddMinutes(-15) } | Select-Object -First 1
