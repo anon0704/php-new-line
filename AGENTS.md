@@ -31,5 +31,6 @@ The owner's standing rules, read every session. When she states a new one, add i
 - Before creating a new governance doc, folder or organisation structure, get an independent system architect and software engineer to recommend a lean minimal setup.
 - Maximise token efficiency: Haiku or Sonnet agents at the lowest acceptable effort without compromising quality.
 - Sending is autonomous by default: only B- hook-arm items wait for the owner's review. Missed sends are caught up the same day; the send watcher and the reply desk's repair run fix what stops sends or replies and merge once every review passes, without asking; the owner hears the problem and the fix together, or at once when only they can fix it.
+- The conversation comes first, then the rules: write every message from what its reader has seen, agreed to and still waits for, never from our talk behind the scenes; a notice pairs all they wrote with the answer to exactly that.
 - A WhatsApp reply that lands within 20 seconds of our message is an automatic reply, whatever it says, unless it asks us to stop or a person there has already written; never count it as interest or answer it.
 - Claude in Chrome: use one tab per task, reuse it, and close every tab you opened before you finish; never leave unused tabs open.

@@ -41,10 +41,10 @@ function ConvertFrom-VisitText([string]$Text, [datetime]$Now) {
 }
 
 function Get-Visits([string]$WorkspaceDir) {
-    # Every visit named in an answer that went (taught and told: it went, and the owner is changing it) or is going: one time is agreed, two are offered. The latest per company is what stands.
+    # Every visit named in an answer that went (taught and told: it went, and the owner is changing it) or is going: one time holds, two are offered, and one is agreed only when it answers something new from them. The latest per company is what stands.
     foreach ($g in Get-AnsweredDraft $WorkspaceDir | Where-Object { $_.Visit -and ($_.Status -in 'ready', 'unknown', 'sent' -or ($_.Status -eq 'taught' -and $_.Told)) } | Group-Object Key) {
         $last = $g.Group[-1]   # by number: the owner's words on an older one give it a later time
-        [pscustomobject]@{ Key = $g.Name; Company = $last.Company; Times = @($last.Visit -split ';' | ForEach-Object { [datetime]$_ }); Agreed = $last.Visit -notmatch ';'
+        [pscustomobject]@{ Key = $g.Name; Company = $last.Company; Times = @($last.Visit -split ';' | ForEach-Object { [datetime]$_ }); Agreed = $last.Fresh -and $last.Visit -notmatch ';'
             Offered = @($g.Group.Visit -split ';' | ForEach-Object { [datetime]$_ }) }
     }
 }
@@ -55,7 +55,7 @@ function Get-VisitFault($Rule, $Visits, [string]$Key, [datetime]$At, [datetime]$
     if (-not ($Rule.Holidays -like "$($At.Year)-*")) { return "the public holidays of $($At.Year) are not in rules/sales-plan.md" }
     if (& $off $At) { return 'it is a weekend or a public holiday' }
     if ($At.TimeOfDay -lt $Rule.From -or $At.TimeOfDay -gt $Rule.To) { return 'it is outside visit hours' }
-    if ($clash = $Visits | Where-Object { $_.Agreed -and $_.Key -ne $Key -and [Math]::Abs(($_.Times[0] - $At).TotalHours) -lt $Rule.Gap }) { return "it is too close to the visit to $($clash[0].Company)" }
+    if ($clash = $Visits | Where-Object { $_.Times.Count -eq 1 -and $_.Key -ne $Key -and [Math]::Abs(($_.Times[0] - $At).TotalHours) -lt $Rule.Gap }) { return "it is too close to the visit to $($clash[0].Company)" }
     if ($At.Date -le $Now.Date) { return 'it is too soon' }
     if ($At -in ($Visits | Where-Object Key -EQ $Key).Offered) { return }
     $free = 0; for ($d = $Now.Date.AddDays(1); $d -lt $At.Date; $d = $d.AddDays(1)) { if (-not (& $off $d)) { $free++ } }
@@ -84,7 +84,7 @@ function Format-VisitNotice($Draft, [string]$Name, $Earlier) {
     $site = (Get-Company $Draft.LaneDir $Draft.Key).website -replace '^https?://(www\.)?|/$'
     @(
         "*Visit: $((Get-VisitRule (Split-Path (Split-Path $Draft.LaneDir))).Subject)*`n"
-        "Hi $Name, are you free on $(& $bold $Draft.Visit)? $(if ($Draft.Visit -match ';') { 'We offered these and they have not picked yet.' } else { 'They have agreed to this time.' })$(if ($Earlier) { " This replaces $((& $bold $Earlier) -replace '\*')." })`n"
+        "Hi $Name, are you free on $(& $bold $Draft.Visit)? $(if ($Draft.Visit -match ';') { 'We offered these and they have not picked yet.' } elseif ($Draft.Fresh) { 'They have agreed to this time.' } else { 'We asked them for this time and they have not answered yet.' })$(if ($Earlier) { " This replaces $((& $bold $Earlier) -replace '\*')." })`n"
         "Company: $($Draft.Company)"
         "Lane: $(if ($source) { $source.Matches[0].Groups[1].Value } else { $Draft.Lane })"
         if ($site) { "Website: $site" }
@@ -93,15 +93,15 @@ function Format-VisitNotice($Draft, [string]$Name, $Earlier) {
 }
 
 function Format-VisitInvite($Draft, $Who, [string]$From, [datetime]$Now) {
-    # The agreed visit as a calendar invitation (RFC 5545). One id per company, so a new time moves the entry instead of adding one.
+    # The visit as a calendar invitation (RFC 5545), marked when they have not agreed yet. One id per company, so a new time moves the entry instead of adding one.
     $utc = { param($t) ([datetime]$t).AddHours(-8).ToString("yyyyMMdd'T'HHmmss'Z'", $script:En) }
     $esc = { param($t) "$t" -replace '([\\;,])', '\$1' -replace '\r?\n', '\n' }
     $id = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes("$($Draft.Lane)|$($Draft.Key)"))).Substring(0, 24)
     $site = (Get-Company $Draft.LaneDir $Draft.Key).website -replace '^https?://(www\.)?|/$'
     $lines = 'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//reply-desk//EN', 'METHOD:REQUEST', 'BEGIN:VEVENT', "UID:$id@$(($From -split '@')[-1])",
         "SEQUENCE:$([long][Math]::Floor([DateTimeOffset]::new($Now, [timespan]::FromHours(8)).ToUnixTimeSeconds() / 60))", "DTSTAMP:$(& $utc $Now)", "DTSTART:$(& $utc $Draft.Visit)", "DTEND:$(& $utc ([datetime]$Draft.Visit).AddMinutes(30))",
-        "SUMMARY:$(& $esc "Visit: $($Draft.Company), with $($Who.Name)")", "LOCATION:$(& $esc "$($Draft.Company)'s office (address: see the WhatsApp chat)")", "DESCRIPTION:$(& $esc (@($Draft.About; if ($site) { "Website: $site" }; "Reply desk: $(Get-DraftLabel $Draft)") -ne '' -join "`n"))",
-        "ORGANIZER:mailto:$From", "ATTENDEE;PARTSTAT=NEEDS-ACTION;RSVP=TRUE:mailto:$($Who.Calendar)", 'STATUS:CONFIRMED', 'END:VEVENT', 'END:VCALENDAR'
+        "SUMMARY:$(& $esc "$(if (-not $Draft.Fresh) { 'Waiting for their yes. ' })Visit: $($Draft.Company), with $($Who.Name)")", "LOCATION:$(& $esc "$($Draft.Company)'s office (address: see the WhatsApp chat)")", "DESCRIPTION:$(& $esc (@($Draft.About; if ($site) { "Website: $site" }; "Reply desk: $(Get-DraftLabel $Draft)") -ne '' -join "`n"))",
+        "ORGANIZER:mailto:$From", "ATTENDEE;PARTSTAT=NEEDS-ACTION;RSVP=TRUE:mailto:$($Who.Calendar)", "STATUS:$(if ($Draft.Fresh) { 'CONFIRMED' } else { 'TENTATIVE' })", 'END:VEVENT', 'END:VCALENDAR'
     (($lines | ForEach-Object { $_ -replace '(.{60})(?=.)', "`$1`r`n " }) -join "`r`n") + "`r`n"
 }
 
