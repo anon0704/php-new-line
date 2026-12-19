@@ -90,7 +90,7 @@ function Get-AnsweredDraft([string]$WorkspaceDir) {
             $co = try { Get-Company $l.FullName $d.key } catch { }
             $mine = @($g.Group.msg_id | Select-Object -Unique | ForEach-Object { $replies[$_] } | Where-Object { $_ } | Sort-Object time)
             $fresh = -not ($mine -and $went[$mine[-1].msg_id]); $in = "$($d.key)|$($mine[0].chat)"; $burst = @(@($passed[$in]) + $mine | Where-Object { $_ -and -not $went[$_.msg_id] } | Sort-Object time, msg_id -Unique)
-            $asks = $d.text -split '(?<=[.!?])\s+|\n' | Where-Object { $_ -match '\d[ap]m\b.*\?\s*$' }
+            $asks = $d.text -split '(?<=[.!?])\s+|\n' | Where-Object { $_ -match '(?i)(\d[ap]m|\b(works?|suits?|ok|okay|free|fine|good|convenient|possible))\b.*\?\s*$' }
             $agreed = $d.visit -and $d.visit -notmatch ';' -and (($fresh -and -not $asks) -or $ok[$d.key] -eq $d.visit)
             if ($d.action -eq 'SKIP' -or $d.status -in 'skipped', 'superseded') { $passed[$in] = $burst }
             elseif ($d.status -in 'ready', 'unknown', 'sent', 'owner-answered' -or ($d.status -eq 'taught' -and $d.told)) {

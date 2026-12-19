@@ -160,7 +160,7 @@ function Complete-OwnerWork($Drafts, [string]$WorkspaceDir, [scriptblock]$PostCa
         $who = Get-VisitHost $d.LaneDir; $k = Get-DraftLabel $d
         $earlier = Get-AnsweredDraft $WorkspaceDir | Where-Object { $_.Key -eq $d.Key -and $_.Told -eq 'yes' -and $_.Visit } | Select-Object -Last 1
         $same = $earlier.Visit -eq $d.Visit
-        if ($same -and $d.Told -ne 'chosen' -and ($earlier.Agreed -or -not $d.Agreed)) { Set-ReplyDraft $d.LaneDir $d.DraftNo @{ told = 'yes' }; continue }
+        if ($same -and $d.Told -ne 'chosen' -and ($earlier.Agreed -or -not $d.Agreed)) { Set-ReplyDraft $d.LaneDir $d.DraftNo @{ told = 'yes'; owner_said = $earlier.OwnerSaid }; continue }
         if ($d.Told -eq 'chosen' -or ($same -and (Test-OwnerChose $earlier.OwnerSaid $d.Visit))) {
             $done = try { Add-VisitToCalendar $d $WorkspaceDir $MailCaller $Now } catch { Write-Warning "Calendar for draft $($d.DraftNo): $_"; "the invitation did not go, reply *$k ok* to try again" }
             Set-ReplyDraft $d.LaneDir $d.DraftNo @{ told = 'yes' }
