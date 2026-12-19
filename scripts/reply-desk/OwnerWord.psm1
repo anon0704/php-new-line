@@ -1,0 +1,124 @@
+# What the desk asks the owner on their own WhatsApp (OWNER_MOBILE) and what it does with the answer: send, skip, or their words for a new answer.
+# An answer they approve is added to the list in the workspace's rules/messaging.md, "What a reply may answer".
+$ErrorActionPreference = 'Stop'
+
+Import-Module (Join-Path $PSScriptRoot '..\outreach-send\SendLog.psm1')
+Import-Module (Join-Path $PSScriptRoot '..\outreach-send\Send-WhatsApp.psm1')
+Import-Module (Join-Path $PSScriptRoot '..\prospect-engine\Register.psm1')
+Import-Module (Join-Path $PSScriptRoot 'ReplyDrafts.psm1')
+Import-Module (Join-Path $PSScriptRoot 'Visit.psm1')
+
+$script:Stamp = 'owner-word-last'
+
+function Get-OwnerChat { ConvertTo-ChatId (Get-SendSetting OWNER_MOBILE) }
+
+function Receive-OwnerWord([string]$WorkspaceDir, [scriptblock]$ReadCaller, [scriptblock]$PostCaller, [scriptblock]$Finisher, [string]$Session, [datetime]$Now) {
+    # Reads the owner's messages since the last one handled, once they have stopped typing for a minute, and acts on each draft they name.
+    $live = @(Get-AnsweredDraft $WorkspaceDir | Where-Object { $_.Action -eq 'SEND' -and [datetime]$_.Time -gt $Now.AddDays(-14) -and ($_.Status -eq 'held' -or ($_.Status -eq 'sent' -and $_.Told)) })
+    if (-not $live) { return }
+    $chat = Get-OwnerChat
+    $say = { param($t) try { & $PostCaller '/api/sendText' @{ chatId = $chat; text = $t } | Out-Null } catch { Write-Warning "Message to the owner: $_" } }
+    $epoch = { param($t) [DateTimeOffset]::new([datetime]$t, [timespan]::FromHours(8)).ToUnixTimeSeconds() }
+    $stamp = Join-Path $WorkspaceDir $script:Stamp
+    $since = if (Test-Path -LiteralPath $stamp) { [long](Get-Content -LiteralPath $stamp -Raw) } else { ($live | ForEach-Object { & $epoch $_.Time } | Measure-Object -Minimum).Minimum }
+    $digits = $chat -replace '\D'
+    $lid = & $ReadCaller "/api/$Session/lids" @{ limit = 5000 } | ForEach-Object { $_ } | Where-Object { ("$($_.pn)" -replace '\D') -eq $digits } | Select-Object -First 1
+    $new = @(foreach ($id in @($chat) + @($lid.lid | Where-Object { $_ })) {
+            & $ReadCaller "/api/$Session/chats/$([uri]::EscapeDataString($id))/messages" @{ limit = 30; downloadMedia = 'false' } | ForEach-Object { $_ } | Where-Object { -not $_.fromMe -and [long]$_.timestamp -gt $since }
+        }) | Sort-Object { [long]$_.timestamp }, { "$($_.body)" } -Unique
+    if (-not $new -or [long]@($new)[-1].timestamp -gt (& $epoch $Now) - 60) { return }
+
+    $letters = -join (Get-ReplyLanes $WorkspaceDir | ForEach-Object { $_.Name[0] })
+    $said = [ordered]@{}; $to = $null; $asked = $false
+    foreach ($m in $new) {
+        foreach ($line in "$($m.body)" -split '\r?\n' | ForEach-Object { $_.Trim() } | Where-Object { $_ }) {
+            if ($line -match "^\W*([$letters]\d+)\b[\s:,.-]*(.*)$") {
+                $label = $Matches[1].ToUpper(); $line = $Matches[2]; $named = @($live | Where-Object { (Get-DraftLabel $_) -eq $label })
+                if ($named.Count -ne 1) { & $say $(if ($named) { "Two lanes have a $label. Release it in a Claude session." } else { "$label is not waiting for you. I did nothing with it." }); $to = $null; $asked = $true; continue }   # nor do the lines below it go to another draft
+                $to = $named[0]
+            } elseif (-not $to) {
+                if ($asked) { continue }
+                $open = @($live | Where-Object { (& $epoch $_.Time) -lt [long]$m.timestamp -and ($_.Status -eq 'held' -or ($_.Visit -split ';' | Where-Object { $_ -and [datetime]$_ -gt $Now })) })
+                $held = @($open | Where-Object Status -EQ 'held')
+                if ($open.Count -eq 1 -and $held) { $to = $held[0] }
+                elseif (-not $open -or (-not $held -and (Get-WordKind $line) -eq 'ack')) { continue }
+                else { $asked = $true; & $say "Which one? Start with its number: $(($open | ForEach-Object { "*$(Get-DraftLabel $_)* $($_.Company)" }) -join ', ')."; continue }
+            }
+            $k = Get-DraftLabel $to
+            if (-not $said[$k]) { $said[$k] = @{ Draft = $to; Lines = @(); Kinds = @() } }
+            $said[$k].Lines += $line; $said[$k].Kinds += Get-WordKind $line
+        }
+    }
+    foreach ($k in $said.Keys) {
+        $d = $said[$k].Draft; $kind = @($said[$k].Kinds -eq 'words') + @($said[$k].Kinds -ne 'ack')[-1] + 'ack' | Where-Object { $_ } | Select-Object -First 1
+        $result = try {
+            if ($kind -eq 'words') { Set-ReplyDraft $d.LaneDir $d.DraftNo @{ status = 'taught'; owner_said = ($said[$k].Lines -join "`n").Trim(); time = $Now.ToString('s') }; 'got it. I will word it, have it reviewed and send it' }
+            elseif ($d.Status -ne 'held') { if ($kind -ne 'ack') { 'that answer already went' } }
+            elseif ($kind -eq 'send') { "$(& $Finisher $d.Lane $d.DraftNo)" -replace '^draft \d+: ' }
+            elseif ($kind -eq 'skip') { Set-ReplyDraft $d.LaneDir $d.DraftNo @{ status = 'skipped' }; 'nothing will be sent' }
+            else { "say *$k send*, *$k skip*, or *$k* and your answer" }
+        } catch { "not done. $($_.Exception.Message)" }
+        if ($result) { & $say "*$k* $($d.Company): $result" }
+    }
+    Set-Content -LiteralPath $stamp -Value ([long]@($new)[-1].timestamp) -Encoding utf8   # last: a run cut short reads them again, and a draft's status stops a second send
+}
+
+function Get-WordKind([string]$Line) {
+    switch -Regex (($Line.ToLower() -replace '[^a-z0-9$]+', ' ' -replace '\bplease\b' -replace '\s+', ' ').Trim()) {
+        '^((yes |ok |okay )?(send( it)?|go ahead)|yes)$' { return 'send' }
+        '^(skip( it)?|no|ignore( it)?)$' { return 'skip' }
+        '^(ok|okay|noted|thanks|thank you|)$' { return 'ack' }
+    }
+    'words'
+}
+
+function Send-VisitMessage([string]$To, [string]$Text, [string]$Account) {
+    # From the owner-services WhatsApp account in the lane's visit_from, so the answer reaches the owner's own phone; with none, from the outreach number.
+    if (-not $Account) { Invoke-Waha '/api/sendText' @{ chatId = $To; text = $Text } -TimeoutSec 60 | Out-Null; return }
+    $cli = Join-Path $PSScriptRoot '../../../owner-services/whatsapp/cli.ps1'   # beside this repository
+    $file = New-TemporaryFile
+    try {
+        Set-Content -LiteralPath $file -Value $Text -Encoding utf8NoBOM -NoNewline
+        $out = pwsh -NoProfile -File $cli send-text --account $Account --chat-id $To --text-file "$file" --confirm 2>&1
+        if ($LASTEXITCODE) { throw "owner-services did not send: $out" }
+    } finally { Remove-Item -LiteralPath $file }
+}
+
+function Add-LearnedAnswer([string]$WorkspaceDir, [string]$Learn, [datetime]$Now) {
+    # Adds "Topic: answer" as the last line of the list, through a temp file; an answer already there is not added twice.
+    $p = Join-Path $WorkspaceDir 'rules/messaging.md'
+    $text = [IO.File]::ReadAllText($p); $nl = if ($text.Contains("`r`n")) { "`r`n" } else { "`n" }
+    $topic, $answer = $Learn -split ':\s*', 2
+    $line = "- **${topic}:** $answer"
+    $m = [regex]::Match($text, '(?ms)^### What a reply may answer\s*$.*?(?=^#{1,3} |\z)')
+    if (-not $m.Success) { throw 'rules/messaging.md has no "What a reply may answer" section.' }
+    if ($m.Value.Contains($line)) { return }
+    $new = $text.Remove($m.Index, $m.Length).Insert($m.Index, $m.Value.TrimEnd() + "$nl$line (owner, $($Now.ToString('d MMMM yyyy')))$nl$nl")
+    [IO.File]::WriteAllText("$p.tmp", $new); Move-Item -LiteralPath "$p.tmp" -Destination $p -Force
+}
+
+function Complete-OwnerWork($Drafts, [string]$WorkspaceDir, [scriptblock]$PostCaller, [scriptblock]$HostCaller, [datetime]$Now) {
+    # For each answer that went: adds what it taught to the rules, and asks the person who attends about the visit, telling the owner both.
+    $say = { param($t) & $PostCaller '/api/sendText' @{ chatId = (Get-OwnerChat); text = $t } | Out-Null }
+    foreach ($d in $Drafts | Where-Object { $_.Status -eq 'sent' -and $_.Learn }) {
+        try {
+            Add-LearnedAnswer $WorkspaceDir $d.Learn $Now; Set-ReplyDraft $d.LaneDir $d.DraftNo @{ learn = '' }
+            & $say "*Added to the reply rules*, so I can answer this myself next time:`n$($d.Learn)"
+        } catch { Write-Warning "Learning from draft $($d.DraftNo): $_" }
+    }
+    foreach ($d in $Drafts | Where-Object { $_.Status -eq 'sent' -and $_.About -and $_.Told -ne 'yes' }) {
+        $who = Get-VisitHost $d.LaneDir; $k = Get-DraftLabel $d; $tries = [int]$d.Told
+        $earlier = Get-AnsweredDraft $WorkspaceDir | Where-Object { $_.Key -eq $d.Key -and $_.Told -eq 'yes' -and $_.Visit -and $_.Visit -ne $d.Visit } | Select-Object -Last 1
+        $text = Format-VisitNotice $d $(if ($who) { $who.Name } else { 'there' }) $earlier.Visit
+        $asked = $false
+        if ($who -and $tries -lt 3) {
+            Set-ReplyDraft $d.LaneDir $d.DraftNo @{ told = $tries + 1 }   # counted first, so a crash can never message them for ever
+            try { & $HostCaller (ConvertTo-ChatId $who.Mobile) $text $who.From | Out-Null; $asked = $true } catch { Write-Warning "Visit message for draft $($d.DraftNo): $_"; continue }
+        }
+        if ($asked) { Set-ReplyDraft $d.LaneDir $d.DraftNo @{ told = 'yes' } }
+        $head = if ($asked) { "*Sent to $($who.Name)$(if ($who.From) { ' from your number' }):*" } else { '*A prospect wants to meet. I could not message the person who attends; please forward this:*' }
+        try { & $say "$head`n`n$text`n`nIf the time does not work, reply here: *$k* and what to tell them, like `"$k not free, offer two other times`"."; Set-ReplyDraft $d.LaneDir $d.DraftNo @{ told = 'yes' } } catch { Write-Warning "Visit copy for draft $($d.DraftNo): $_" }
+    }
+}
+
+Export-ModuleMember -Function Get-OwnerChat, Send-VisitMessage, Receive-OwnerWord, Add-LearnedAnswer, Complete-OwnerWork

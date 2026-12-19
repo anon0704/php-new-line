@@ -1,6 +1,6 @@
 ---
 name: PHP Outreach Engine
-last_updated: 2026-10-21
+last_updated: 2026-12-19
 ---
 
 # PHP Outreach Engine Strategy
@@ -13,7 +13,7 @@ Paul Hype Page has served overseas founders for nearly 20 years and wants to rea
 
 ## Positioning
 
-An agent-assisted pipeline that does the per-prospect research and writing well, at volume, with every send approved. Quality of the individual pitch comes before automation; sends go out on an audit basis.
+An agent-assisted pipeline that does the per-prospect research and writing well, at volume, with every message reviewed before it goes. Quality of the individual pitch comes before automation; sends go out on an audit basis.
 
 ## Users
 
@@ -23,7 +23,7 @@ An agent-assisted pipeline that does the per-prospect research and writing well,
 
 ## Boundaries
 
-- Nothing is sent unapproved; A and B+ items are approved by the independent review, B- items by the owner. No purchases or replies without a named human approval.
+- Nothing is sent unapproved; A and B+ items are approved by the independent review, B- items by the owner. Replies go by the rule in `AGENTS.md`; what `rules/messaging.md` does not cover waits for the owner. No purchases without a named human approval.
 - No prospect or personal data in git; it stays in the workspace (PDPA).
 - No business or messaging rules restated here; the workspace `rules/` documents are the single source and skills cite them.
 - Not a software product for sale, and not sold as an AI company.

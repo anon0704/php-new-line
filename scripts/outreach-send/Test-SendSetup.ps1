@@ -40,6 +40,10 @@ if (-not $WorkspaceDir) { try { $WorkspaceDir = Get-SendSetting WORKSPACE_DIR } 
 foreach ($lane in Get-ChildItem -LiteralPath (Join-Path "$WorkspaceDir" 'lanes') -Directory -ErrorAction SilentlyContinue) {
     $report["lane $($lane.Name)"] = if (Get-ReplyOwner $lane.FullName) { 'ready' } else { 'lane.md needs a reply_owner: line' }
 }
-$report.'scheduled tasks' = if ((Get-ScheduledTask -TaskName 'Outreach due sends', 'Outreach timeout pings', 'Outreach morning report' -ErrorAction SilentlyContinue).Count -eq 3) { 'ready' } else { 'not registered (run Register-SendTasks.ps1)' }
+Import-Module (Join-Path $PSScriptRoot '../reply-desk/Visit.psm1')
+$report.'visit times' = try { $null = Get-VisitRule $WorkspaceDir; 'ready' } catch { $_.Exception.Message }
+$report.'scheduled tasks' = if ((Get-ScheduledTask -TaskName 'Outreach due sends', 'Outreach timeout pings', 'Outreach morning report', 'Outreach reply desk' -ErrorAction SilentlyContinue).Count -eq 4) { 'ready' } else { 'not registered (run Register-SendTasks.ps1)' }
+$why = 'outreach-send-watcher', 'linkedin-send-weekdays', 'reply-draft-compare' | Where-Object { -not (Test-Path (Join-Path $HOME ".claude/scheduled-tasks/$_/SKILL.md")) }
+$report.'Claude app tasks' = if ($why) { "missing $($why -join ', ') (docs/setup.md step 3.10)" } else { 'ready' }
 
 $report.GetEnumerator() | ForEach-Object { '{0,-24} {1}' -f $_.Key, $_.Value }

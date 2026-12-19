@@ -9,7 +9,7 @@
 | 2 → 4 | `contacts.md`: each route with provenance, published/inferred label, role, coverage and uncertainty, and channel readiness |
 | 1 → 4 | Approved files in final sendable form, with no bracket placeholders such as `[Name]`, plus intended recipient and channel. An item sent as several messages (such as a WhatsApp) puts each message under its own heading, "Message 1", "Message 2" and so on in send order, naming any image that message carries; component 4 sends what the item shows. The email item puts each email under its own heading, "Email 1" and "Email 2" in send order, one per Email contacts line, naming its recipient, subject and image; Email 2 waits the lane's `follow_up_days`. With two WhatsApp contacts lines, the WhatsApp item puts each WhatsApp under its own heading, "WhatsApp 1" and "WhatsApp 2", naming its number and holding its Message headings; WhatsApp 2 waits the lane's `follow_up_days` |
 | 4 → 6 | The send logs (who was messaged, when) and, per lane, `notify_to`, the angles in `lane.md` and `rotation-log.csv`; 6 reads them and reads the WhatsApp gateway for replies |
-| 6 → human | One WhatsApp post per answered reply to the lane's `notify_to` chat: their words, then ours, each with its time. A reply needing the owner, a material second opinion and a fault (with its fix) are posted there too; auto-replies are only counted, in the morning report |
+| 6 → human | One WhatsApp post per answered reply to the lane's `notify_to` chat: their words, then ours, each with its time. A material second opinion and a fault (with its fix) are posted there too. A reply the rules do not cover goes to `OWNER_MOBILE` with a suggested answer; the owner answers there, and an answer worth keeping is added to `rules/messaging.md`, "What a reply may answer". An agreed visit is sent to the lane's `visit_to`, from its `visit_from` account, with a copy to the owner; auto-replies are only counted, in the morning report |
 | 4 → human | Send record: what went, to whom, when, result or error; and a WhatsApp report at 8:30 each morning to the report chat: places scheduled today, and yesterday's companies reached and emails and WhatsApps sent |
 
 Build state, order and acceptance are in [plans/engine-implementation-plan.md](plans/engine-implementation-plan.md), not here.
@@ -42,10 +42,12 @@ Run by skills and scheduled tasks; each takes a lane or workspace path, never a 
 | `outreach-send/Start-PortalRun.ps1` | Headless portal run; not registered, portal runs happen on request in an app session |
 | `outreach-send/Set-SendSettings.ps1`, `Register-SendTasks.ps1`, `Test-SendSetup.ps1` | Setup: save sending settings, register the four scheduled tasks, check readiness |
 | `outreach-send/New-SendTestLane.ps1` | Builds the invented `send-test` lane for an end-to-end test to the owner's own routes |
-| `reply-desk/Invoke-ReplyDesk.ps1`, `ReplyDesk.psm1` | Scheduled every minute: records new WhatsApp replies, starts one headless run per waiting chat via `Start-ReplyRun.ps1`, reports each exchange, and when a chat is still unanswered 5 minutes after a try starts a repair run or tells the owner what to do |
+| `reply-desk/Invoke-ReplyDesk.ps1`, `ReplyDesk.psm1` | Scheduled every minute: records new WhatsApp replies, starts one headless run per waiting chat via `Start-ReplyRun.ps1`, reports each exchange, and when a chat is still unanswered 5 minutes after a try starts a repair run (at most one in 12 hours) and, if that does not settle it, posts what to do to the lane's chat |
 | `reply-desk/ReplyClass.psm1` | Classify a reply by its text |
 | `reply-desk/ReplyDrafts.psm1` | Reads and updates `reply-drafts.csv` |
 | `reply-desk/Get-PendingReply.ps1`, `Send-ReplyDraft.ps1` | Print the chat to answer; record, send and verify the answer, refusing when they wrote again or someone already answered |
+| `reply-desk/Visit.psm1` | Which visit times are free by `rules/sales-plan.md`, "Visit times"; refuses any other day or time in a reply; words the message to the person who attends |
+| `reply-desk/OwnerWord.psm1` | Reads the owner's answers to held replies, adds what they teach to `rules/messaging.md`, and sends the visit message |
 | `reply-desk/SecondOpinion.psm1`, `Save-SecondOpinion.ps1` | A blind second answer per reply in `second-opinions.csv`; a material difference is posted |
 
 ## Where the rules come from
