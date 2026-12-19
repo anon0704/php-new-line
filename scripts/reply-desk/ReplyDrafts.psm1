@@ -72,6 +72,7 @@ function Get-OpenChat([string]$WorkspaceDir) {
             if (Test-DoNotContact $WorkspaceDir $g.Group[0].number) { continue }
             $r = @($g.Group | Sort-Object time)
             [pscustomobject]@{ Lane = $l.Name; LaneDir = $l.FullName; Key = $r[0].key; Folder = $r[0].folder; Chat = $r[0].chat; Number = $r[0].number; Time = $r[0].time; Replies = $r; Held = @(($old | Where-Object status -EQ 'held').msg_id)
+                New = @($r | Where-Object { $_.msg_id -notin ($old | Where-Object { $_.status -eq 'taught' -and $_.told }).msg_id })   # not yet answered: none when only the owner has spoken since
                 OwnerSaid = (($old | Where-Object status -EQ 'taught').owner_said | Select-Object -Unique) -join "`n"
                 SaidAt = [long]($old | Where-Object status -EQ 'taught' | ForEach-Object { [DateTimeOffset]::new([datetime]$_.time, [timespan]::FromHours(8)).ToUnixTimeSeconds() } | Measure-Object -Maximum).Maximum }
         }
@@ -80,23 +81,38 @@ function Get-OpenChat([string]$WorkspaceDir) {
 }
 
 function Get-AnsweredDraft([string]$WorkspaceDir) {
-    # Every draft, by number, as one object with the replies it answered.
+    # Every draft, by number, as one object with the replies it answered. Fresh: their last one had no answer before. Burst: all they wrote since our last message, unanswered parts too. Agreed: its one time accepts what they wrote; a question does not, unless it only asks for something like the address.
     foreach ($l in Get-ReplyLanes $WorkspaceDir) {
         $replies = @{}; foreach ($r in Read-Replies $l.FullName) { $replies[$r.msg_id] = $r }
+        $went = @{}; $passed = @{}; $ok = @{}
         foreach ($g in Read-ReplyDrafts $l.FullName | Group-Object draft_no | Sort-Object { [int]$_.Name }) {
             $d = $g.Group[-1]
             $co = try { Get-Company $l.FullName $d.key } catch { }
+            $mine = @($g.Group.msg_id | Select-Object -Unique | ForEach-Object { $replies[$_] } | Where-Object { $_ } | Sort-Object time)
+            $fresh = -not ($mine -and $went[$mine[-1].msg_id]); $in = "$($d.key)|$($mine[0].chat)"; $burst = @(@($passed[$in]) + $mine | Where-Object { $_ -and -not $went[$_.msg_id] } | Sort-Object time, msg_id -Unique)
+            $asks = $d.text -split '(?<=[.!?])\s+|\n' | Where-Object { $_ -match '\?\s*$' -and ($_ -match '(?i)\d[ap]m\b|\bif\b' -or $_ -notmatch '(?i)^\W*(which|where|who)\b|\b(address|share|send|software)\b') }
+            $agreed = $d.visit -and $d.visit -notmatch ';' -and (($fresh -and -not $asks) -or $ok[$d.key] -eq $d.visit)
+            if ($d.action -eq 'SKIP' -or $d.status -in 'skipped', 'superseded') { $passed[$in] = $burst }
+            elseif ($d.status -in 'ready', 'unknown', 'sent', 'owner-answered' -or ($d.status -eq 'taught' -and $d.told)) {
+                $passed[$in] = $null; $mine | ForEach-Object { $went[$_.msg_id] = $true }
+                if ($d.visit -and $d.status -ne 'owner-answered') { $ok[$d.key] = $(if ($agreed) { $d.visit }) }
+            }
             [pscustomobject]@{ Lane = $l.Name; LaneDir = $l.FullName; DraftNo = [int]$d.draft_no; Key = $d.key; Company = $(if ($co.name) { $co.name } else { $d.key }); Action = $d.action; Status = $d.status; Time = $d.time; Text = $d.text; PostIds = $d.post_ids; Visit = $d.visit; About = $d.about; Told = $d.told; Learn = $d.learn; OwnerSaid = $d.owner_said
-                Replies = @($g.Group.msg_id | Select-Object -Unique | ForEach-Object { $replies[$_] } | Where-Object { $_ } | Sort-Object time) }
+                Replies = $mine; Fresh = $fresh; Burst = $burst; Agreed = [bool]$agreed }
         }
     }
 }
 
 function Format-Exchange($Draft, [string]$Answer = 'We replied') {
-    # Their words on top, ours below, each with its date and time.
+    # All they wrote, then our answer to it, each with its date and time. A message the owner asked for answers nothing of theirs, and says so.
     $t = { param($x) ([datetime]$x).ToString('d MMM HH:mm') }
-    $theirs = ($Draft.Replies | ForEach-Object { "($(& $t $_.time)) $($_.text)" }) -join "`n"
-    "*They wrote*`n$theirs" + $(if ($Draft.Text) { "`n`n*$Answer* ($(& $t $Draft.Time))`n$($Draft.Text -replace '(?m)^[ \t]*---[ \t]*\r?\n?')" })
+    $theirs = ($Draft.Burst | ForEach-Object { "($(& $t $_.time)) $($_.text)" }) -join "`n"
+    $(if ($Draft.Fresh) { "*They wrote*`n$theirs" } else { 'The owner asked for this one. They have not replied to our last message yet.' }) + $(if ($Draft.Text) { "`n`n*$Answer* ($(& $t $Draft.Time))`n$($Draft.Text -replace '(?m)^[ \t]*---[ \t]*\r?\n?')" })
+}
+
+function Format-Chat($Msgs) {
+    # The chat as lines to read.
+    @($Msgs | Where-Object { $_ } | ForEach-Object { "$([DateTimeOffset]::FromUnixTimeSeconds([long]$_.timestamp).ToOffset([timespan]::FromHours(8)).ToString('yyyy-MM-dd HH:mm')) $(if ($_.fromMe) { 'US' } else { 'THEM' }): $(if ($_.hasMedia) { '[picture, voice note or file] ' })$($_.body)" })
 }
 
 function Get-DraftLabel($Draft) { "$($Draft.Lane.Substring(0, 1))$($Draft.DraftNo)".ToUpper() }   # B12: how the owner names a draft in either lane
@@ -106,4 +122,4 @@ function Format-Held($Draft, [string]$Why) {
     "*Needs you: $k · $($Draft.Lane) · $($Draft.Company)*`n$(Format-Exchange $Draft 'Suggested answer, not sent')`n$(if ($Why) { "`n*Why:* $Why`n" })$(if ($Draft.Learn) { "`n*If you send it, I will answer this myself next time:* $($Draft.Learn)`n" })`nReply here: *$k send*, *$k skip*, or *$k* and what to tell them in your own words."
 }
 
-Export-ModuleMember -Function Invoke-WithReplyDraftLock, Read-ReplyDrafts, Add-ReplyDraft, Set-ReplyDraft, Get-ReplyLanes, Get-OpenChat, Get-AnsweredDraft, Format-Exchange, Format-Held, Get-DraftLabel
+Export-ModuleMember -Function Invoke-WithReplyDraftLock, Read-ReplyDrafts, Add-ReplyDraft, Set-ReplyDraft, Get-ReplyLanes, Get-OpenChat, Get-AnsweredDraft, Format-Exchange, Format-Chat, Format-Held, Get-DraftLabel

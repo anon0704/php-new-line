@@ -149,7 +149,7 @@ function Complete-ReplyDrafts {
     }
     foreach ($d in $recent | Where-Object { $_.Status -in 'sent', 'held' -and -not $_.PostIds }) {
         try {
-            $r = & $PostCaller '/api/sendText' @{ chatId = $(if ($d.Status -eq 'held') { Get-OwnerChat } else { Get-NoticeChat $d.LaneDir }); text = $(if ($d.Status -eq 'held') { Format-Held $d } else { "*We answered: $($d.Lane) · $($d.Company)*`n`n$(Format-Exchange $d)" }) }
+            $r = & $PostCaller '/api/sendText' @{ chatId = $(if ($d.Status -eq 'held') { Get-OwnerChat } else { Get-NoticeChat $d.LaneDir }); text = $(if ($d.Status -eq 'held') { Format-Held $d } else { "*$(if ($d.Fresh) { 'We answered' } else { 'We wrote again' }): $($d.Lane) · $($d.Company)*`n`n$(Format-Exchange $d)" }) }
             $id = if ($r.id._serialized) { $r.id._serialized } elseif ($r.id) { "$($r.id)" } else { 'posted' }
             Set-ReplyDraft $d.LaneDir $d.DraftNo @{ post_ids = $id }
         } catch { Write-Warning "Notice for draft $($d.DraftNo): $_" }
