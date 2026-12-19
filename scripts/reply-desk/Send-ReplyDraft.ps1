@@ -16,7 +16,6 @@ param(
     [scriptblock]$SessionCaller = { (Invoke-WahaGet "/api/sessions/$(Get-SendSetting WAHA_SESSION)").status }
 )
 $ErrorActionPreference = 'Stop'
-if ($env:REPLY_REPAIR) { throw 'Not sent: a repair run never messages a prospect.' }
 Import-Module (Join-Path $PSScriptRoot '..\outreach-send\SendLog.psm1')
 Import-Module (Join-Path $PSScriptRoot '..\outreach-send\Send-WhatsApp.psm1')
 Import-Module (Join-Path $PSScriptRoot '..\outreach-send\SendNotice.psm1')
@@ -38,9 +37,12 @@ function Find-Bubbles([string]$Id, $Bubbles, [long]$Since) {
     @{ Found = $found; Ours = $mine.Count }
 }
 function Suspend-Draft([int]$N, [string]$Reason) {
-    Set-ReplyDraft $dir $N @{ status = 'held' }
+    Set-ReplyDraft $dir $N @{ status = 'held'; post_ids = '' }
     $d = Get-AnsweredDraft $WorkspaceDir | Where-Object { $_.Lane -eq $Lane -and $_.DraftNo -eq $N }
-    & $Caller '/api/sendText' @{ chatId = (Get-NoticeChat $dir); text = "*Needs you: $Lane · $($d.Company)*`n$(Format-Exchange $d 'Not sent')`n`n*Why:* $Reason`nAnswer them yourself, or tell Claude to send draft $N." } | Out-Null
+    try {
+        & $Caller '/api/sendText' @{ chatId = (Get-NoticeChat $dir); text = (Format-Held $d $Reason) } | Out-Null
+        Set-ReplyDraft $dir $N @{ post_ids = 'posted' }
+    } catch { Write-Warning "Draft ${N}: $_" }   # the desk posts it next minute
     "draft ${N}: held: $Reason"
 }
 
@@ -74,15 +76,13 @@ Invoke-WithReplyDraftLock $dir {
     if ($to.Count -ne 1) { throw "Not sent: draft $n resolves to $($to.Count) chats." }
     $stop = Test-DoNotContact $WorkspaceDir $d.Replies[0].number; if ($stop) { throw "Not sent: $stop." }
     $bubbles = Get-Bubbles $d.Text; $skip = 0
-    if ($d.Status -eq 'unknown') {
+    if ($PSCmdlet.ParameterSetName -eq 'Finish') {
         $since = (ConvertTo-Epoch $d.Time) - 60
         $seen = Find-Bubbles $to[0] $bubbles $since
         if ($seen.Ours -gt $seen.Found) { return Suspend-Draft $n 'part of it may have gone, in a form the check cannot match; look at the chat' }
         $skip = $seen.Found
-    } else {
-        $now = Get-SgNow; $since = (ConvertTo-Epoch $now.ToString('s')) - 60
-        Set-ReplyDraft $dir $n @{ status = 'unknown'; time = $now.ToString('s') }   # before the first bubble, so a crash never leaves it ready
-    }
+    } else { $since = (ConvertTo-Epoch $d.Time) - 60 }
+    Set-ReplyDraft $dir $n @{ status = 'unknown' }   # before the first bubble, so a crash never leaves it ready
     try {
         for ($i = $skip; $i -lt $bubbles.Count; $i++) {
             if ($i -gt $skip) { Start-Sleep -Seconds $PauseSeconds }
@@ -90,7 +90,7 @@ Invoke-WithReplyDraftLock $dir {
         }
     } catch { Write-Warning "Draft ${n}: $_" }
     $got = try { (Find-Bubbles $to[0] $bubbles $since).Found } catch { Write-Warning "Draft ${n}: read failure: $_"; -1 }
-    if ($got -eq $bubbles.Count) { Set-ReplyDraft $dir $n @{ status = 'sent' }; return "draft ${n}: sent" }
-    if ($d.Status -eq 'unknown') { return Suspend-Draft $n "$([Math]::Max(0, $got)) of $($bubbles.Count) messages arrived after a second try" }
+    if ($got -eq $bubbles.Count) { Set-ReplyDraft $dir $n @{ status = 'sent'; time = (Get-SgNow).ToString('s'); post_ids = '' }; return "draft ${n}: sent" }
+    if ($PSCmdlet.ParameterSetName -eq 'Finish') { return Suspend-Draft $n "$([Math]::Max(0, $got)) of $($bubbles.Count) messages arrived after a second try" }
     "draft ${n}: unknown: the reply desk finishes it in 10 minutes"
 }

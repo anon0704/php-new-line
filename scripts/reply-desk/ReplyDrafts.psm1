@@ -92,4 +92,8 @@ function Format-Exchange($Draft, [string]$Answer = 'We replied') {
     "*They wrote*`n$theirs" + $(if ($Draft.Text) { "`n`n*$Answer* ($(& $t $Draft.Time))`n$($Draft.Text -replace '(?m)^[ \t]*---[ \t]*\r?\n?')" })
 }
 
-Export-ModuleMember -Function Invoke-WithReplyDraftLock, Read-ReplyDrafts, Add-ReplyDraft, Set-ReplyDraft, Get-ReplyLanes, Get-OpenChat, Get-AnsweredDraft, Format-Exchange
+function Format-Held($Draft, [string]$Why) {
+    "*Needs you: $($Draft.Lane) · $($Draft.Company)*`n$(Format-Exchange $Draft 'Not sent')`n$(if ($Why) { "`n*Why:* $Why`n" })Answer them yourself, or tell Claude to send draft $($Draft.DraftNo)."
+}
+
+Export-ModuleMember -Function Invoke-WithReplyDraftLock, Read-ReplyDrafts, Add-ReplyDraft, Set-ReplyDraft, Get-ReplyLanes, Get-OpenChat, Get-AnsweredDraft, Format-Exchange, Format-Held

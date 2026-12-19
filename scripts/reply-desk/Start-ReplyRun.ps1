@@ -8,8 +8,9 @@ try { $lock = [IO.File]::Open((Join-Path $WorkspaceDir "reply-run-$($Kind.ToLowe
 try {
     $stamp = (Get-SgNow).ToString('yyyyMMdd-HHmmss')
     $log = Join-Path (New-Item -ItemType Directory (Join-Path $WorkspaceDir 'logs') -Force) "reply-run-$($Kind.ToLower())-$stamp.log"
-    if ($Kind -eq 'Repair') { $env:REPLY_REPAIR = '1' }
+    if ($Kind -eq 'Repair') { $env:WAHA_URL = 'http://127.0.0.1:9' }   # nothing listens there, so a repair can message no one
     $p = Start-Process (Get-Command claude).Source -ArgumentList (Get-RunArgs $Kind $Chat @($WorkspaceDir, (Get-SendSetting BRAND_DIR)) $stamp) -WorkingDirectory (Resolve-Path (Join-Path $PSScriptRoot '..\..')) -RedirectStandardOutput $log -RedirectStandardError "$log.err" -NoNewWindow -PassThru
     if (-not $p.WaitForExit($minutes * 60000)) { $p.Kill($true) }
     Add-Content -LiteralPath $log "exit: $(if ($p.HasExited) { $p.ExitCode } else { 'killed' })"
+    if ($Kind -eq 'Repair') { git -C $PSScriptRoot pull --ff-only --quiet }   # a merged fix goes live at once
 } finally { $lock.Dispose() }

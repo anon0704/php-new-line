@@ -67,7 +67,6 @@ foreach ($bad in 'See www.example.com', 'Call me at 9111 0001', 'Write to me@exa
 Assert-Throws { Send-Test $ws @{ Chat = '6591110001@c.us'; LastMsg = 'old'; Action = 'SEND'; Text = 'Hi' } $post $read } 'an answer to an older message is refused'
 $post, $read = New-Chat -Start @((& $msg 'h9' $false 'One more thing' $today.AddMinutes(-1)))
 Assert-Throws { Send-Test $ws $k1 $post $read } 'they wrote again: refused, so it is answered whole'
-$env:REPLY_REPAIR = '1'; Assert-Throws { Send-Test $ws $k1 $post $read } 'a repair run cannot message a prospect'; Remove-Item Env:REPLY_REPAIR
 Assert-True (-not (Test-Path "$ws/lanes/a/reply-drafts.csv") -and -not $global:posted) 'none of these left a draft or a message'
 $post, $read = New-Chat -Start @((& $msg 'm9' $true 'Hi, Test here' $today.AddMinutes(-1)))
 Send-Test $ws $k1 $post $read | Out-Null
@@ -96,6 +95,8 @@ Send-Test $ws $k1 $post $read | Out-Null
 Assert-Equal 'unknown' (Get-Draft $ws 1).status 'a missing bubble leaves it unknown'
 Send-Test $ws @{ DraftNo = 1 } $post $read | Out-Null
 Assert-True ((Get-Draft $ws 1).status -eq 'sent' -and $global:posted.Count -eq 3 -and $global:posted[2].text -eq 'We help owners like you.') 'finishing it sends only the missing bubble'
+Set-ReplyDraft "$ws/lanes/a" 1 @{ status = 'held' }; Send-Test $ws @{ DraftNo = 1 } $post $read | Out-Null
+Assert-Equal 3 $global:posted.Count 'nor does the owner''s word resend what already arrived'
 $ws = New-DraftLane
 $post, $read = New-Chat -Drop 2, 3
 Send-Test $ws $k1 $post $read | Out-Null

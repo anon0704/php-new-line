@@ -225,11 +225,11 @@ $global:posts = @(); Step-Desk $ws7 $now.AddMinutes(11) | Out-Null
 Assert-Equal 1 $global:posts.Count 'a notice that failed goes on a later run'
 Assert-Equal 'f 2' ($global:finished -join ',') 'a send left part-way is finished after 10 minutes'
 
-# Two failed runs: the engine's fault starts one repair, and the owner hears only once they are answered.
+# Unanswered for 5 minutes: the engine's fault starts one repair, and the owner hears only once they are answered.
 $ws8 = New-TestLane; Copy-Item "$ws6/lanes" $ws8 -Recurse; $lane8 = "$ws8/lanes/f"; Remove-Item "$lane8/reply-drafts.csv"
 $null = Set-Draft $lane8 'q1b' 'Q1' 'skipped' $now 'SKIP'
 $global:posts = @(); $global:launched = @()
-0..3 | ForEach-Object { Step-Desk $ws8 $now.AddMinutes($_) | Out-Null }
+0..5 | ForEach-Object { Step-Desk $ws8 $now.AddMinutes($_) | Out-Null }
 Assert-Equal 'Reply 6591110022@c.us,Reply 6591110022@c.us,Repair' ($global:launched -join ',') 'two quick tries, then a repair run'
 Assert-Equal 0 $global:posts.Count 'the owner is not disturbed while it is being fixed'
 $busy = [IO.File]::Open("$ws8/reply-run-reply.lock", 'OpenOrCreate', 'ReadWrite', 'None')
@@ -243,6 +243,20 @@ $null = Set-Draft $lane8 'q2a' 'Q2' 'sent' $now.AddMinutes(20)
 Step-Desk $ws8 $now.AddMinutes(21) | Out-Null
 $fixed = @($global:posts | Where-Object { $_.text -match '^\*Fixed' })
 Assert-True ($fixed.Count -eq 1 -and $fixed[0].text -match '(?s)Quartz Pte.*path was corrected.*all green.*they have been replied to') 'then one message: the problem, the fix, the checks, and that they were answered'
+
+# A repair that needs the owner says so at once; a stop request meanwhile ends the incident with no claim of an answer.
+$ws12 = New-TestLane; Copy-Item "$ws6/lanes" $ws12 -Recurse; $lane12 = "$ws12/lanes/f"; Remove-Item "$lane12/reply-drafts.csv"
+$null = Set-Draft $lane12 'q1b' 'Q1' 'held' $now
+$global:posts = @(); $global:launched = @()
+0..5 | ForEach-Object { Step-Desk $ws12 $now.AddMinutes($_) | Out-Null }
+Assert-Equal 1 @($global:posts | Where-Object { $_.text -match 'Needs you.*Quill' }).Count 'a held answer she was not told of is told once'
+New-Item -ItemType Directory "$ws12/logs" -Force | Out-Null
+Set-Content "$ws12/logs/reply-run-repair-1.log" "Problem: the disk is full.`nNeeds you: free some space on drive C."
+6..7 | ForEach-Object { Step-Desk $ws12 $now.AddMinutes($_) | Out-Null }
+Assert-Equal 1 @($global:posts | Where-Object { $_.text -match 'What to do: free some space' }).Count 'the step the repair run found is told once, without waiting an hour'
+[pscustomobject]@{ time = 'x'; key = 'Q2'; number = '6591110022'; msg_id = 'zz' } | Export-Csv "$lane12/do-not-contact.csv" -Append
+$global:posts = @(); Step-Desk $ws12 $now.AddMinutes(8) | Out-Null
+Assert-Equal 0 $global:posts.Count 'and one who asked to stop is not reported as answered'
 
 # Only the owner can sign in: told at once with the step, no repair run.
 $ws9 = New-TestLane; Copy-Item "$ws6/lanes" $ws9 -Recurse; $lane9 = "$ws9/lanes/f"; Remove-Item "$lane9/reply-drafts.csv"
@@ -270,7 +284,7 @@ Step-Desk $ws6 $now.AddMinutes(100) | Out-Null; Step-Desk $ws6 $now.AddMinutes(1
 Assert-Equal 'Opinion' ($global:launched -join ',') 'then one headless run'
 
 $a = Get-RunArgs Reply '1@c.us' @('W:\ws')
-Assert-True ($a -match 'dontAsk' -and $a -notmatch 'dangerously|bypass' -and $a -match '--max-budget-usd' -and $a.Contains('--add-dir "W:\ws"') -and $a -notmatch 'PowerShell(?!\()') 'a reply run may run only the named scripts'
+Assert-True ($a -match 'dontAsk' -and $a -notmatch 'dangerously|bypass' -and $a -match '--max-budget-usd' -and $a.Contains('--add-dir "W:\ws"') -and $a -match 'disallowedTools PowerShell' -and $a -notmatch 'Bash(?!\(pwsh -NoProfile -File \./scripts/reply-desk/)') 'a reply run may run only the named scripts'
 Assert-True ($a -match 'Send-ReplyDraft' -and (Get-RunArgs Opinion '' @('W:\ws')) -notmatch 'Send-ReplyDraft') 'and an opinion run cannot send'
 
 # A lane with no reply_owner is skipped entirely.

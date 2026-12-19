@@ -33,6 +33,7 @@ Outreach software for Paul Hype Page's accounting service for local Singapore ow
 |---|---|
 | Due sends: sends what is due, restarts a stopped chain loop, checks sends are on track | every 10 minutes, 8:00-20:00 |
 | Reply desk | every minute |
+| Second opinion on replies | hourly in the Claude app; headless when one is 90 minutes late |
 | Timeout pings: the hour's send report, and a Telegram alert while a send's result is unknown | hourly, 9:00-24:00 |
 | Morning report to the report WhatsApp chat | 8:30 |
 
@@ -42,7 +43,7 @@ WhatsApp through a WAHA gateway in Docker (a spare number, not a personal one); 
 
 ## Safety
 
-- Nothing is sent unapproved, and nothing buys or replies without the owner's named yes. To stop, tell the outreach-send skill "stop sending"; a `loop-off` file in `.local/chain-run/` keeps the chain loop off.
+- Nothing is sent unapproved: a reply goes only in the exact wording two reviewers approved, and nothing buys without the owner's named yes. To stop, tell the outreach-send skill "stop sending"; a `loop-off` file in `.local/chain-run/` keeps the chain loop off.
 - Sends stay within the legal daily cap; send logs and `approvals.csv` are add-only, so the owner can audit everything.
 - Each lane has one runner, and only the agent writes its CSVs.
 - Never in git: prospect or personal data (PDPA), including research that names them, contracts, fees, bank details, keys or passwords. They live in the workspace or the secrets file; test data is invented.
