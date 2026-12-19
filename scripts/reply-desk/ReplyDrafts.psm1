@@ -1,5 +1,5 @@
 # reply-drafts.csv in a lane, the reply send log: every write holds the lane's reply-drafts.lock and goes through a temp file and a move.
-# Status: ready, unknown (being sent, or not confirmed), sent, skipped, held (needs the owner), taught (the owner said what to answer; its chat is open again), owner-answered, superseded (a later answer covers it).
+# Status: ready, unknown (being sent, or not confirmed), sent, skipped, held (needs the owner), taught (the owner said what to answer, at `time`; its chat is open again), owner-answered, superseded (a later answer covers it).
 $ErrorActionPreference = 'Stop'   # a status that cannot be written must stop the send
 
 Import-Module (Join-Path $PSScriptRoot '..\outreach-send\SendLog.psm1')
@@ -71,7 +71,9 @@ function Get-OpenChat([string]$WorkspaceDir) {
             $g.Group | ForEach-Object { $done[$_.msg_id] = @{ status = 'sent' } }   # a reply logged in two lanes is answered in the first
             if (Test-DoNotContact $WorkspaceDir $g.Group[0].number) { continue }
             $r = @($g.Group | Sort-Object time)
-            [pscustomobject]@{ Lane = $l.Name; LaneDir = $l.FullName; Key = $r[0].key; Folder = $r[0].folder; Chat = $r[0].chat; Number = $r[0].number; Time = $r[0].time; Replies = $r; OwnerSaid = (($old | Where-Object status -EQ 'taught').owner_said | Select-Object -Unique) -join "`n" }
+            [pscustomobject]@{ Lane = $l.Name; LaneDir = $l.FullName; Key = $r[0].key; Folder = $r[0].folder; Chat = $r[0].chat; Number = $r[0].number; Time = $r[0].time; Replies = $r; Held = @(($old | Where-Object status -EQ 'held').msg_id)
+                OwnerSaid = (($old | Where-Object status -EQ 'taught').owner_said | Select-Object -Unique) -join "`n"
+                SaidAt = [long]($old | Where-Object status -EQ 'taught' | ForEach-Object { [DateTimeOffset]::new([datetime]$_.time, [timespan]::FromHours(8)).ToUnixTimeSeconds() } | Measure-Object -Maximum).Maximum }
         }
     }
     @($out | Sort-Object Time)

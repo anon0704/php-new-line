@@ -154,7 +154,7 @@ $mine = [pscustomobject]@{ Key = 'K1'; Company = 'K1 Pte'; Agreed = $false; Time
 Assert-True (-not (& $fault '2026-11-17 10:00' @($mine))) 'a time we offered still stands the day before'
 Assert-Equal '2026-11-24 10:00' (ConvertFrom-VisitText 'See you on Tuesday 24 November at 10:00am.' $mon)[0].ToString('yyyy-MM-dd HH:mm') 'a visit is read from the text'
 Assert-Equal 2027 (ConvertFrom-VisitText 'Friday 8 January at 10:00am' $mon)[0].Year 'January is next year'
-foreach ($bad in 'Wednesday 24 November at 10:00am', 'see you Tuesday', 'tomorrow works', 'at 3pm', 'on 24 Nov', 'Tuesday 24 November at 10am') { Assert-Throws { ConvertFrom-VisitText $bad $mon } "refused: $bad" }
+foreach ($bad in 'Wednesday 24 November at 10:00am', 'see you Tuesday', 'tomorrow works', 'at 3pm', 'on 24 Nov', 'Tuesday 24 November at 10am', 'Saturday 2 January at 10:00AM', 'Tues at noon', "3 o'clock") { Assert-Throws { ConvertFrom-VisitText $bad $mon } "refused: $bad" }
 
 $slots = @(Get-VisitSlots $ws 'K1' $today)
 $post, $read = New-Chat
@@ -183,8 +183,9 @@ Assert-True ($global:notes[0] -match 'A7 is not waiting') 'an unknown number is 
 Assert-Equal 'a 1' ($global:finished -join ',') 'send releases it'
 & $word 'Tell them we do,', 'but only for small firms'
 Assert-True ((Get-Draft $ws 1).status -eq 'taught' -and (Get-OpenChat $ws | Where-Object Key -EQ 'K1').OwnerSaid -eq "Tell them we do,`nbut only for small firms") 'their own words, in one or more messages, open the chat again'
-$taught = @{ Chat = '6591110001@c.us'; LastMsg = 'h1'; Action = 'SEND'; Text = 'We do, for small firms.'; Learn = 'Audit: yes, for small firms only' }
+$taught = @{ Chat = '6591110001@c.us'; LastMsg = 'h1'; Action = 'SEND'; Text = 'We do, for small firms.'; OwnerSaid = $true; Learn = 'Audit: yes, for small firms only' }
 Assert-Throws { Send-Test $ws ($taught + @{} | ForEach-Object { $c = $_.Clone(); $c.Text = 'It is $500.'; $c }) $post $read } 'a price the owner did not write is still refused'
+Assert-Throws { Send-Test $ws ($taught + @{} | ForEach-Object { $c = $_.Clone(); $c.Remove('OwnerSaid'); $c }) $post $read } 'a text written before the owner spoke is refused'
 Send-Test $ws $taught $post $read | Out-Null
 Assert-True ((Get-Draft $ws 2).status -eq 'sent' -and (Get-Draft $ws 2).owner_said) 'and the new answer goes'
 Assert-Throws { Send-Test $ws @{ Chat = '222@lid'; LastMsg = 'h2'; Action = 'SEND'; Text = 'Hi'; Learn = 'Audit: yes, all of them' } $post $read } 'the desk cannot teach itself'
@@ -204,9 +205,45 @@ Assert-True ($global:hosted.Count -eq 1 -and $global:hosted[0] -match '(?s)^6591
 Assert-True ($global:notes.Count -eq 1 -and $global:notes[0] -match 'Sent to Sam from your number' -and $global:notes[0] -match 'A1 not free') 'and a copy to the owner'
 Set-ReplyDraft $laneA 1 @{ told = '' }; $global:notes = @()
 1..5 | ForEach-Object { Complete-OwnerWork @(Get-AnsweredDraft $ws) $ws $post { $global:hosted += 'try'; throw 'down' } $today 3>$null }
-Assert-True (@($global:hosted -eq 'try').Count -eq 3 -and $global:notes.Count -eq 1 -and $global:notes[0] -match 'could not message') 'three tries, then the owner is asked to forward it'
+Assert-True (@($global:hosted -eq 'try').Count -eq 3 -and (Get-Draft $ws 1).told -eq 'yes' -and $global:notes.Count -eq 1 -and $global:notes[0] -match 'could not message') 'three tries, then the owner is asked to forward it'
 & $word 'A1 not free, offer two other times'
 Assert-Equal 'taught' (Get-Draft $ws 1).status 'the owner can change a visit that was agreed'
+
+Assert-True (Get-Visits $ws).Agreed 'a visit the owner is changing still holds its time until the change goes'
+Set-ReplyDraft $laneA 1 @{ time = $today.AddMinutes(-1).ToString('s') }   # the fake owner writes in the future
+[pscustomobject]@{ time = $today.AddMinutes(-3).ToString('s'); key = 'K1'; folder = 'f1'; number = '6591110001'; chat = '6591110001@c.us'; msg_id = 'h9'; text = 'ok thanks'; class = 'context' } | Export-Csv "$laneA/replies.csv" -Append
+$null = Add-ReplyDraft $laneA @([pscustomobject]@{ key = 'K1'; msg_id = 'h9' }) SKIP skipped
+$global:chat += & $msg 'h9' $false 'ok thanks' $today.AddMinutes(-3)
+& $visit "Sorry, could we do $($slots[2]) or $($slots[5])?" @{ About = 'runs two test kitchens'; OwnerSaid = $true } | Out-Null
+Assert-True ((Get-Draft $ws 3).status -eq 'sent' -and -not (Get-Visits $ws).Agreed) 'and the change goes though they wrote a closing word since'
+
+# Several words at once, a failed notice, and labels that clash
+$ws = New-DraftLane; $laneA = "$ws/lanes/a"
+$post, $read = New-Chat
+$holdBoth = { Send-Test $ws $hold $post $read | Out-Null; Send-Test $ws @{ Chat = '222@lid'; LastMsg = 'h2'; Action = 'HOLD'; Text = 'We are PHP.' } $post $read | Out-Null }
+& $holdBoth; $global:finished = @()
+& $word "A1 yes please send it`nA2 skip", 'thanks'
+Assert-True (($global:finished -join ',') -eq 'a 1' -and (Get-Draft $ws 2).status -eq 'skipped') 'two drafts in one message, and a thank you after'
+$ws = New-DraftLane; & $holdBoth; $goodPost = $post; $post = { throw 'gateway down' }
+& $word 'A1 skip', 'A2 the fee is $500' 3>$null
+Assert-True ((Get-Draft $ws 1).status -eq 'skipped' -and (Get-Draft $ws 2).status -eq 'taught') 'a notice that fails loses none of the owner''s words'
+$post = $goodPost
+Assert-Throws { Send-Test $ws @{ Chat = '222@lid'; LastMsg = 'h2'; Action = 'SEND'; Text = 'It is $50 a month.'; OwnerSaid = $true } $post $read } 'a price other than the owner''s is refused'
+$ws = New-DraftLane; & $holdBoth; & $word 'yes send'
+Assert-True ($global:notes[0] -match 'Which one.*A1.*A2' -and (Get-Draft $ws 1).status -eq 'held') 'an unlabelled word with two waiting is asked about'
+$ws = New-DraftLane 'a', 'ab'; $global:finished = @()
+foreach ($l in 'a', 'ab') { $null = Add-ReplyDraft "$ws/lanes/$l" @([pscustomobject]@{ key = 'K1'; msg_id = 'h1' }) SEND held 'Hi' }
+& $word 'A1 send'
+Assert-True (-not $global:finished -and $global:notes[0] -match 'Two lanes') 'a number two lanes share releases neither'
+
+# A later closing word is skipped; the held question still waits and can still go
+$ws = New-DraftLane; $laneA = "$ws/lanes/a"; $post, $read = New-Chat
+Send-Test $ws $hold $post $read | Out-Null
+[pscustomobject]@{ time = $today.AddMinutes(-3).ToString('s'); key = 'K1'; folder = 'f1'; number = '6591110001'; chat = '6591110001@c.us'; msg_id = 'h9'; text = 'ok thanks'; class = 'context' } | Export-Csv "$laneA/replies.csv" -Append
+$global:chat += & $msg 'h9' $false 'ok thanks' $today.AddMinutes(-3)
+Send-Test $ws @{ Chat = '6591110001@c.us'; LastMsg = 'h9'; Action = 'SKIP' } $post $read | Out-Null
+Send-Test $ws @{ DraftNo = 1 } $post $read | Out-Null
+Assert-Equal 'sent' (Get-Draft $ws 1).status 'a held answer goes though a closing word was skipped'
 
 # The blind second opinion
 $ws = New-DraftLane

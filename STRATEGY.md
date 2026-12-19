@@ -23,7 +23,7 @@ An agent-assisted pipeline that does the per-prospect research and writing well,
 
 ## Boundaries
 
-- Nothing is sent unapproved; A and B+ items are approved by the independent review, B- items by the owner. A reply goes once two reviewers approve its exact wording, within what `rules/messaging.md` says a reply may answer; anything else waits for the owner. No purchases without a named human approval.
+- Nothing is sent unapproved; A and B+ items are approved by the independent review, B- items by the owner. Replies go by the rule in `AGENTS.md`; what `rules/messaging.md` does not cover waits for the owner. No purchases without a named human approval.
 - No prospect or personal data in git; it stays in the workspace (PDPA).
 - No business or messaging rules restated here; the workspace `rules/` documents are the single source and skills cite them.
 - Not a software product for sale, and not sold as an AI company.

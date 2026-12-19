@@ -17,7 +17,7 @@ function Receive-OwnerWord([string]$WorkspaceDir, [scriptblock]$ReadCaller, [scr
     $live = @(Get-AnsweredDraft $WorkspaceDir | Where-Object { $_.Action -eq 'SEND' -and [datetime]$_.Time -gt $Now.AddDays(-14) -and ($_.Status -eq 'held' -or ($_.Status -eq 'sent' -and $_.Told)) })
     if (-not $live) { return }
     $chat = Get-OwnerChat
-    $say = { param($t) & $PostCaller '/api/sendText' @{ chatId = $chat; text = $t } | Out-Null }
+    $say = { param($t) try { & $PostCaller '/api/sendText' @{ chatId = $chat; text = $t } | Out-Null } catch { Write-Warning "Message to the owner: $_" } }
     $epoch = { param($t) [DateTimeOffset]::new([datetime]$t, [timespan]::FromHours(8)).ToUnixTimeSeconds() }
     $stamp = Join-Path $WorkspaceDir $script:Stamp
     $since = if (Test-Path -LiteralPath $stamp) { [long](Get-Content -LiteralPath $stamp -Raw) } else { ($live | ForEach-Object { & $epoch $_.Time } | Measure-Object -Minimum).Minimum }
@@ -27,39 +27,53 @@ function Receive-OwnerWord([string]$WorkspaceDir, [scriptblock]$ReadCaller, [scr
             & $ReadCaller "/api/$Session/chats/$([uri]::EscapeDataString($id))/messages" @{ limit = 30; downloadMedia = 'false' } | ForEach-Object { $_ } | Where-Object { -not $_.fromMe -and [long]$_.timestamp -gt $since }
         }) | Sort-Object { [long]$_.timestamp }, { "$($_.body)" } -Unique
     if (-not $new -or [long]@($new)[-1].timestamp -gt (& $epoch $Now) - 60) { return }
-    Set-Content -LiteralPath $stamp -Value ([long]@($new)[-1].timestamp) -Encoding utf8   # before acting, so no word is acted on twice
 
-    $said = [ordered]@{}; $to = $null
+    $said = [ordered]@{}; $to = $null; $asked = $false
     foreach ($m in $new) {
-        $body = "$($m.body)".Trim(); $held = @($live | Where-Object { $_.Status -eq 'held' -and (& $epoch $_.Time) -lt [long]$m.timestamp })
-        if ($body -match '(?s)^\W*([A-Za-z]\d+)\b[\s:,.-]*(.*)$') {
-            $label = $Matches[1].ToUpper(); $body = $Matches[2]; $to = $live | Where-Object { (Get-DraftLabel $_) -eq $label } | Select-Object -Last 1
-            if (-not $to) { & $say "$label is not waiting for you."; continue }
-        } elseif (-not $to) {
-            if ($held.Count -eq 1) { $to = $held[0] }
-            elseif ($held) { & $say "Which one? Start with its number: $(($held | ForEach-Object { "*$(Get-DraftLabel $_)* $($_.Company)" }) -join ', ')."; continue }
-            else { continue }
+        foreach ($line in "$($m.body)" -split '\r?\n' | ForEach-Object { $_.Trim() } | Where-Object { $_ }) {
+            $named = @(if ($line -match '(?s)^\W*([A-Za-z]\d+)\b[\s:,.-]*(.*)$') { $label = $Matches[1].ToUpper(); $rest = $Matches[2]; $live | Where-Object { (Get-DraftLabel $_) -eq $label } })
+            if ($named.Count -gt 1) { & $say "Two lanes have a $label. Release it in a Claude session."; $to = $null; continue }
+            if ($named) { $to = $named[0]; $line = $rest }
+            elseif (-not $to) {
+                if ($label) { & $say "$label is not waiting for you."; $label = $null; continue }
+                $open = @($live | Where-Object { (& $epoch $_.Time) -lt [long]$m.timestamp -and ($_.Status -eq 'held' -or ($_.Visit -split ';' | Where-Object { $_ -and [datetime]$_ -gt $Now })) })
+                $held = @($open | Where-Object Status -EQ 'held')
+                if ($open.Count -eq 1 -and $held) { $to = $held[0] }
+                elseif ($asked -or -not $open -or (-not $held -and (Get-WordKind $line) -eq 'ack')) { continue }
+                else { $asked = $true; & $say "Which one? Start with its number: $(($open | ForEach-Object { "*$(Get-DraftLabel $_)* $($_.Company)" }) -join ', ')."; continue }
+            }
+            $label = $null; $k = Get-DraftLabel $to
+            if (-not $said[$k]) { $said[$k] = @{ Draft = $to; Lines = @(); Kinds = @() } }
+            $said[$k].Lines += $line; $said[$k].Kinds += Get-WordKind $line
         }
-        $k = Get-DraftLabel $to; $said[$k] = @{ Draft = $to; Words = (@($said[$k].Words, $body) | Where-Object { $_ }) -join "`n" }
     }
     foreach ($k in $said.Keys) {
-        $d = $said[$k].Draft; $words = "$($said[$k].Words)"
+        $d = $said[$k].Draft; $kind = @($said[$k].Kinds -eq 'words') + @($said[$k].Kinds -ne 'ack')[-1] + 'ack' | Where-Object { $_ } | Select-Object -First 1
         $result = try {
-            switch -Regex ($words.ToLower() -replace '[^a-z ]' -replace '\s+', ' ' -replace '^ | $|please') {
-                '^((yes )?send( it)?|yes|go ahead) ?$' { if ($d.Status -eq 'held') { "$(& $Finisher $d.Lane $d.DraftNo)" -replace '^draft \d+: ' } else { 'that answer already went' }; break }
-                '^(skip( it)?|no|ignore) ?$' { if ($d.Status -eq 'held') { Set-ReplyDraft $d.LaneDir $d.DraftNo @{ status = 'skipped' }; 'nothing will be sent' } else { 'that answer already went' }; break }
-                '^(ok|okay|noted|thanks|thank you|)$' { if ($d.Status -eq 'held') { "say *$k send*, *$k skip*, or *$k* and your answer" }; break }
-                default { Set-ReplyDraft $d.LaneDir $d.DraftNo @{ status = 'taught'; owner_said = $words }; 'got it. I will word it, have it reviewed and send it' }
-            }
+            if ($kind -eq 'words') { Set-ReplyDraft $d.LaneDir $d.DraftNo @{ status = 'taught'; owner_said = ($said[$k].Lines -join "`n").Trim(); time = $Now.ToString('s') }; 'got it. I will word it, have it reviewed and send it' }
+            elseif ($d.Status -ne 'held') { if ($kind -ne 'ack') { 'that answer already went' } }
+            elseif ($kind -eq 'send') { "$(& $Finisher $d.Lane $d.DraftNo)" -replace '^draft \d+: ' }
+            elseif ($kind -eq 'skip') { Set-ReplyDraft $d.LaneDir $d.DraftNo @{ status = 'skipped' }; 'nothing will be sent' }
+            else { "say *$k send*, *$k skip*, or *$k* and your answer" }
         } catch { "not done. $($_.Exception.Message)" }
         if ($result) { & $say "*$k* $($d.Company): $result" }
     }
+    Set-Content -LiteralPath $stamp -Value ([long]@($new)[-1].timestamp) -Encoding utf8   # last: a run cut short reads them again, and a draft's status stops a second send
+}
+
+function Get-WordKind([string]$Line) {
+    switch -Regex (($Line.ToLower() -replace '[^a-z0-9$]+', ' ' -replace '\bplease\b' -replace '\s+', ' ').Trim()) {
+        '^((yes |ok |okay )?(send( it)?|go ahead)|yes)$' { return 'send' }
+        '^(skip( it)?|no|ignore( it)?)$' { return 'skip' }
+        '^(ok|okay|noted|thanks|thank you|)$' { return 'ack' }
+    }
+    'words'
 }
 
 function Send-VisitMessage([string]$To, [string]$Text, [string]$Account) {
     # From the owner-services WhatsApp account in the lane's visit_from, so the answer reaches the owner's own phone; with none, from the outreach number.
     if (-not $Account) { Invoke-Waha '/api/sendText' @{ chatId = $To; text = $Text } -TimeoutSec 60 | Out-Null; return }
-    $cli = Join-Path ((git -C $PSScriptRoot worktree list --porcelain | Select-Object -First 1) -replace '^worktree ') '../owner-services/whatsapp/cli.ps1'
+    $cli = Join-Path $PSScriptRoot '../../../owner-services/whatsapp/cli.ps1'   # beside this repository
     $file = New-TemporaryFile
     try {
         Set-Content -LiteralPath $file -Value $Text -Encoding utf8NoBOM -NoNewline
@@ -99,9 +113,9 @@ function Complete-OwnerWork($Drafts, [string]$WorkspaceDir, [scriptblock]$PostCa
             Set-ReplyDraft $d.LaneDir $d.DraftNo @{ told = $tries + 1 }   # counted first, so a crash can never message them for ever
             try { & $HostCaller (ConvertTo-ChatId $who.Mobile) $text $who.From | Out-Null; $asked = $true } catch { Write-Warning "Visit message for draft $($d.DraftNo): $_"; continue }
         }
-        Set-ReplyDraft $d.LaneDir $d.DraftNo @{ told = 'yes' }
+        if ($asked) { Set-ReplyDraft $d.LaneDir $d.DraftNo @{ told = 'yes' } }
         $head = if ($asked) { "*Sent to $($who.Name)$(if ($who.From) { ' from your number' }):*" } else { '*A prospect wants to meet. I could not message the person who attends; please forward this:*' }
-        try { & $say "$head`n`n$text`n`nIf the time does not work, reply here: *$k* and what to tell them, like `"$k not free, offer two other times`"." } catch { Write-Warning "Visit copy for draft $($d.DraftNo): $_" }
+        try { & $say "$head`n`n$text`n`nIf the time does not work, reply here: *$k* and what to tell them, like `"$k not free, offer two other times`"."; Set-ReplyDraft $d.LaneDir $d.DraftNo @{ told = 'yes' } } catch { Write-Warning "Visit copy for draft $($d.DraftNo): $_" }
     }
 }
 

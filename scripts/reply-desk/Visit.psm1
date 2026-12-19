@@ -13,12 +13,12 @@ $script:Months = 'January|February|March|April|May|June|July|August|September|Oc
 function Get-VisitRule([string]$WorkspaceDir) {
     $text = Get-Content -LiteralPath (Join-Path $WorkspaceDir 'rules/sales-plan.md') -Raw
     $v = @{}
-    foreach ($k in 'visit_start', 'visit_offer', 'visit_notice_days', 'visit_gap_hours', 'public_holidays') {
+    foreach ($k in 'visit_start', 'visit_offer', 'visit_notice_days', 'visit_gap_hours', 'public_holidays', 'visit_subject') {
         if ($text -notmatch "(?m)^${k}:[ \t]*(\S.*?)\s*$") { throw "rules/sales-plan.md has no $k line." }
         $v[$k] = @($Matches[1] -split '\s*,\s*')
     }
     $from, $to = $v.visit_start[0] -split '\s*-\s*' | ForEach-Object { [timespan]$_ }
-    @{ From = $from; To = $to; Offer = @($v.visit_offer | ForEach-Object { [timespan]$_ }); Notice = [int]$v.visit_notice_days[0]; Gap = [double]$v.visit_gap_hours[0]; Holidays = $v.public_holidays }
+    @{ From = $from; To = $to; Offer = @($v.visit_offer | ForEach-Object { [timespan]$_ }); Notice = [int]$v.visit_notice_days[0]; Gap = [double]$v.visit_gap_hours[0]; Holidays = $v.public_holidays; Subject = $v.visit_subject -join ', ' }
 }
 
 function Format-Visit([datetime]$At) { $At.ToString("dddd d MMMM 'at' h:mm", $script:En) + $At.ToString('tt', $script:En).ToLower() }
@@ -35,14 +35,14 @@ function ConvertFrom-VisitText([string]$Text, [datetime]$Now) {
         if (-not $at -or "$($at.DayOfWeek)" -ne $m.Groups[1].Value) { throw "Not sent: '$($m.Value)' is not a real date. Copy a time from visit_slots." }
         if ($at -notin $seen) { $seen.Add($at) }
     }
-    $rest = $Text -replace $pattern
-    if ($rest -match "(?i)\b($script:Days|tomorrow)\b|\b\d{1,2}([:.]\d{2})?\s?(am|pm)\b|\b\d{1,2}:\d{2}\b|\b\d{1,2}(st|nd|rd|th)?\s(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\b") { throw "Not sent: '$($Matches[0])'. Write a day or time only as a whole visit, like '$(Format-Visit $Now.Date.AddHours(10))', copied from visit_slots." }
+    $rest = $Text -creplace $pattern
+    if ($rest -match "(?i)\b($script:Days|tomorrow|tonight|noon|o'clock|(?-i:Mon|Tues?|Wed|Thu(rs?)?|Fri|Sat|Sun))\b|\b\d{1,2}([:.]\d{2})?\s?(am|pm)\b|\b\d{1,2}:\d{2}\b|\b\d{1,2}(st|nd|rd|th)?\s(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\b") { throw "Not sent: '$($Matches[0])'. Write a day or time only as a whole visit, like '$(Format-Visit $Now.Date.AddHours(10))', copied from visit_slots." }
     , @($seen | Sort-Object)
 }
 
 function Get-Visits([string]$WorkspaceDir) {
-    # Every visit named in an answer that went or is going: one time is agreed, two are offered. The latest per company is what stands.
-    foreach ($g in Get-AnsweredDraft $WorkspaceDir | Where-Object { $_.Visit -and $_.Status -in 'ready', 'unknown', 'sent' } | Group-Object Key) {
+    # Every visit named in an answer that went (taught and told: it went, and the owner is changing it) or is going: one time is agreed, two are offered. The latest per company is what stands.
+    foreach ($g in Get-AnsweredDraft $WorkspaceDir | Where-Object { $_.Visit -and ($_.Status -in 'ready', 'unknown', 'sent' -or ($_.Status -eq 'taught' -and $_.Told)) } | Group-Object Key) {
         $last = @($g.Group | Sort-Object Time)[-1]
         [pscustomobject]@{ Key = $g.Name; Company = $last.Company; Times = @($last.Visit -split ';' | ForEach-Object { [datetime]$_ }); Agreed = $last.Visit -notmatch ';'
             Offered = @($g.Group.Visit -split ';' | ForEach-Object { [datetime]$_ }) }
@@ -81,8 +81,8 @@ function Format-VisitNotice($Draft, [string]$Name, $Earlier) {
     $source = Select-String -LiteralPath (Join-Path $Draft.LaneDir 'lane.md') -Pattern '^- Lead source:\s*(.+)$' | Select-Object -First 1
     $site = (Get-Company $Draft.LaneDir $Draft.Key).website -replace '^https?://(www\.)?|/$'
     @(
-        "*Visit: customised AI accounting (from our automated outreach)*`n"
-        "Hi $Name, are you free on $(& $bold $Draft.Visit) (30 minutes, at their office)? $(if ($Draft.Visit -match ';') { 'We offered these and they have not picked yet.' } else { 'They have agreed to this time.' })$(if ($Earlier) { " This replaces $((& $bold $Earlier) -replace '\*')." })`n"
+        "*Visit: $((Get-VisitRule (Split-Path (Split-Path $Draft.LaneDir))).Subject)*`n"
+        "Hi $Name, are you free on $(& $bold $Draft.Visit)? $(if ($Draft.Visit -match ';') { 'We offered these and they have not picked yet.' } else { 'They have agreed to this time.' })$(if ($Earlier) { " This replaces $((& $bold $Earlier) -replace '\*')." })`n"
         "Company: $($Draft.Company)"
         "Lane: $(if ($source) { $source.Matches[0].Groups[1].Value } else { $Draft.Lane })"
         if ($site) { "Website: $site" }

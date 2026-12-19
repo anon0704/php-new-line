@@ -22,7 +22,7 @@ Outreach software for Paul Hype Page's accounting service for local Singapore ow
 | 3. Write the pack | Researches the company and writes its first-contact items (email, WhatsApp, LinkedIn, image) | [collateral-prep](.claude/skills/collateral-prep/SKILL.md) |
 | 4. Approve | An independent review approves A and B+ items; B- items (whose hook cites a negative public source about the company) wait for the owner's "B yes" | [chain-run](.claude/skills/chain-run/SKILL.md) + [scripts/chain](scripts/chain) |
 | 5. Send | Queues and sends within the daily cap; LinkedIn and job portals through Chrome; logs every send | [outreach-send](.claude/skills/outreach-send/SKILL.md) + [scripts/outreach-send](scripts/outreach-send) |
-| 6. Replies | Records WhatsApp replies, answers each human one after two reviews, posts the exchange to the lane's chat, asks the person who attends about an agreed visit, and asks the owner what the rules do not cover | [scripts/reply-desk](scripts/reply-desk), [reply-draft](.claude/skills/reply-draft/SKILL.md) |
+| 6. Replies | Records WhatsApp replies, answers each human one after two reviews, posts the exchange to the lane's chat, asks the person who attends about an agreed visit, and asks the owner, on their own phone, what the rules do not cover | [scripts/reply-desk](scripts/reply-desk), [reply-draft](.claude/skills/reply-draft/SKILL.md) |
 | 7. Cold calls | Builds the callers' call list from every lane and logs the calls made | [scripts/calls](scripts/calls) |
 
 `chain-run` runs steps 1-4 for a batch and queues the approved items for step 5; `Start-ChainLoop.ps1` repeats it unattended until enough is queued. Each company's progress is one `status` in the lane's `prospects.csv` (found to meeting-held; the full path is in [architecture](docs/architecture.md#workspace-and-lanes)).
@@ -42,17 +42,17 @@ Claude app scheduled tasks, set up from [docs/setup.md](docs/setup.md) step 3.10
 
 | Task | When | Follows |
 |---|---|---|
-| `outreach-send-watcher`: checks the day's cap will be met, finds and fixes what stops it | 5 times a day | [send-watcher.md](.claude/skills/outreach-send/references/send-watcher.md) |
+| `outreach-send-watcher`: checks the day's cap will be met, finds and fixes what stops it | daily, 9:10, 11:10, 13:10, 15:10 and 17:10 | [send-watcher.md](.claude/skills/outreach-send/references/send-watcher.md) |
 | `linkedin-send-weekdays`: sends at most one approved LinkedIn item | hourly, weekdays 10:00-17:00 | outreach-send, "Send LinkedIn items" |
-| `reply-draft-compare`: second opinion on replies; the desk runs it headless when one is 90 minutes late | hourly, 8:00-22:00 | reply-draft, "Second opinion" |
+| `reply-draft-compare`: second opinion on replies; the desk runs it in the background when one is 90 minutes late | hourly, 8:00-22:00 | reply-draft, "Second opinion" |
 
 ## Outside services
 
-WhatsApp through a WAHA gateway in Docker (a spare number, not a personal one); the `owner-services` gateway, for asking about a visit from the owner's own number; the sending mailbox (SMTP/IMAP); a Telegram bot for alerts; Claude in Chrome for LinkedIn Sales Navigator and other sites; public datasets and job boards for leads; Python for the chain's pings through `owner-services`.
+WhatsApp through WAHA, a gateway program in Docker (a spare number, not a personal one); the `owner-services` gateway, for asking about a visit from the owner's own number; the sending mailbox (SMTP/IMAP); a Telegram bot for alerts; Claude in Chrome for LinkedIn Sales Navigator and other sites; public datasets and job boards for leads; Python for the chain's pings through `owner-services`.
 
 ## Safety
 
-- Nothing is sent unapproved: a reply goes only in the exact wording two reviewers approved and only on what `rules/messaging.md` says a reply may answer, and nothing buys without the owner's named yes. To stop, tell the outreach-send skill "stop sending"; a `loop-off` file in `.local/chain-run/` keeps the chain loop off.
+- Nothing is sent unapproved: outreach and replies go by the approval rules in [AGENTS.md](AGENTS.md), and nothing buys without the owner's named yes. To stop, tell the outreach-send skill "stop sending"; a `loop-off` file in `.local/chain-run/` keeps the chain loop off.
 - Sends stay within the legal daily cap; send logs and `approvals.csv` are add-only, so the owner can audit everything.
 - Each lane has one runner, and only the agent writes its CSVs.
 - Never in git: prospect or personal data (PDPA), including research that names them, contracts, fees, bank details, keys or passwords. They live in the workspace or the secrets file; test data is invented.

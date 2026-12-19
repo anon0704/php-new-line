@@ -42,7 +42,7 @@ Run by skills and scheduled tasks; each takes a lane or workspace path, never a 
 | `outreach-send/Start-PortalRun.ps1` | Headless portal run; not registered, portal runs happen on request in an app session |
 | `outreach-send/Set-SendSettings.ps1`, `Register-SendTasks.ps1`, `Test-SendSetup.ps1` | Setup: save sending settings, register the four scheduled tasks, check readiness |
 | `outreach-send/New-SendTestLane.ps1` | Builds the invented `send-test` lane for an end-to-end test to the owner's own routes |
-| `reply-desk/Invoke-ReplyDesk.ps1`, `ReplyDesk.psm1` | Scheduled every minute: records new WhatsApp replies, starts one headless run per waiting chat via `Start-ReplyRun.ps1`, reports each exchange, and when a chat is still unanswered 5 minutes after a try starts a repair run or tells the owner what to do |
+| `reply-desk/Invoke-ReplyDesk.ps1`, `ReplyDesk.psm1` | Scheduled every minute: records new WhatsApp replies, starts one headless run per waiting chat via `Start-ReplyRun.ps1`, reports each exchange, and when a chat is still unanswered 5 minutes after a try starts a repair run (at most one in 12 hours) and, if that does not settle it, posts what to do to the lane's chat |
 | `reply-desk/ReplyClass.psm1` | Classify a reply by its text |
 | `reply-desk/ReplyDrafts.psm1` | Reads and updates `reply-drafts.csv` |
 | `reply-desk/Get-PendingReply.ps1`, `Send-ReplyDraft.ps1` | Print the chat to answer; record, send and verify the answer, refusing when they wrote again or someone already answered |

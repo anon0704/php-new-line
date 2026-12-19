@@ -4,6 +4,7 @@
 # -DraftNo finishes a draft left ready, held or unknown, sending only the bubbles that never arrived, unless they wrote again.
 # A day or time in the text must be a visit allowed by rules/sales-plan.md; -About says what the company does, when they want to meet.
 # -Learn "Topic: answer" is added to rules/messaging.md once the owner has approved the answer.
+# -OwnerSaid says the text uses the owner_said it was given, so words that came later are never skipped.
 # HOLD sends nothing and asks the owner; so does a SEND into a chat a person here wrote in since the prospect first replied, in the last 24 hours.
 param(
     [Parameter(Mandatory)][string]$Lane,
@@ -14,6 +15,7 @@ param(
     [Parameter(ParameterSetName = 'New')][string]$Why,
     [Parameter(ParameterSetName = 'New')][string]$About,
     [Parameter(ParameterSetName = 'New')][string]$Learn,
+    [Parameter(ParameterSetName = 'New')][switch]$OwnerSaid,
     [Parameter(Mandatory, ParameterSetName = 'Finish')][int]$DraftNo,
     [string]$WorkspaceDir, [string]$Session, [int]$PauseSeconds = 4,
     [scriptblock]$Caller = { param($path, $body) Invoke-Waha $path $body -TimeoutSec 60 },
@@ -44,8 +46,8 @@ function Find-Bubbles([string]$Id, $Bubbles, [long]$Since) {
     @{ Found = $found; Ours = $mine.Count }
 }
 function Get-Inbound($Msgs, [long]$Since) {
-    # What they wrote after then, less the automatic messages.
-    $auto = @{}; Import-Csv -LiteralPath (Join-Path $dir 'replies.csv') | Where-Object class -EQ 'auto' | ForEach-Object { $auto[$_.msg_id] = $true }
+    # What they wrote after then, less the automatic messages and those a draft already covers.
+    $auto = @{}; Read-ReplyDrafts $dir | ForEach-Object { $auto[$_.msg_id] = $true }; Import-Csv -LiteralPath (Join-Path $dir 'replies.csv') | Where-Object class -EQ 'auto' | ForEach-Object { $auto[$_.msg_id] = $true }
     @($Msgs | Where-Object { -not $_.fromMe -and [long]$_.timestamp -gt $Since -and -not $auto["$($_.id)"] })
 }
 function Get-HandWritten($Msgs, [string]$Key) {
@@ -66,8 +68,11 @@ function Suspend-Draft([int]$N, [string]$Reason) {
 
 function Assert-Plain([string]$T, [string]$Allowed) {
     # No links, contacts, prices or placeholders, except one the owner wrote in their own words.
-    foreach ($m in [regex]::Matches($T, '(?i)https?://|www\.|\S+@\S+\.\S+|\[[^\]\n]+\]|\b[\w-]+\.(com|sg|net|org|io|co|me|ly)\b|\$\s?\d[\d,.]*|\bS?GD\s?\d[\d,.]*|\d[\d,.]*\s?(dollars|SGD)\b|(\d[ -]?){8}')) {
-        if (-not $Allowed.Contains($m.Value.Trim())) { throw "Not sent: '$($m.Value)' is not allowed in a reply (no links, contacts, prices or placeholders). Reword it." }
+    $pattern = '(?i)https?://|www\.|\S+@\S+\.\S+|\[[^\]\n]+\]|\b[\w-]+\.(com|sg|net|org|io|co|me|ly)\b|\$\s?\d[\d,.]*|\bS?GD\s?\d[\d,.]*|\d[\d,.]*\s?(dollars|SGD)\b|(\d[ -]?){8}'
+    $number = { param($v) ($v -replace '[^\d.]').Trim('.') }
+    $ok = @([regex]::Matches($Allowed, $pattern).Value | ForEach-Object { "$_".Trim() }); $amounts = @([regex]::Matches($Allowed, '\d[\d,.]*').Value | ForEach-Object { & $number $_ })
+    foreach ($m in [regex]::Matches($T, $pattern)) {
+        if ($m.Value.Trim() -notin $ok -and -not ($m.Value -match '\$|GD|dollars' -and (& $number $m.Value) -in $amounts)) { throw "Not sent: '$($m.Value)' is not allowed in a reply (no links, contacts, prices or placeholders). Reword it." }
     }
 }
 function Assert-Visit([string]$Key, $Times) {
@@ -85,7 +90,8 @@ Invoke-WithReplyDraftLock $dir {
         $at = $c.Replies | Where-Object msg_id -EQ $LastMsg
         if (-not $at -or $c.Replies[-1].msg_id -ne $LastMsg) { throw 'Not sent: they wrote again. Run Get-PendingReply.ps1 and answer all of it.' }
         $Text = $Text -replace '\s*\|\|\|\s*', "`n---`n"
-        if ($Action -eq 'SKIP') { return "draft $(Add-ReplyDraft $dir $c.Replies SKIP skipped): skipped" }
+        if ($c.OwnerSaid -and -not $OwnerSaid) { throw 'Not sent: the owner has said what to answer. Run Get-PendingReply.ps1, use owner_said and add -OwnerSaid.' }
+        if ($Action -eq 'SKIP') { return "draft $(Add-ReplyDraft $dir @($c.Replies | Where-Object msg_id -NotIn $c.Held) SKIP skipped): skipped" }   # a held one still waits for the owner
         if (-not (Get-Bubbles $Text)) { throw 'Not sent: no text.' }
         Assert-Plain $Text $c.OwnerSaid; Assert-Plain "$About $Learn" $c.OwnerSaid
         $times = ConvertFrom-VisitText $Text (Get-SgNow)
@@ -100,7 +106,7 @@ Invoke-WithReplyDraftLock $dir {
         $more = @{ visit = ($times | ForEach-Object { $_.ToString('yyyy-MM-dd HH:mm') }) -join ';'; about = $About; learn = $Learn; owner_said = $c.OwnerSaid }
         $since = ConvertTo-Epoch $at.time
         $msgs = Read-Chat $Chat; $byHand = @(Get-HandWritten $msgs $c.Key)
-        if ($byHand | Where-Object { [long]$_.timestamp -gt $since }) { return "draft $(Add-ReplyDraft $dir $c.Replies SEND owner-answered $Text): someone here already answered; nothing sent" }
+        if ($byHand | Where-Object { [long]$_.timestamp -gt [Math]::Max($since, $c.SaidAt) }) { return "draft $(Add-ReplyDraft $dir $c.Replies SEND owner-answered $Text): someone here already answered; nothing sent" }
         if (Get-Inbound $msgs $since) { throw 'Not sent: they wrote again. Wait a minute, run Get-PendingReply.ps1 and answer all of it.' }
         if ($Action -eq 'SEND' -and -not $c.OwnerSaid -and ($byHand | Where-Object { [long]$_.timestamp -gt [DateTimeOffset]::UtcNow.AddHours(-24).ToUnixTimeSeconds() })) { $Action = 'HOLD'; $Why = 'someone here is already talking to them' }
         $n = Add-ReplyDraft $dir $c.Replies SEND $(if ($Action -eq 'HOLD') { 'held' } else { 'ready' }) $Text -More $more

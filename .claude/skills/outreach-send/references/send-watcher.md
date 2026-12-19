@@ -1,6 +1,6 @@
 # Send watcher
 
-The goal: the day's cap of emails and WhatsApps really goes out, without the owner having to notice a problem. The standing rule is "Sending is autonomous by default" in `AGENTS.md`. `<page>` is the owner's private Send Watch page, whose address the in-app task gives; read and write it with the ArtifactData tool.
+The goal: the day's cap of emails and WhatsApps really goes out, without the owner having to notice a problem. The standing rule is "Sending is autonomous by default" in `AGENTS.md`. `<page>` is the owner's private Send Watch page, created once as a Claude artifact; its address is in the in-app task's prompt. Read and write it with the ArtifactData tool.
 
 Every run:
 
