@@ -37,7 +37,7 @@ function Get-MorningReport {
         return "$heading`nThe sender did not run. Nothing went out. Check that the PC was on and the scheduled tasks are registered."
     }
 
-    # A lane whose notify switch is per-send or off is left out; with every lane left out there is no report.
+    # A lane whose notify switch is hourly or off is left out; with every lane left out there is no report.
     $allLanes = @(Get-ChildItem -LiteralPath (Join-Path $WorkspaceDir 'lanes') -Directory -ErrorAction SilentlyContinue)
     $lanes = @($allLanes | Where-Object { (Get-NotifyMode $_.FullName) -in 'daily', 'both' })
     if ($allLanes.Count -and -not $lanes.Count) { return }

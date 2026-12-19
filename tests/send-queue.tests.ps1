@@ -811,4 +811,17 @@ Assert-Equal 2 $uRef.Count 'and both are surfaced to the owner'
 Assert-True (-not ($uRef.Reason -match 'prospect-test-|6123')) 'with no file path or number in the reason'
 
 # Queue writes take the lock
+
+# A company that replied, or is closed, gets no follow-up: its queued rows stay and the next company goes.
+$wsH = New-TestLane
+$h = New-QueueLane $wsH 'h' 3
+Add-ToSendQueue $h.Lane $h.Items -Now ([datetime]'2026-11-02T08:00:00') | Out-Null
+& (Get-Module SendQueue | Select-Object -First 1) { param($l) $q = @(Read-SendQueue $l); foreach ($r in $q) { $r.due = '2026-11-02T09:00:00' }; Write-SendQueue $l $q } $h.Lane
+foreach ($s in 'approved', 'sent', 'replied') { Set-ProspectStatus $h.Lane 'K1' $s -Actor engine }
+Set-ProspectStatus $h.Lane 'K2' 'closed' -Actor engine
+$script:to = @()
+1..3 | ForEach-Object { Invoke-DueSends $wsH -Now ([datetime]'2026-11-02T12:00:00').AddMinutes(10 * $_) -EmailCaller { param($m) $script:to += "$($m.To)" } | Out-Null }
+Assert-Equal 'p3@example.com' ($script:to -join ',') 'only the company that has not answered is written to'
+Assert-Equal 2 @((Get-SendForecast $wsH -Now ([datetime]'2026-11-02T13:00:00')).Held | Where-Object Why -EQ 'replied or closed').Count 'the forecast shows the others held'
+
 Complete-Test

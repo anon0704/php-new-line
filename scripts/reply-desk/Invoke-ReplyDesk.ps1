@@ -1,4 +1,4 @@
-# Run by the scheduled task every 5 minutes: reads new WhatsApp replies, records them and pings the lane's notify_to chat for each human one.
+# Run by the scheduled task every minute: records new WhatsApp replies, starts the run that answers them, reports each exchange and watches for faults.
 # One run at a time: a second run that starts while the first is going exits at once.
 param([string]$WorkspaceDir)
 Import-Module (Join-Path $PSScriptRoot 'ReplyDesk.psm1')

@@ -45,8 +45,6 @@ function Get-DailyCap {
     [Math]::Max(0, [Math]::Min($script:DailyCap, [Math]::Min($script:Rolling30Limit - $s29, $script:YearLimit - $s364)))
 }
 
-function Set-NoticeCaller([scriptblock]$Caller) { $script:NoticeCaller = $Caller }   # tests: where per-send notices go instead of the gateway
-
 function Get-SgNow { [TimeZoneInfo]::ConvertTimeBySystemTimeZoneId([datetime]::UtcNow, 'Singapore Standard Time') }
 
 function Get-SendSetting {
@@ -180,12 +178,12 @@ function Get-ReplyOwner([string]$LaneDir) {
 }
 
 function Get-NotifyMode([string]$LaneDir) {
-    # How a lane tells the owner about sends: per-send, daily, both or off. Missing or unrecognised is daily.
+    # How a lane tells the owner about sends: hourly, daily, both or off. Missing or unrecognised is daily.
     $md = Join-Path $LaneDir 'lane.md'
     if (-not (Test-Path -LiteralPath $md)) { return 'daily' }
     $m = Select-String -LiteralPath $md -Pattern '^\s*notify:\s*(\S+)' | Select-Object -First 1
     $v = if ($m) { $m.Matches[0].Groups[1].Value.Trim().ToLower() }
-    if ($v -in 'per-send', 'daily', 'both', 'off') { $v } else { 'daily' }
+    if ($v -in 'hourly', 'daily', 'both', 'off') { $v } else { 'daily' }
 }
 
 function Get-LinkedInSettings {
@@ -363,15 +361,6 @@ function Complete-Send {
         $row = Get-Company $LaneDir $Key
         if ($row -and $row.status -in @('pack-ready', 'approved')) { Set-ProspectStatus -LaneDir $LaneDir -Key $Key -To 'sent' -Actor $Actor }
     }
-    # The per-send notice (lane notify: per-send or both). It reports the result and never changes the send.
-    try {
-        if ((Get-NotifyMode $LaneDir) -in 'per-send', 'both' -and -not ($Result -eq 'failed' -and (Get-RetryAt $LaneDir $Channel $Key $last.file $Message -Now ([datetime](Get-LastSend $LaneDir $Channel $Key $File).time)))) {
-            Import-Module (Join-Path $PSScriptRoot 'SendNotice.psm1')   # loaded here because SendNotice imports SendLog
-            $notice = @{ LaneDir = $LaneDir; Channel = $Channel; Key = $Key; Result = $Result; Last = $last; Message = $Message }
-            if ($script:NoticeCaller) { $notice.Caller = $script:NoticeCaller }
-            Send-SendNotice @notice
-        }
-    } catch { }
 }
 
 function Invoke-Send {
@@ -397,4 +386,4 @@ function Invoke-Send {
     $result
 }
 
-Export-ModuleMember -Function Get-SendFault, Get-WhatsAppContact, Get-SendPart, Get-LastSend, Get-DailyCap, Get-SendDays, Get-SendSetting, Read-Outbox, Get-SgNow, Read-SendLog, Get-OpenSends, Get-SentToday, Test-AttemptedToday, Get-RetryAt, Get-AttemptStart, Get-LinkedInSettings, Get-ReplyOwner, Get-NotifyMode, Set-NoticeCaller, Get-PackFault, Test-DoNotContact, Test-Sendable, Start-Send, Complete-Send, Invoke-Send
+Export-ModuleMember -Function Get-SendFault, Get-WhatsAppContact, Get-SendPart, Get-LastSend, Get-DailyCap, Get-SendDays, Get-SendSetting, Read-Outbox, Get-SgNow, Read-SendLog, Get-OpenSends, Get-SentToday, Test-AttemptedToday, Get-RetryAt, Get-AttemptStart, Get-LinkedInSettings, Get-ReplyOwner, Get-NotifyMode, Get-PackFault, Test-DoNotContact, Test-Sendable, Start-Send, Complete-Send, Invoke-Send

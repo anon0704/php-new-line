@@ -210,7 +210,7 @@ Remove-Item Env:TEST_SEND_SETTING
 $nWs = New-TestLane; $nl = New-TestSendLane $nWs 'n'
 Assert-Equal 'daily' (Get-NotifyMode $nl) 'no notify line is daily'
 Assert-Equal 'daily' (Get-NotifyMode (Join-Path $nWs 'lanes/missing')) 'no lane.md is daily'
-foreach ($v in 'per-send', 'daily', 'both', 'off') {
+foreach ($v in 'hourly', 'daily', 'both', 'off') {
     Set-Content "$nl/lane.md" "# Lane`nnotify: $v"
     Assert-Equal $v (Get-NotifyMode $nl) "notify: $v is returned as written"
 }
@@ -218,12 +218,12 @@ Set-Content "$nl/lane.md" "# Lane`nnotify: Both   "
 Assert-Equal 'both' (Get-NotifyMode $nl) 'case and trailing spaces are ignored'
 Set-Content "$nl/lane.md" "# Lane`nnotify: sometimes"
 Assert-Equal 'daily' (Get-NotifyMode $nl) 'an unrecognised value is daily'
-Set-Content "$nl/lane.md" "# Lane`nnotify: per-send please"
-Assert-Equal 'per-send' (Get-NotifyMode $nl) 'only the first word counts'
+Set-Content "$nl/lane.md" "# Lane`nnotify: hourly please"
+Assert-Equal 'hourly' (Get-NotifyMode $nl) 'only the first word counts'
 Set-Content "$nl/lane.md" "# Lane`nnotify: both # note"
 Assert-Equal 'both' (Get-NotifyMode $nl) 'a trailing comment is ignored'
-Set-Content "$nl/lane.md" "# Lane`nreply_owner: Test Owner`nnotify: per-send"
-Assert-Equal 'per-send' (Get-NotifyMode $nl) 'the line works anywhere in the file'
+Set-Content "$nl/lane.md" "# Lane`nreply_owner: Test Owner`nnotify: hourly"
+Assert-Equal 'hourly' (Get-NotifyMode $nl) 'the line works anywhere in the file'
 
 # Retry of a temporary WhatsApp fault (R1-R4)
 $rw = New-TestSendLane (New-TestLane) 'lane-r'

@@ -91,17 +91,17 @@ $env:REPORT_TO = '120363000000000000@g.us'
 Assert-Equal 0 @(Compare-Object $before $after).Count 'no send-log or other file written'
 Assert-Equal 0 (Get-SentToday $ws) 'does not count toward the cap'
 
-# The notify switch (R4): per-send and off lanes are left out; both stays in
-Set-Content (Join-Path $a 'lane.md') "# Lane`nnotify: per-send"
+# The notify switch (R4): hourly and off lanes are left out; both stays in
+Set-Content (Join-Path $a 'lane.md') "# Lane`nnotify: hourly"
 Set-Content (Join-Path $b 'lane.md') "# Lane`nnotify: both"
 $t3 = Get-MorningReport -WorkspaceDir $ws -Now $now
-Assert-True ($t3 -match '\* Emails sent: 0\b') 'a per-send lane''s emails are absent'
+Assert-True ($t3 -match '\* Emails sent: 0\b') 'a hourly lane''s emails are absent'
 Assert-True ($t3 -match '\* WhatsApps sent: 2\b') 'a both lane''s whatsapps are present'
 Assert-True ($t3 -match 'Companies reached: 2\b') 'a both lane''s portal company still counts as reached'
 Assert-True ($t3 -match 'Total Emails \+ WhatsApp sent = 2\b') 'the total is emails plus whatsapps'
-Assert-True ($t3 -match '\(Tues\): 1 of 27\*') 'a per-send lane''s queue is absent'
+Assert-True ($t3 -match '\(Tues\): 1 of 27\*') 'a hourly lane''s queue is absent'
 Set-Content (Join-Path $a 'lane.md') "# Lane`nnotify: off"
-Set-Content (Join-Path $b 'lane.md') "# Lane`nnotify: per-send"
+Set-Content (Join-Path $b 'lane.md') "# Lane`nnotify: hourly"
 Assert-Equal $null (Get-MorningReport -WorkspaceDir $ws -Now $now) 'every lane left out gives no report'
 $ws3 = New-TestLane
 New-Item -ItemType Directory -Path (Join-Path $ws3 'lanes/a') | Out-Null

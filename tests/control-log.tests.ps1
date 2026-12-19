@@ -70,6 +70,11 @@ Assert-Equal 1 $r.Renewal.Credits 'only the 2020 send is inside a 2020 window'
 Assert-Equal 0 $r.Renewal.Replies 'replies outside the window ignored'
 Assert-Equal 0 $r.Renewal.Meetings 'meetings outside the window ignored'
 
+Set-ProspectStatus $lane 'D' 'sent' -Actor agent -Reason 'automatic reply'
+Set-Window "2026-01-01..2099-12-31"
+Assert-Equal 0 (& $show -LaneDir $lane -Deadline '2026-12-31').Renewal.Replies 'a reply undone as automatic no longer counts'
+Set-ProspectStatus $lane 'D' 'replied' -Actor agent -Reason linkedin
+
 Remove-Item -Recurse -Force $lane
 
 # Hook arms: per-arm counts, incidents and the directional label, read from the register alone.

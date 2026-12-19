@@ -59,4 +59,17 @@ Assert-Equal 3 $script:sentA.Count 'a changed problem set is sent at once'
 $repA.problems = @()
 Send-WatchAlert -Report $repA -StateFile $stA -Now ([datetime]'2026-12-02T15:50:00') -Caller $pingA | Out-Null
 Assert-Equal 3 $script:sentA.Count 'no problems send nothing'
+
+$script:msgs = @(); Send-TimeoutPings -WorkspaceDir 'Q:/none' -Now ([datetime]'2026-12-07T10:00:00') -Caller { param($t) $script:msgs += $t } | Out-Null
+Assert-True ($script:msgs.Count -eq 1 -and $script:msgs[0] -match 'workspace drive') 'a missing workspace drive is told'
+
+# The reply desk not reading WhatsApp for 30 minutes is the one fault it cannot report itself.
+$ws4 = New-TestLane
+Set-Content "$ws4/reply-desk-last-run" ([DateTimeOffset]::new([datetime]'2026-12-07T09:45:00', [timespan]::FromHours(8)).ToUnixTimeSeconds())
+$script:msgs = @()
+Send-TimeoutPings $ws4 -Now ([datetime]'2026-12-07T10:00:00') -Caller $catch | Out-Null
+Assert-Equal 0 $script:msgs.Count 'a desk that ran 15 minutes ago is fine'
+Send-TimeoutPings $ws4 -Now ([datetime]'2026-12-07T11:00:00') -Caller $catch | Out-Null
+Assert-True ($script:msgs.Count -eq 1 -and $script:msgs[0] -match 'reply desk') 'a silent one is told'
+
 Complete-Test

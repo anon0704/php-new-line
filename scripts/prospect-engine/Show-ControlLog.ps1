@@ -21,6 +21,9 @@ if (-not $Deadline) {
 $Deadline = [datetime]$Deadline
 $reg = @(Read-Register $LaneDir)
 $log = @(Get-StatusLog $LaneDir)
+# A reply undone as automatic counts neither as a reply nor as a second send.
+$undone = @{}; $log | Where-Object { $_.from -eq 'replied' -and $_.to -eq 'sent' } | ForEach-Object { $undone[$_.key] = [datetime]$_.time }
+$log = @($log | Where-Object { -not ($_.from -eq 'replied' -and $_.to -eq 'sent') -and -not ($_.to -eq 'replied' -and $undone[$_.key] -and [datetime]$_.time -le $undone[$_.key]) })
 
 function Get-Ever([string]$Status) { @($log | Where-Object to -EQ $Status | ForEach-Object key | Select-Object -Unique).Count }
 $stages = Get-MainPath

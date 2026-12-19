@@ -1,4 +1,4 @@
-# One Telegram message per hour, 9:00 to midnight Singapore time, while any send's result is unknown (U5, R11).
+# Hourly Telegram messages, 9:00 to midnight Singapore time: a send with an unknown result, a silent reply desk, a missing workspace drive, lane reminders.
 
 Import-Module (Join-Path $PSScriptRoot 'SendLog.psm1')
 
@@ -14,6 +14,14 @@ function Send-TimeoutPings {
         [scriptblock]$Caller = { param($t) Send-TelegramText $t }
     )
     if ($Now.Hour -lt 9) { return }
+    if (-not (Test-Path -LiteralPath $WorkspaceDir)) { & $Caller 'Outreach: the workspace drive is not available on the PC, so nothing is sent or answered. Open Google Drive on the PC and sign in.'; return }
+    # The reply desk watches itself; this is the one fault it cannot report: not finishing a run, or not able to read WhatsApp.
+    $read = Join-Path $WorkspaceDir 'reply-desk-last-run'; $end = Join-Path $WorkspaceDir 'reply-watch.json'
+    $last = @(if (Test-Path -LiteralPath $read) { [DateTimeOffset]::FromUnixTimeSeconds([long](Get-Content -LiteralPath $read -Raw)).ToOffset([timespan]::FromHours(8)).DateTime }
+        if (Test-Path -LiteralPath $end) { (Get-Item -LiteralPath $end).LastWriteTimeUtc.AddHours(8) })
+    if ($last | Where-Object { $_ -lt $Now.AddMinutes(-30) }) {
+        & $Caller 'Outreach: the reply desk has not completed a run for over 30 minutes, so replies are not being answered. If WhatsApp is reported down, fix that first; otherwise open Claude and say: debug the reply desk.'
+    }
     # A lane.md line `reminder: YYYY-MM-DD <text>` is sent once, on or after its date; a stamp file marks it sent.
     foreach ($lane in Get-ChildItem -LiteralPath (Join-Path $WorkspaceDir 'lanes') -Directory -ErrorAction SilentlyContinue) {
         $md = Join-Path $lane.FullName 'lane.md'
@@ -66,4 +74,4 @@ function Send-WatchAlert {
     $text
 }
 
-Export-ModuleMember -Function Send-TimeoutPings, Send-WatchAlert
+Export-ModuleMember -Function Send-TelegramText, Send-TimeoutPings, Send-WatchAlert

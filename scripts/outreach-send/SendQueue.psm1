@@ -167,8 +167,9 @@ function Test-HookPaused([string]$LaneDir, $Row, [hashtable]$ArmOf) {
 
 function Get-StoppedChannels([string]$LaneDir) { @(Get-OpenSends $LaneDir email, whatsapp | ForEach-Object Channel) }   # an unknown send stops its lane's channel
 
-function Get-RowHold([string]$LaneDir, $Row, [hashtable]$ArmOf, [string[]]$Stopped) {
+function Get-RowHold([string]$LaneDir, $Row, [hashtable]$ArmOf, [string[]]$Stopped, [hashtable]$Replied) {
     # '' or why the row cannot be counted on to go. A held row waits in the queue: no room in the plan, no place in an estimate.
+    if ($Replied[$Row.key]) { return 'replied or closed' }   # no follow-up once a person has answered
     if (Test-HookPaused $LaneDir $Row $ArmOf) { return 'hook paused' }
     if ($Row.channel -ne 'portal' -and -not (Test-HookArm $ArmOf[$Row.key])) { return 'no hook arm' }
     if ($Row.channel -in $Stopped) { return 'unresolved send' }
@@ -289,10 +290,10 @@ function Get-SendForecast {
     param([Parameter(Mandatory)][string]$WorkspaceDir, [datetime]$Now = (Get-SgNow), [string[]]$Lane)
     $ready = 0; $later = 0; $waiting = 0; $held = [Collections.Generic.List[object]]::new(); $rows = @{}; $tomorrow = $Now.Date.AddDays(1)
     foreach ($dir in Get-ChildItem -LiteralPath (Join-Path $WorkspaceDir 'lanes') -Directory -ErrorAction SilentlyContinue | Where-Object { $null -eq $Lane -or $_.Name -in $Lane }) {
-        $armOf = Get-HookArms $dir.FullName; $stopped = Get-StoppedChannels $dir.FullName
+        $armOf = Get-HookArms $dir.FullName; $stopped = Get-StoppedChannels $dir.FullName; $replied = Get-RepliedKeys $dir.FullName
         foreach ($r in @(Read-SendQueue $dir.FullName)) {
             if ($r.channel -notin 'email', 'whatsapp' -or (Test-InLog $dir.FullName $r)) { continue }
-            $why = Get-RowHold $dir.FullName $r $armOf $stopped
+            $why = Get-RowHold $dir.FullName $r $armOf $stopped $replied
             if ($why) { $held.Add([pscustomobject]@{ Lane = $dir.Name; Key = $r.key; Channel = $r.channel; Why = $why }); continue }
             $w = Get-RowWeight $dir.FullName $r
             if (Test-AwaitingFirst $dir.FullName $r) { $waiting += $w }
@@ -404,9 +405,9 @@ function Get-DuePortalItems {
     # the application is due once one of them is logged sent; a portal-only company is due on the day the planner gave it.
     param([Parameter(Mandatory)][string]$WorkspaceDir, [datetime]$Now = (Get-SgNow))
     foreach ($lane in Get-ChildItem -LiteralPath (Join-Path $WorkspaceDir 'lanes') -Directory -ErrorAction SilentlyContinue) {
-        $rows = @(Read-SendQueue $lane.FullName)
+        $rows = @(Read-SendQueue $lane.FullName); $replied = Get-RepliedKeys $lane.FullName
         foreach ($r in $rows) {
-            if ($r.channel -ne 'portal' -or (Test-InLog $lane.FullName $r) -or -not (Test-Approved $lane.FullName $r (Get-LatestApprovals $lane.FullName))) { continue }
+            if ($r.channel -ne 'portal' -or $replied[$r.key] -or (Test-InLog $lane.FullName $r) -or -not (Test-Approved $lane.FullName $r (Get-LatestApprovals $lane.FullName))) { continue }
             $due = if (Test-PortalOnly $lane.FullName $r.key $rows) { $r.due -and [datetime]$r.due -le $Now }
             else { [bool](@('email', 'whatsapp' | ForEach-Object { Read-SendLog $lane.FullName $_ } | Where-Object { $_.key -eq $r.key -and $_.result -eq 'sent' }).Count) }
             if ($due) { [pscustomobject]@{ LaneDir = $lane.FullName; key = $r.key; folder = $r.folder; channel = $r.channel; file = $r.file; due = $r.due } }
@@ -443,12 +444,12 @@ function Update-SendPlan {
             $pick = Get-PickOrder $lane.FullName
             $days = Get-FollowUpDays $lane.FullName
             $atOnce = (Get-SendSchedule $lane.FullName) -eq 'now'
-            $armOf = Get-HookArms $lane.FullName; $stopped = Get-StoppedChannels $lane.FullName
+            $armOf = Get-HookArms $lane.FullName; $stopped = Get-StoppedChannels $lane.FullName; $replied = Get-RepliedKeys $lane.FullName
             $idx = 0
             foreach ($r in $rows) {
                 $idx++
                 if (Test-InLog $lane.FullName $r) { continue }
-                if ((Get-RowHold $lane.FullName $r $armOf $stopped) -or (Test-AwaitingFirst $lane.FullName $r)) { continue }   # waits in the queue, takes no day's room
+                if ((Get-RowHold $lane.FullName $r $armOf $stopped $replied) -or (Test-AwaitingFirst $lane.FullName $r)) { continue }   # waits in the queue, takes no day's room
                 if ($r.channel -eq 'portal' -and -not (Test-PortalOnly $lane.FullName $r.key $rows)) { continue }   # follows its company's first send; no day of its own
                 $w = Get-RowWeight $lane.FullName $r
                 $fu = Get-FirstFile $r.file
@@ -637,7 +638,7 @@ function Invoke-LaneDue($WorkspaceDir, $lane, [datetime]$Now, $EmailCaller, $Wha
         $queue = @(Read-SendQueue $lane.FullName)
         if (-not $queue.Count) { return }
         $atOnce = (Get-SendSchedule $lane.FullName) -eq 'now'
-        $armOf = Get-HookArms $lane.FullName; $stopped = Get-StoppedChannels $lane.FullName
+        $armOf = Get-HookArms $lane.FullName; $stopped = Get-StoppedChannels $lane.FullName; $replied = Get-RepliedKeys $lane.FullName
         $keep = @(); $lines = @(); $open = @(); $quota = @{}
         foreach ($q in $queue) {
             if (Test-InLog $lane.FullName $q) {
@@ -647,8 +648,8 @@ function Invoke-LaneDue($WorkspaceDir, $lane, [datetime]$Now, $EmailCaller, $Wha
             }
             $keep += $q
             if ($q.channel -eq 'portal') { continue }   # needs Chrome: the portal runner sends it (Get-DuePortalItems)
-            $why = Get-RowHold $lane.FullName $q $armOf $stopped
-            if ($why -and $why -notlike 'refused:*') { if ($why -notin 'hook paused', 'unresolved send', 'whatsapp offline') { $lines += "held: $($why -replace ':.*'): $($q.key) $($q.channel)" }; continue }
+            $why = Get-RowHold $lane.FullName $q $armOf $stopped $replied
+            if ($why -and $why -notlike 'refused:*') { if ($why -notin 'replied or closed', 'hook paused', 'unresolved send', 'whatsapp offline') { $lines += "held: $($why -replace ':.*'): $($q.key) $($q.channel)" }; continue }
             $firstFile = Get-FirstFile $q.file
             if ($firstFile) {
                 # Email 2 (WhatsApp 2) is due follow_up_days after Email 1's (WhatsApp 1's) send; until that has gone it is not due.

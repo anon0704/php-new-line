@@ -1,106 +1,111 @@
-# Sends posted reply drafts to their prospect's chat, run on the owner's named yes, or with -Auto by the headless reply-draft run once the lane has 10 clean drafts in a row.
-# Each draft's bubbles (text split on lines holding only ---) go ~4s apart; the chat is then re-read and every bubble
-# must be there from us, in order, exactly, else the draft stays unknown. reply-drafts.csv is the reply send log.
-# -Resolve settles an unknown draft from the chat: all bubbles there -> sent; none, 10 minutes after it was marked -> posted; else stays unknown.
+# Records one reviewed answer to a prospect's reply and sends it: -Chat -LastMsg -Action SEND|SKIP|HOLD -Text, bubbles parted by |||.
+# The chat comes from replies.csv; it is re-read first, and nothing goes if they wrote again or we already answered.
+# Bubbles go ~4s apart and the chat is read again: every one there, in order, is 'sent', else 'unknown'.
+# -DraftNo finishes a draft left ready, held or unknown, sending only the bubbles that never arrived, unless they wrote again.
+# HOLD sends nothing and tells the owner; so does a SEND into a chat a person here wrote in since the prospect first replied, in the last 24 hours.
 param(
     [Parameter(Mandatory)][string]$Lane,
-    [Parameter(Mandatory)][int[]]$DraftNo,
-    [switch]$Resolve,
-    [switch]$Close,   # with -Resolve, owner-only after she checked the chat: a partly delivered draft is closed as sent
-    [switch]$Auto,
-    [Nullable[datetime]]$Now,
-    [string]$WorkspaceDir,
+    [Parameter(Mandatory, ParameterSetName = 'New')][string]$Chat,
+    [Parameter(Mandatory, ParameterSetName = 'New')][string]$LastMsg,
+    [Parameter(Mandatory, ParameterSetName = 'New')][ValidateSet('SEND', 'SKIP', 'HOLD')][string]$Action,
+    [Parameter(ParameterSetName = 'New')][string]$Text,
+    [Parameter(ParameterSetName = 'New')][string]$Why,
+    [Parameter(Mandatory, ParameterSetName = 'Finish')][int]$DraftNo,
+    [string]$WorkspaceDir, [string]$Session, [int]$PauseSeconds = 4,
     [scriptblock]$Caller = { param($path, $body) Invoke-Waha $path $body -TimeoutSec 60 },
     [scriptblock]$ReadCaller = { param($path, $query) Invoke-WahaGet $path $query },
-    [scriptblock]$SessionCaller = { (Invoke-WahaGet "/api/sessions/$(Get-SendSetting WAHA_SESSION)").status },
-    [string]$Session,
-    [int]$PauseSeconds = 4,
-    [int]$LockSeconds = 60
+    [scriptblock]$SessionCaller = { (Invoke-WahaGet "/api/sessions/$(Get-SendSetting WAHA_SESSION)").status }
 )
 $ErrorActionPreference = 'Stop'
 Import-Module (Join-Path $PSScriptRoot '..\outreach-send\SendLog.psm1')
 Import-Module (Join-Path $PSScriptRoot '..\outreach-send\Send-WhatsApp.psm1')
+Import-Module (Join-Path $PSScriptRoot '..\outreach-send\SendNotice.psm1')
 Import-Module (Join-Path $PSScriptRoot 'ReplyDrafts.psm1')
 if (-not $WorkspaceDir) { $WorkspaceDir = Get-SendSetting WORKSPACE_DIR }
-if (-not $Now) { $Now = Get-SgNow }
 if (-not $Session) { $Session = Get-SendSetting WAHA_SESSION }
 $dir = Join-Path $WorkspaceDir "lanes/$Lane"
-if ($env:REPLY_DRAFT_HEADLESS -and -not $Auto -and -not $Resolve) { throw 'Not sent: a headless run sends only with -Auto.' }
-if ($Auto -and -not (Test-AutoSendReady $dir)) { throw "Not sent: lane $Lane has $(Get-CleanStreak $dir) of 10 clean drafts in a row." }
+$maxPerDay = 5   # automatic answers to one company in 24 hours, so two machines never talk to each other for long
 
-function Get-Plain([string]$Text) { ($Text -replace '\r\n?', "`n").Trim() }
-function Get-Plan([int]$N, [string]$Want = 'posted') {
-    # The draft's chat and bubbles from its last row; throws when it is not in the wanted status or may not go.
-    $rows = @(Read-ReplyDrafts $dir | Where-Object { [int]$_.draft_no -eq $N })
-    if (-not $rows.Count) { throw "Not sent: draft $N is not in reply-drafts.csv." }
-    $last = $rows[-1]
-    if ($last.status -ne $Want -or $last.action -ne 'SEND') { throw "Not sent: draft $N is not a $Want SEND draft." }
-    if (@($rows.key | Sort-Object -Unique).Count -ne 1) { throw "Not sent: draft $N covers more than one company." }
-    $ids = $rows.msg_id
-    $replies = @(Import-Csv -LiteralPath (Join-Path $dir 'replies.csv') | Where-Object { $_.msg_id -in $ids })
-    $chats = @($replies.chat | Sort-Object -Unique)
-    if ($chats.Count -ne 1) { throw "Not sent: draft $N resolves to $($chats.Count) chats." }
-    foreach ($r in $replies) {
-        $why = Test-DoNotContact $WorkspaceDir $r.number
-        if ($why) { throw "Not sent: draft ${N}: $why." }
-    }
-    $bubbles = @((Get-Plain $last.text) -split '(?m)^[ \t]*---[ \t]*$' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
-    if (-not $bubbles.Count) { throw "Not sent: draft $N has no text." }
-    $since = [DateTimeOffset]::new([datetime]$last.time, [timespan]::FromHours(8)).ToUnixTimeSeconds() - 60
-    [pscustomobject]@{ No = $N; Key = $last.key; Chat = $chats[0]; Bubbles = $bubbles; Since = $since; Marked = [datetime]$last.time }
-}
-function Set-DraftStatus([int]$N, [string]$Status) { Set-ReplyDraftStatus -LaneDir $dir -DraftNo $N -Status $Status -Time (($Resolve ? $Now : (Get-SgNow)).ToString('s')) }
-function Find-Bubbles($Plan, [int]$Limit) {
-    # How many of the draft's bubbles are in the chat from us since $Plan.Since, in order, each message used once; throws when the chat cannot be read.
-    $mine = @(& $ReadCaller "/api/$Session/chats/$([uri]::EscapeDataString($Plan.Chat))/messages" @{ limit = $Limit; downloadMedia = 'false' } | ForEach-Object { $_ } | Where-Object { $_.fromMe -and [long]$_.timestamp -ge $Plan.Since } | Sort-Object { [long]$_.timestamp } | ForEach-Object { Get-Plain $_.body })
+function Get-Plain([string]$T) { ($T -replace '\r\n?', "`n").Trim() }
+function Get-Bubbles([string]$T) { @((Get-Plain $T) -split '(?m)^[ \t]*---[ \t]*$' | ForEach-Object { $_.Trim() } | Where-Object { $_ }) }
+function Read-Chat([string]$Id) { @(& $ReadCaller "/api/$Session/chats/$([uri]::EscapeDataString($Id))/messages" @{ limit = 60; downloadMedia = 'false' } | ForEach-Object { $_ } | Sort-Object { [long]$_.timestamp }) }
+function ConvertTo-Epoch([string]$T) { [DateTimeOffset]::new([datetime]$T, [timespan]::FromHours(8)).ToUnixTimeSeconds() }
+function Find-Bubbles([string]$Id, $Bubbles, [long]$Since) {
+    # How many of the bubbles are in the chat from us since then, in order, and how many messages we sent in all.
+    $mine = @(Read-Chat $Id | Where-Object { $_.fromMe -and [long]$_.timestamp -ge $Since } | ForEach-Object { Get-Plain $_.body })
     $at = 0; $found = 0
-    foreach ($b in $Plan.Bubbles) {
-        while ($at -lt $mine.Count -and $mine[$at] -cne $b) { $at++ }
-        if ($at -ge $mine.Count) { break }
-        $at++; $found++
-    }
-    $found
+    foreach ($b in $Bubbles) { while ($at -lt $mine.Count -and $mine[$at] -cne $b) { $at++ }; if ($at -ge $mine.Count) { break }; $at++; $found++ }
+    @{ Found = $found; Ours = $mine.Count }
+}
+function Get-Inbound($Msgs, [long]$Since) {
+    # What they wrote after then, less the automatic messages.
+    $auto = @{}; Import-Csv -LiteralPath (Join-Path $dir 'replies.csv') | Where-Object class -EQ 'auto' | ForEach-Object { $auto[$_.msg_id] = $true }
+    @($Msgs | Where-Object { -not $_.fromMe -and [long]$_.timestamp -gt $Since -and -not $auto["$($_.id)"] })
+}
+function Get-HandWritten($Msgs, [string]$Key) {
+    # Messages a person here typed since the prospect first replied: not a draft's bubble, nor within 5 minutes of a logged send.
+    $first = Import-Csv -LiteralPath (Join-Path $dir 'replies.csv') | Where-Object { $_.key -eq $Key -and $_.class -ne 'auto' } | ForEach-Object { ConvertTo-Epoch $_.time } | Sort-Object | Select-Object -First 1
+    $known = @(Read-ReplyDrafts $dir | Where-Object key -EQ $Key | ForEach-Object { Get-Bubbles $_.text })
+    $sends = @(Read-SendLog $dir 'whatsapp' | Where-Object key -EQ $Key | ForEach-Object { ConvertTo-Epoch $_.time })
+    @($Msgs | Where-Object { $at = [long]$_.timestamp; $_.fromMe -and $_.body -and $at -gt $first -and (Get-Plain $_.body) -cnotin $known -and -not ($sends | Where-Object { [Math]::Abs($_ - $at) -le 300 }) })
+}
+function Suspend-Draft([int]$N, [string]$Reason) {
+    Set-ReplyDraft $dir $N @{ status = 'held'; post_ids = 'posted' }
+    $d = Get-AnsweredDraft $WorkspaceDir | Where-Object { $_.Lane -eq $Lane -and $_.DraftNo -eq $N }
+    try {
+        & $Caller '/api/sendText' @{ chatId = (Get-NoticeChat $dir); text = (Format-Held $d $Reason) } | Out-Null
+    } catch { Write-Warning "Draft ${N}: $_"; Set-ReplyDraft $dir $N @{ post_ids = '' } }   # the desk posts it next minute
+    "draft ${N}: held: $Reason"
 }
 
-if ($Resolve) {
-    $left = 0
-    foreach ($n in $DraftNo) {
-        $left += Invoke-WithReplyDraftLock $dir {
-            $p = Get-Plan $n 'unknown'
-            if ($Close) { Set-DraftStatus $n 'sent'; Write-Host "Draft ${n}: closed as sent by the owner after checking the chat; a new draft may start for this chat."; return 0 }
-            $found = try { Find-Bubbles $p 200 } catch { Write-Error "Draft ${n}: read failure, status unchanged: $_" -ErrorAction Continue; return 1 }
-            if ($found -eq $p.Bubbles.Count) { Set-DraftStatus $n 'sent'; Write-Host "Draft ${n}: sent"; return 0 }
-            if ($found -eq 0 -and $Now -ge $p.Marked.AddMinutes(10)) { Set-DraftStatus $n 'posted'; Write-Host "Draft ${n}: none arrived; back to posted; sending still needs her named yes"; return 0 }
-            if ($found -eq 0) { Write-Host "Draft ${n}: too early to call: check again after $($p.Marked.AddMinutes(10).ToString('HH:mm'))"; return 1 }
-            Write-Host ("Draft ${n}: stays unknown; landed $found of $($p.Bubbles.Count): " + (($p.Bubbles | ForEach-Object -Begin { $i = 0 } -Process { "[$(if ($i++ -lt $found) { 'landed' } else { 'missing' })] $_" }) -join ' | '))
-            1
-        } $LockSeconds
-    }
-    if ($left) { exit 1 }
-    return
-}
 $state = try { "$(& $SessionCaller)" } catch { 'unreachable' }
 if ($state -ne 'WORKING') { throw "Not sent: WhatsApp is $state, not WORKING." }
-Invoke-WithReplyDraftLock $dir { foreach ($n in $DraftNo) { Get-Plan $n | Out-Null } } $LockSeconds   # every draft is checked before the first bubble goes
-$out = foreach ($n in $DraftNo) {
-    Invoke-WithReplyDraftLock $dir {   # one draft at a time, so a batch releases the lock between drafts
-        Get-Plan $n | Out-Null
-        Set-DraftStatus $n 'unknown'   # written before the first bubble, so a crash never leaves it posted; its time bounds -Resolve
-        $p = Get-Plan $n 'unknown'
-        $i = 0
-        try {
-            foreach ($b in $p.Bubbles) {
-                if ($i++) { Start-Sleep -Seconds $PauseSeconds }
-                & $Caller '/api/sendText' @{ chatId = $p.Chat; text = $b } | Out-Null
-            }
-        } catch { Write-Warning "Draft ${n}: $_" }
-        $found = try { Find-Bubbles $p 20 } catch { Write-Warning "Draft ${n}: read failure: $_"; -1 }
-        $status = if ($found -eq $p.Bubbles.Count) { 'sent' } else { 'unknown' }
-        if ($status -eq 'sent') { Set-DraftStatus $n 'sent' }
-        [pscustomobject]@{ DraftNo = $n; Key = $p.Key; Bubbles = $p.Bubbles.Count; Status = $status }
-    } $LockSeconds
+
+Invoke-WithReplyDraftLock $dir {
+    if ($PSCmdlet.ParameterSetName -eq 'New') {
+        $c = Get-OpenChat $WorkspaceDir | Where-Object { $_.Lane -eq $Lane -and $_.Chat -eq $Chat }
+        if (-not $c) { throw 'Not sent: this chat has no unanswered reply.' }
+        $at = $c.Replies | Where-Object msg_id -EQ $LastMsg
+        if (-not $at -or $c.Replies[-1].msg_id -ne $LastMsg) { throw 'Not sent: they wrote again. Run Get-PendingReply.ps1 and answer all of it.' }
+        $Text = $Text -replace '\s*\|\|\|\s*', "`n---`n"
+        if ($Action -eq 'SKIP') { return "draft $(Add-ReplyDraft $dir $c.Replies SKIP skipped): skipped" }
+        if (-not (Get-Bubbles $Text)) { throw 'Not sent: no text.' }
+        if ($Text -match '(?i)https?://|www\.|\S+@\S+\.\S+|\[[^\]\n]+\]|\b[\w-]+\.(com|sg|net|org|io|co|me|ly)\b|\$\s?\d|\bS?GD\s?\d|\d\s?(dollars|SGD)\b|(\d[ -]?){8}') { throw "Not sent: '$($Matches[0])' is not allowed in a reply (no links, contacts, prices or placeholders). Reword it." }
+        $since = ConvertTo-Epoch $at.time
+        $msgs = Read-Chat $Chat; $byHand = @(Get-HandWritten $msgs $c.Key)
+        if ($byHand | Where-Object { [long]$_.timestamp -gt $since }) { return "draft $(Add-ReplyDraft $dir $c.Replies SEND owner-answered $Text): someone here already answered; nothing sent" }
+        if (Get-Inbound $msgs $since) { throw 'Not sent: they wrote again. Wait a minute, run Get-PendingReply.ps1 and answer all of it.' }
+        if ($Action -eq 'SEND' -and ($byHand | Where-Object { [long]$_.timestamp -gt [DateTimeOffset]::UtcNow.AddHours(-24).ToUnixTimeSeconds() })) { $Action = 'HOLD'; $Why = 'someone here is already talking to them' }
+        $n = Add-ReplyDraft $dir $c.Replies SEND $(if ($Action -eq 'HOLD') { 'held' } else { 'ready' }) $Text
+        if ($Action -eq 'HOLD') { return Suspend-Draft $n $Why }
+        $recent = @(Read-ReplyDrafts $dir | Where-Object { $_.key -eq $c.Key -and $_.status -eq 'sent' -and [datetime]$_.time -gt (Get-SgNow).AddHours(-24) } | Group-Object draft_no).Count
+        if ($recent -ge $maxPerDay) { return Suspend-Draft $n "we already answered them $recent times in 24 hours; it may be a machine" }
+    } else { $n = $DraftNo }
+
+    $d = Get-AnsweredDraft $WorkspaceDir | Where-Object { $_.Lane -eq $Lane -and $_.DraftNo -eq $n }
+    if (-not $d -or $d.Action -ne 'SEND' -or $d.Status -notin 'ready', 'held', 'unknown') { throw "Not sent: draft $n is not waiting to go." }
+    $to = @($d.Replies.chat | Sort-Object -Unique)
+    if ($to.Count -ne 1) { throw "Not sent: draft $n resolves to $($to.Count) chats." }
+    $stop = Test-DoNotContact $WorkspaceDir $d.Replies[0].number; if ($stop) { throw "Not sent: $stop." }
+    $bubbles = @(Get-Bubbles $d.Text); $skip = 0
+    if ($PSCmdlet.ParameterSetName -eq 'Finish') {
+        $new = @(Get-Inbound (Read-Chat $to[0]) (ConvertTo-Epoch $d.Replies[-1].time)); $logged = @(Import-Csv -LiteralPath (Join-Path $dir 'replies.csv')).msg_id
+        if ($new | Where-Object { "$($_.id)" -notin $logged }) { throw 'Not sent: they wrote again. Wait a minute and try again.' }
+        if ($new) { Set-ReplyDraft $dir $n @{ status = 'superseded' }; return "draft ${n}: not sent: they wrote again, and the next answer covers it" }
+        $since = (ConvertTo-Epoch $d.Time) - 60
+        $seen = Find-Bubbles $to[0] $bubbles $since
+        if ($d.Status -eq 'unknown' -and $seen.Ours -gt $seen.Found) { return Suspend-Draft $n 'part of it may have gone, in a form the check cannot match; look at the chat' }
+        $skip = $seen.Found
+    } else { $since = (ConvertTo-Epoch $d.Time) - 60 }
+    Set-ReplyDraft $dir $n @{ status = 'unknown' }   # before the first bubble, so a crash never leaves it ready
+    try {
+        for ($i = $skip; $i -lt $bubbles.Count; $i++) {
+            if ($i -gt $skip) { Start-Sleep -Seconds $PauseSeconds }
+            & $Caller '/api/sendText' @{ chatId = $to[0]; text = $bubbles[$i] } | Out-Null
+        }
+    } catch { Write-Warning "Draft ${n}: $_" }
+    $got = try { (Find-Bubbles $to[0] $bubbles $since).Found } catch { Write-Warning "Draft ${n}: read failure: $_"; -1 }
+    if ($got -eq $bubbles.Count) { Set-ReplyDraft $dir $n @{ status = 'sent'; time = (Get-SgNow).ToString('s'); post_ids = '' }; return "draft ${n}: sent" }
+    if ($PSCmdlet.ParameterSetName -eq 'Finish') { return Suspend-Draft $n "$([Math]::Max(0, $got)) of $($bubbles.Count) messages arrived after a second try" }
+    "draft ${n}: unknown: the reply desk finishes it in 10 minutes"
 }
-$out
-$bad = @($out | Where-Object Status -NE 'sent')
-foreach ($b in $bad) { Write-Error "Draft $($b.DraftNo) ($($b.Key)) is unknown: run -Resolve before any resend." -ErrorAction Continue }
-if ($bad.Count) { exit 1 }

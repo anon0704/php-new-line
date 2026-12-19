@@ -1,5 +1,5 @@
-# The per-send notice: one WhatsApp line to the lane's notify_to chat (default OWNER_MOBILE) when a lane's notify switch is per-send or both.
-# It reports a result Complete-Send has already recorded, writes no send-log row and never counts toward the daily cap.
+# The hourly send report: one WhatsApp post to each notify_to chat (default OWNER_MOBILE) for lanes whose notify switch is hourly or both.
+# It only reads the send logs and never counts toward the daily cap.
 
 Import-Module (Join-Path $PSScriptRoot 'SendLog.psm1')
 Import-Module (Join-Path $PSScriptRoot 'Send-WhatsApp.psm1')
@@ -35,23 +35,39 @@ function Get-FailReason([string]$Result, [string]$Message) {
     else { ($Message -replace '\s+', ' ').Trim() -replace '^(.{60}).+$', '$1' }
 }
 
-function Send-SendNotice {
-    param(
-        [Parameter(Mandatory)][string]$LaneDir, [Parameter(Mandatory)][string]$Channel, [Parameter(Mandatory)][string]$Key,
-        [Parameter(Mandatory)][string]$Result, [Parameter(Mandatory)]$Last, [string]$Message = '',
-        [scriptblock]$Caller = { param($path, $body) Invoke-Waha $path $body -TimeoutSec 10 }
-    )
-    if (-not (Test-NoticeDue $Channel $Result $Last.file)) { return }
-    $ws = Split-Path (Split-Path $LaneDir -Parent) -Parent
-    $company = try { Get-Company $LaneDir $Key } catch { $null }
-    $prospect = if ($company -and $company.name) { $company.name } else { $Key }
-    $label = switch ($Result) { 'sent' { 'Sent' } 'failed' { 'Failed' } default { 'Unknown' } }
-    $line = "${label}: $(Split-Path $LaneDir -Leaf) · $prospect · $Channel $(Get-PackNumber $Last.file) to $($Last.recipient) · $((Get-SgNow).ToString('HH:mm'))"
-    if ($Channel -in 'email', 'whatsapp') { $line += " · $(Get-SentToday $ws) of $(Get-DailyCap -WorkspaceDir $ws) today" }
-    if ($Result -ne 'sent' -and ($why = Get-FailReason $Result $Message)) { $line += " · $why" }
-    # The hook arm, last, read only from the register; no caller supplies it.
-    $line += " · arm $(if ($company -and (Test-HookArm $company.hook_arm)) { $company.hook_arm } else { 'none' })"
-    & $Caller '/api/sendText' @{ chatId = (Get-NoticeChat $LaneDir); text = $line } | Out-Null
+function Get-ReportLines([string]$LaneDir, [string]$Since, [string]$Until) {
+    # One line per item whose result was logged after $Since and up to $Until, in time order: its latest row in that span. A failure due a retry is left out.
+    foreach ($ch in 'email', 'whatsapp', 'linkedin', 'portal') {
+        $rows = Read-SendLog $LaneDir $ch | Where-Object { $_.result -in 'sent', 'failed', 'unknown' -and $_.time -gt $Since -and $_.time -le $Until }
+        foreach ($g in $rows | Where-Object { Test-NoticeDue $ch $_.result $_.file } | Group-Object key, { if ($ch -eq 'whatsapp') { Get-WhatsAppContact $_.file } else { Get-SendPart $ch $_.file } }) {
+            $r = $g.Group[-1]
+            if ($r.result -eq 'failed' -and (Get-RetryAt $LaneDir $ch $r.key $r.file $r.error -Now ([datetime]$r.time))) { continue }
+            $co = try { Get-Company $LaneDir $r.key } catch { $null }
+            $line = "$(Split-Path $LaneDir -Leaf) · $(if ($co -and $co.name) { $co.name } else { $r.key }) · $ch $(Get-PackNumber $r.file) to $($r.recipient) · $(([datetime]$r.time).ToString('HH:mm')) · arm $(if ($co -and (Test-HookArm $co.hook_arm)) { $co.hook_arm } else { 'none' })"
+            if ($r.result -ne 'sent') { $line = "$($r.result.ToUpper()): $line · $(Get-FailReason $r.result $r.error)" }
+            [pscustomobject]@{ Time = $r.time; Line = $line }
+        }
+    }
 }
 
-Export-ModuleMember -Function Send-SendNotice, Get-NoticeChat
+function Send-HourlyReport {
+    # One post per notify chat listing every send since the last report, with the day's total; nothing when nothing went. A failed post keeps the chat's stamp, so the next hour carries its lines.
+    param(
+        [Parameter(Mandatory)][string]$WorkspaceDir, [datetime]$Now = (Get-SgNow),
+        [scriptblock]$Caller = { param($path, $body) Invoke-Waha $path $body -TimeoutSec 20 }
+    )
+    $until = $Now.ToString('s')
+    $lanes = Get-ChildItem -LiteralPath (Join-Path $WorkspaceDir 'lanes') -Directory -ErrorAction SilentlyContinue | Where-Object { (Get-NotifyMode $_.FullName) -in 'hourly', 'both' }
+    foreach ($chat in $lanes | Group-Object { Get-NoticeChat $_.FullName }) {
+        $stamp = Join-Path $WorkspaceDir "hourly-report-$($chat.Name -replace '\D')"
+        $since = if (Test-Path -LiteralPath $stamp) { "$(Get-Content -LiteralPath $stamp -Raw)".Trim() } else { $Now.AddHours(-1).ToString('s') }
+        $lines = @($chat.Group | ForEach-Object { Get-ReportLines $_.FullName $since $until } | Sort-Object Time)
+        if ($lines) {
+            $text = "*Sends $(([datetime]$since).ToString('HH:mm')) to $($Now.ToString('HH:mm'))*`n$($lines.Line -join "`n")`n`n*Sent $(Get-SentToday $WorkspaceDir)/$(Get-DailyCap -WorkspaceDir $WorkspaceDir) today*"
+            & $Caller '/api/sendText' @{ chatId = $chat.Name; text = $text } | Out-Null
+        }
+        Set-Content -LiteralPath $stamp -Value $until
+    }
+}
+
+Export-ModuleMember -Function Send-HourlyReport, Get-NoticeChat
