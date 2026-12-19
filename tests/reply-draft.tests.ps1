@@ -117,6 +117,7 @@ $post, $read = New-Chat
 Send-Test $ws ($k1 + @{ Why = 'they threaten legal action' } | ForEach-Object { $_.Action = 'HOLD'; $_ }) $post $read | Out-Null
 $k1.Action = 'SEND'; $k1.Remove('Why')
 Assert-True ((Get-Draft $ws 1).status -eq 'held' -and -not $global:posted -and $global:notes[0] -match 'What is this about' -and $global:notes[0] -match 'legal action') 'a HOLD sends nothing and shows the owner both sides and why'
+$global:verdict = 'FAULT: no'; Assert-Throws { Send-Test $ws @{ DraftNo = 1 } $post $read } 'a held answer the owner lets go is read the same way'; $global:verdict = 'OK'
 Send-Test $ws @{ DraftNo = 1 } $post $read | Out-Null
 Assert-Equal 'sent' (Get-Draft $ws 1).status 'and goes on the owner''s word'
 $ws = New-DraftLane

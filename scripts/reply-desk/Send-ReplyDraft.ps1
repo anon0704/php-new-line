@@ -5,7 +5,7 @@
 # A day or time in the text must be a visit allowed by rules/sales-plan.md; -About says what the company does, when they want to meet.
 # -Learn "Topic: answer" is added to rules/messaging.md once the owner has approved the answer.
 # -OwnerSaid says the text uses the owner_said it was given, so words that came later are never skipped.
-# A new SEND is first read as the prospect would read it, with the chat and nothing else; a line they could not follow or never agreed to is refused.
+# A SEND, or a held one the owner lets go, is first read as the prospect would read it, with the chat and nothing else; a line they could not follow or never agreed to is refused.
 # HOLD sends nothing and asks the owner; so does a SEND into a chat a person here wrote in since the prospect first replied, in the last 24 hours.
 param(
     [Parameter(Mandatory)][string]$Lane,
@@ -104,7 +104,9 @@ $New
 
 $state = try { "$(& $SessionCaller)" } catch { 'unreachable' }
 if ($state -ne 'WORKING') { throw "Not sent: WhatsApp is $state, not WORKING." }
-if ($Action -eq 'SEND') { Assert-Follows $Chat ($Text -replace '\s*\|\|\|\s*', "`n") }   # before the lock, which others wait a minute for
+# Before the lock, which others wait a minute for.
+if ($Action -eq 'SEND') { Assert-Follows $Chat ($Text -replace '\s*\|\|\|\s*', "`n") }
+elseif ($DraftNo -and ($held = Get-AnsweredDraft $WorkspaceDir | Where-Object { $_.Lane -eq $Lane -and $_.DraftNo -eq $DraftNo -and $_.Status -eq 'held' })) { Assert-Follows $held.Replies[-1].chat ((Get-Bubbles $held.Text) -join "`n") }
 
 Invoke-WithReplyDraftLock $dir {
     if ($PSCmdlet.ParameterSetName -eq 'New') {
